@@ -1714,8 +1714,13 @@ function scheduleHello(ms){
 function boot(){
   renderBase();
   setupHelloPhysics();
-  let enterPending = false;
-  $('enterBtn').addEventListener('click', () => { if(enterPending) return; enterPending = true; setStatus('Opening Client Hub menu.'); showScene('scene-welcome'); setTimeout(()=>{ showScene('scene-menu'); focusEl($('packageTitle')); enterPending = false; }, reduceMotion ? 0 : 750); });
+  /* Enter Hub removal (Hayden, 2026-11-29): the access screen no
+     longer carries an Enter Hub button, so there is no pre-login
+     route into the hub; the only way in is a successful sign-in
+     leading to the brand picker. The binding stays guarded so a
+     shell without the button boots cleanly. */
+  const enterBtnEl = $('enterBtn');
+  if(enterBtnEl){ let enterPending = false; enterBtnEl.addEventListener('click', () => { if(enterPending) return; enterPending = true; setStatus('Opening Client Hub menu.'); showScene('scene-welcome'); setTimeout(()=>{ showScene('scene-menu'); focusEl($('packageTitle')); enterPending = false; }, reduceMotion ? 0 : 750); }); }
   $('backToMenu').addEventListener('click', () => { setStatus('Returning to previous Client Hub screen.'); showScene(focusOrigin || 'scene-menu'); focusEl($('packageTitle')); });
   /* UI cleanup (Hayden, 2026-11-29): the access card's Security rules
      button is gone; the Access + Security screen stays reachable from
