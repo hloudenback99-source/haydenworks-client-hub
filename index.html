@@ -9,13 +9,11 @@
 </head>
 <body>
   <div class="brand"><span class="mark"></span><span>HaydenWorks Client Hub</span></div>
-  <div class="runtime"><i></i><span>v1.2.2 hello physics + hardened actions</span></div>
   <main id="app">
     <section id="scene-hello" class="scene active">
       <div id="helloObject" class="hello-body" role="button" tabindex="0" aria-label="Tap Hello to activate the intro physics or wait for secure access.">
         <h1 class="hello">Hello.</h1>
         <p class="hello-sub">Preparing your private workspace.</p>
-        <p class="hello-tip">Tap Hello to play. Waiting continues automatically.</p>
       </div>
     </section>
     <section id="scene-access" class="scene">
@@ -23,17 +21,16 @@
         <p class="kicker">Protected client workspace</p>
         <h1 class="title">Login</h1>
         <p class="subtitle">A focused, screen-based workspace for HaydenWorks clients. Sign in to load your own project tracker.</p>
-        <div class="screen-actions"><button id="enterBtn" type="button" class="btn primary">Enter Hub</button><button id="securityBtn" type="button" class="btn ghost">Security rules</button></div>
+        <div class="screen-actions"><button id="enterBtn" type="button" class="btn primary">Enter Hub</button></div>
       </div>
     </section>
-    <section id="scene-welcome" class="scene"><div><h1 class="hello">Welcome.</h1><p class="hello-sub">Opening the private Client Hub menu.</p></div></section>
+    <section id="scene-welcome" class="scene"><div><h1 class="hello">Welcome.</h1></div></section>
     <section id="scene-menu" class="scene scrollable">
       <div class="menu-layout">
         <div class="menu-card">
-          <div class="package-row"><div><p class="kicker"><span id="clientName"></span> · <span id="ownerName"></span></p><h1 id="packageTitle" class="title" tabindex="-1"></h1><p id="clientMessage" class="subtitle"></p></div><span class="status-pill">Live links connected</span></div>
-          <div class="phase-line"><div><div id="phaseName" class="phase"></div><div class="quiet">Current phase</div></div><div><strong id="progressText"></strong><br><span id="stepName" class="quiet"></span></div></div>
-          <div class="progress"><div id="progressBar" class="bar" role="progressbar" aria-label="Overall progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div></div><div id="phaseRail" class="phase-rail"></div>
-          <div class="screen-actions"><button type="button" class="btn primary" data-screen="opportunity_hq">Start with Opportunity HQ</button><button type="button" class="btn ghost" data-screen="handoff">Final Hand-Off</button></div>
+          <div class="package-row"><div><p class="kicker"><span id="clientName"></span> · <span id="ownerName"></span></p><h1 id="packageTitle" class="title" tabindex="-1"></h1><p id="clientMessage" class="subtitle"></p></div></div>
+          <div class="phase-line"><div><div id="phaseName" class="phase"></div></div><div><strong id="progressText"></strong><br><span id="stepName" class="quiet"></span></div></div>
+          <div class="progress"><div id="progressBar" class="bar" role="progressbar" aria-label="Overall progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div></div>
         </div>
         <div class="phase-dash">
           <p class="kicker phase-label">Phases</p>
@@ -44,7 +41,6 @@
           </div>
           <div class="phase-tabs phase-tabs-right" id="phaseTabsRight" role="group" aria-label="Project phases: launch and beyond"></div>
         </div>
-        <div class="footer-note"><span>Every major area opens as its own focused screen.</span><span>Live sign-in is connected through Supabase Auth. The shell never stores your credentials.</span></div>
       </div>
     </section>
     <section id="scene-focus" class="scene scrollable">
@@ -109,55 +105,55 @@ window.CLIENT_HUB_STATE = {
   },
   "navigation": [
     {
-      "description": "Open the HQ summary and native Notion page links.",
+      "description": "Status and links",
       "key": "opportunity_hq",
       "label": "Opportunity HQ",
       "screen": "opportunity_hq"
     },
     {
-      "description": "Review native preview cards before opening the full Notion board.",
+      "description": "Latest records",
       "key": "opportunity_board",
       "label": "Opportunity Board",
       "screen": "opportunity_board"
     },
     {
-      "description": "View logo, banner, and icon assets as native Drive image previews.",
+      "description": "Logos, banners, and icons",
       "key": "brand_assets",
       "label": "Brand Assets",
       "screen": "brand_assets"
     },
     {
-      "description": "Review current concept image previews from the concepts folder.",
+      "description": "Concept previews",
       "key": "brand_concepts",
       "label": "Brand Concepts",
       "screen": "brand_concepts"
     },
     {
-      "description": "Open the published website and the internal site build.",
+      "description": "Your published site",
       "key": "website",
       "label": "Website Build",
       "screen": "website"
     },
     {
-      "description": "Preview PDFs and Drive folders natively inside focused screens.",
+      "description": "Files and previews",
       "key": "documents",
       "label": "Documents",
       "screen": "documents"
     },
     {
-      "description": "Book a Help Desk session through the confirmed scheduling link.",
+      "description": "Book a session or message us",
       "key": "helpdesk",
       "label": "Help Desk",
       "screen": "helpdesk"
     },
     {
-      "description": "Final asset, HQ, website, and secure-access release checklist.",
+      "description": "Launch links and files",
       "key": "handoff",
       "label": "Final Hand-Off",
       "screen": "handoff"
     },
     {
-      "description": "Review release guardrails and credential boundaries.",
+      "description": "How your access works",
       "key": "security",
       "label": "Access + Security",
       "screen": "security"
@@ -272,6 +268,7 @@ window.CLIENT_HUB_CONFIG = {
       "status": "Configuration slot for the follow-up release purchase flow (plan/FOLLOWUP-DESIGN.md section 3). The options mirror the Phase 5 price table in the server helpdesk module (the pack table and the subscription constants). checkout_url stays null and live_charges_enabled stays false until Hayden gives the billing go-live word and a checkout surface exists; until then the purchase control renders a truthful not-available state and no charge can be made.",
       "live_charges_enabled": false,
       "checkout_url": null,
+      "test_mode_enabled": false,
       "options": [
         {
           "id": "pack-5",
