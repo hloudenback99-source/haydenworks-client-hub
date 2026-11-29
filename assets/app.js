@@ -21,7 +21,6 @@ const CONFIG = window.CLIENT_HUB_CONFIG || {};
 const RULES = window.CLIENT_HUB_RULES;
 const $ = (id) => document.getElementById(id);
 const esc = (str='') => String(str).replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
-const phases = ['ONBOARDING','BRANDING','WEB DEV','LAUNCH','HAND-OFF'];
 const INTRO_UNTOUCHED_MS = 4000;
 const INTRO_POST_TAP_MS = 800;
 const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -195,7 +194,6 @@ function renderBase(){
   $('progressText').textContent = `${DATA.current_state.overall_progress}%`;
   $('progressBar').style.width = `${DATA.current_state.overall_progress}%`;
   $('progressBar').setAttribute('aria-valuenow', String(DATA.current_state.overall_progress));
-  $('phaseRail').innerHTML = phases.map(p => `<div class="phase-chip ${p === DATA.current_state.phase ? 'current' : phases.indexOf(p) < phases.indexOf(DATA.current_state.phase) ? 'done' : ''}">${esc(p)}</div>`).join('');
   if(hubPhase === null) hubPhase = defaultHubPhase();
   renderPhaseTabs();
   renderNav();
@@ -226,7 +224,7 @@ function renderFocus(screen, origin){
   const L = DATA.links, N = DATA.native_display, S = DATA.source_summary;
   const unresolved = S.unresolved_external_release_items || [];
   if(screen === 'opportunity_hq'){
-    return setFocus('Opportunity HQ', `${DATA.client.client_name} HQ`, 'Native summary first. Full Notion workspace opens only when needed.', `
+    return setFocus('Opportunity HQ', `${DATA.client.client_name} HQ`, 'Status and links for your HQ.', `
       <div class="screen-grid">
         <article class="card"><h2>HQ status</h2><p>${esc(S.opportunity_hq_status)}</p><div class="pills">${S.provider_pathways.map(p=>`<span class="pill">${esc(p)}</span>`).join('')}</div></article>
         <article class="card"><h2>HQ navigation</h2><div class="link-list">
@@ -239,18 +237,18 @@ function renderFocus(screen, origin){
       </div>`);
   }
   if(screen === 'opportunity_board'){
-    return setFocus('Opportunity Board', 'Native board preview', 'Preview the latest board records without turning the whole Hub into one long page.', `
-      <div class="route-banner"><p>Showing ${N.opportunities.length} captured preview records. Use the full board link for live Notion work.</p>${miniLink('Open Full Board', L.opportunity_board)}</div>
+    return setFocus('Opportunity Board', 'Native board preview', 'Latest board records.', `
+      <div class="screen-actions" style="margin:0 0 16px">${miniLink('Open Full Board', L.opportunity_board)}</div>
       ${opportunityCards(N.opportunities)}`);
   }
   if(screen === 'brand_assets'){
-    return setFocus('Brand Assets', 'Drive-backed asset bank', 'Logo, banner, and icon files are displayed natively from Drive thumbnails.', `
-      <div class="route-banner"><p>Finalized brand assets for this workspace.</p>${miniLink('Open Assets Folder', L.assets_folder)}</div>
+    return setFocus('Brand Assets', 'Drive-backed asset bank', 'Your finalized brand files.', `
+      <div class="screen-actions" style="margin:0 0 16px">${miniLink('Open Assets Folder', L.assets_folder)}</div>
       ${gallery(N.brand_assets)}`);
   }
   if(screen === 'brand_concepts'){
-    return setFocus('Brand Concepts', 'Concept review archive', 'Current concept images stay in their own focused review screen.', `
-      <div class="route-banner"><p>Concept previews from the concepts folder.</p>${miniLink('Open Concepts Folder', L.concepts_folder)}</div>
+    return setFocus('Brand Concepts', 'Concept review archive', 'Concept previews.', `
+      <div class="screen-actions" style="margin:0 0 16px">${miniLink('Open Concepts Folder', L.concepts_folder)}</div>
       ${gallery(N.concept_assets)}`);
   }
   if(screen === 'website'){
@@ -260,16 +258,15 @@ function renderFocus(screen, origin){
        client_website_url key is gone). A state with no URL renders
        the neutral not-connected card; there is no fallback. */
     const publishedCard = external(L.site_public)
-      ? `<article class="card"><h2>Published website</h2><p>The published website recorded for this workspace.</p><div class="link-list">${linkCard('Open Published Website','Public site',L.site_public)}${linkCard('Open Google Sites Build','Editable Google Sites asset, internal only',L.site_edit)}</div></article>`
+      ? `<article class="card"><h2>Published website</h2><div class="link-list">${linkCard('Open Published Website','Public site',L.site_public)}${linkCard('Open Google Sites Build','Editable Google Sites asset, internal only',L.site_edit)}</div></article>`
       : `<article class="card"><h2>Published website</h2><p>No website is connected to this workspace yet. When your site is published, its link will appear here.</p><div class="link-list">${linkCard('Open Google Sites Build','Editable Google Sites asset, internal only',L.site_edit)}</div></article>`;
-    return setFocus('Website Build', 'Google Sites asset', 'The published website and the internal site build for this workspace. The editable Google Sites build stays internal.', `
+    return setFocus('Website Build', 'Google Sites asset', 'Your published website.', `
       <div class="screen-grid">
         ${publishedCard}
-        <article class="card"><h2>Before external release</h2>${checks(['Published URL recorded in this workspace','Confirm client access expectations','Keep edit/admin access internal unless intentionally shared'], true)}</article>
       </div>`);
   }
   if(screen === 'documents'){
-    return setFocus('Documents', 'Native PDF + folder previews', 'Documents and folders are previewed here instead of being stacked on the main menu.', `
+    return setFocus('Documents', 'Native PDF + folder previews', 'Your project documents.', `
       <div class="embed-grid">${N.embeds.map(embedCard).join('')}</div>`);
   }
   if(screen === 'helpdesk'){
@@ -279,37 +276,30 @@ function renderFocus(screen, origin){
     if(!sourceId){
       conciergeCard = `<article class="card"><h2>Concierge</h2><button class="link-card missing" type="button" data-action-message="Concierge" data-config-needed="Concierge source identifier"><div><strong>Concierge</strong><span>Configuration needed</span></div><b>Needs config</b></button></article>`;
     } else if(!conciergeContractPresent()){
-      conciergeCard = `<article class="card"><h2>Concierge</h2><p>Concierge inquiries from this Hub carry the source identifier <strong>${esc(sourceId)}</strong>. Status: ${esc(sourceStatus)}. The concierge backend is not configured in this build yet, so no message can be sent from this screen today and no chat success is shown. Booking a Help Desk session is the working route.</p><div class="screen-actions"><button class="btn ghost" type="button" disabled>Send concierge message</button></div><p class="quiet">Concierge messaging stays disabled until the shared concierge backend contract is configured for this build.</p></article>`;
+      conciergeCard = `<article class="card"><h2>Concierge</h2><p>Message the HaydenWorks team here. For anything urgent, book a Help Desk session.</p><div class="screen-actions"><button class="btn ghost" type="button" disabled>Send concierge message</button></div><p class="quiet">Concierge messaging is not available yet.</p></article>`;
     } else {
       conciergeStateName = conciergeInitialState();
-      conciergeCard = `<article class="card"><h2>Concierge</h2><p>Send a message to the shared HaydenWorks concierge. Inquiries from this Hub carry the source identifier <strong>${esc(sourceId)}</strong>. Status: ${esc(sourceStatus)}. When your message is recorded, a receipt for it shows here. For anything urgent, booking a Help Desk session is still the fastest route to a person.</p><div class="concierge-form"><label class="quiet" for="conciergeMessage">Your message</label><textarea id="conciergeMessage" rows="4" placeholder="What do you need?"></textarea><div class="screen-actions"><button class="btn primary" type="button" id="conciergeSendBtn" data-concierge-send="1">Send concierge message</button></div><p class="concierge-status" id="conciergeStatus" data-concierge-state="${conciergeStateName}">${esc(CONCIERGE_STATE_MESSAGES[conciergeStateName])}</p></div></article>`;
+      conciergeCard = `<article class="card"><h2>Concierge</h2><p>Message the HaydenWorks team here. For anything urgent, book a Help Desk session.</p><div class="concierge-form"><label class="quiet" for="conciergeMessage">Your message</label><textarea id="conciergeMessage" rows="4" placeholder="What do you need?"></textarea><div class="screen-actions"><button class="btn primary" type="button" id="conciergeSendBtn" data-concierge-send="1">Send concierge message</button></div><p class="concierge-status" id="conciergeStatus" data-concierge-state="${conciergeStateName}">${esc(CONCIERGE_STATE_MESSAGES[conciergeStateName])}</p></div></article>`;
     }
     const hdCards = helpdeskCardsHtml();
-    return setFocus('Help Desk', 'Support routing', 'Book through the confirmed HaydenWorks Help Desk scheduling link. Live credit charges stay disabled in this build.', `
+    return setFocus('Help Desk', 'Support routing', 'Book a session or message us.', `
       <div class="screen-grid">
-        <article class="card"><h2>Support scope</h2>${checks(['Walkthroughs','Bugs and glitches','Recovery help','Login/access routing','Post-launch review support'])}</article>
         <article class="card"><h2>Book a session</h2><p>${esc(CONFIG.helpdesk_positioning || 'Your complimentary on-call help desk provided by HaydenWorks.')}</p><div class="link-list">${linkCard('Book Help Desk','HaydenWorks Help Desk scheduling',CONFIG.HELP_DESK_BOOKING_URL)}</div></article>
       </div>
       <div class="screen-grid" style="margin-top:16px">${hdCards}</div>
       <div style="margin-top:16px">${conciergeCard}</div>`);
   }
   if(screen === 'handoff'){
-    return setFocus('Final Hand-Off', 'Release checklist', 'Hand-off is shown as its own screen so the client can orient without seeing sensitive launch credentials.', `
+    return setFocus('Final Hand-Off', 'Launch', 'Your launch links and files.', `
       <div class="screen-grid">
-        <article class="card"><h2>Ready for client orientation</h2>${checks(['Launched status reflected','Provider pathways summarized','Opportunity HQ connected','Drive-backed asset bank connected','PDF previews connected','Website build asset connected'])}</article>
-        <article class="card"><h2>Release gates still open</h2>${checks(unresolved.concat(['Secure credential handoff remains intentionally excluded until approved']), true)}</article>
-      </div>
-      <div class="screen-grid three" style="margin-top:16px">
-        <article class="card"><h3>Core records</h3><div class="link-list">${linkCard('Client Notion Page','Source client/sales record',L.regene_notion_page)}${linkCard('Internal Control','Internal control page',L.internal_control)}</div></article>
         <article class="card"><h3>Client files</h3><div class="link-list">${linkCard('Client Drive Folder','Client folder',L.client_drive_folder)}${linkCard('Assets Folder','Brand files',L.assets_folder)}</div></article>
         <article class="card"><h3>HQ</h3><div class="link-list">${linkCard('Opportunity HQ','Client HQ',L.opportunity_hq_lite)}${linkCard('Opportunity Board','Live board',L.opportunity_board)}</div></article>
       </div>`);
   }
   if(screen === 'security'){
-    return setFocus('Access + Security', 'Controlled autonomy boundary', 'This screen preserves the credential and release boundaries before external client use.', `
+    return setFocus('Access + Security', 'Access', 'How access to your hub works.', `
       <div class="screen-grid">
-        <article class="card"><h2>Do not store</h2>${checks(['Passwords','Launch credentials','API keys / Notion tokens / Drive service credentials','Banking details','OTPs or access codes'], true)}</article>
-        <article class="card"><h2>Release requirements</h2>${checks(['Publish the shell to GitHub Pages at client.haydenworks.us','Sign in through Supabase Auth on the shared stack','Replace editable Google Sites link with public URL if appropriate','Confirm reusable Help Desk scheduling link','Run browser/device QA after deployment'], true)}</article>
+        <article class="card"><h2>Your access</h2><p>Sign in with your own email and password.</p><p>HaydenWorks will never ask for your password.</p><p>If anything about your access looks wrong, contact HaydenWorks.</p></article>
       </div>`);
   }
   return setFocus('Screen not found', 'Unknown route', 'This screen key is not recognized in the current Client Hub configuration.', `
@@ -583,7 +573,7 @@ function pickerEntriesHtml(){
 function renderTenantPicker(){
   focusOrigin = 'scene-access';
   hubFocusScreen = null;
-  return setFocus('Choose your brand', 'Your HaydenWorks brands and projects', 'Pick the brand or project you want to open. Nothing from a brand loads until you choose it.', `<div class="picker-list">${pickerEntriesHtml()}</div>`);
+  return setFocus('Choose your brand', 'Your HaydenWorks brands and projects', 'Pick the brand or project you want to open.', `<div class="picker-list">${pickerEntriesHtml()}</div>`);
 }
 /* Switch refresh (picker-first build, 2026-11-25): re-resolve the
    memberships through /api/me, the same resolution the session check
@@ -1208,6 +1198,12 @@ async function submitConciergeInquiry(fetchFn, message, options){
      while live charges are disabled its buttons are disabled and it
      says so. No fake checkout, no success state; the only credit
      path stays the Phase 6 signed-webhook issuance.
+   - Part B (doc 09, 2026-11-27): configuration may additionally
+     enable a TEST posture (purchase.test_mode_enabled), in which
+     the option buttons call the backend checkout endpoint for a
+     test-mode checkout session and are labeled as test. The shipped
+     configuration leaves test mode off, and live charges stay
+     disabled in every posture.
    - The sessions record reads GET /api/concierge/sessions, which is
      scoped server-side to the caller's own sessions. A loaded state
      renders only from a real 200 response. */
@@ -1289,9 +1285,23 @@ function purchaseControlState(root){
   const hd = cfg.helpdesk || {};
   const purchase = purchaseConfig(cfg);
   const enabled = cfg.live_billing_controls_enabled === true && hd.live_charges_enabled === true && purchase.live_charges_enabled === true;
-  if(!enabled) return { state: 'not-available', enabled: false, checkoutUrl: null };
-  if(!purchase.checkout_url) return { state: 'missing-config', enabled: false, checkoutUrl: null };
-  return { state: 'ready', enabled: true, checkoutUrl: purchase.checkout_url };
+  if(enabled){
+    if(!purchase.checkout_url) return { state: 'missing-config', enabled: false, checkoutUrl: null };
+    return { state: 'ready', enabled: true, checkoutUrl: purchase.checkout_url };
+  }
+  /* Part B test posture (doc 09): with test_mode_enabled set in
+     configuration and the Hub API connected, the purchase control
+     talks to the backend checkout endpoint (POST
+     /api/billing/checkout), which creates a TEST-mode
+     session. No live flag is involved, liveChargesEnabled stays
+     false everywhere, and no real charge is possible in this
+     state; the shipped configuration leaves test mode off. */
+  if(purchase.test_mode_enabled === true){
+    const apiBase = cfg.auth && cfg.auth.client_hub_api_base;
+    if(!apiBase) return { state: 'missing-config', enabled: false, checkoutUrl: null };
+    return { state: 'test-ready', enabled: true, testMode: true, checkoutUrl: null };
+  }
+  return { state: 'not-available', enabled: false, checkoutUrl: null };
 }
 function formatPrice(cents){
   if(cents == null || !Number.isFinite(Number(cents))) return '';
@@ -1304,15 +1314,70 @@ function purchaseOptionsHtml(){
   const st = purchaseControlState();
   const note = st.state === 'ready'
     ? 'Checkout opens on the next page. Credits are added only after payment is confirmed, never by the checkout page itself.'
-    : st.state === 'missing-config'
-      ? 'Purchases are not available yet: checkout is not configured for this build.'
-      : 'Purchases are not available yet. Live billing has not been turned on, so no charge can be made from this page.';
+    : st.state === 'test-ready'
+      ? 'Test mode: these buttons open a test checkout through your Hub. No real charge is possible, and credits are added only after the test payment is confirmed.'
+      : st.state === 'missing-config'
+        ? 'Purchases are not available yet: checkout is not configured for this build.'
+        : 'Purchases are not available yet. Live billing has not been turned on, so no charge can be made from this page.';
   if(!options.length) return `<p class="quiet" data-purchase-note="1">${note}</p>`;
-  const rows = options.map(o => `<div class="hd-purchase-row"><span>${esc(o.label || o.id || 'Credits')}</span><span>${esc(formatPrice(o.price_cents))}</span><button class="btn small ${st.enabled ? 'primary' : 'ghost'}" type="button" data-purchase-option="${esc(o.id || '')}"${st.enabled ? '' : ' disabled'}>Buy</button></div>`).join('');
+  const rows = options.map(o => `<div class="hd-purchase-row"><span>${esc(o.label || o.id || 'Credits')}</span><span>${esc(formatPrice(o.price_cents))}</span><button class="btn small ${st.enabled ? 'primary' : 'ghost'}" type="button" data-purchase-option="${esc(o.id || '')}"${st.enabled ? '' : ' disabled'}>${st.testMode ? 'Buy (test)' : 'Buy'}</button></div>`).join('');
   return `${rows}<p class="quiet" data-purchase-note="1">${note}</p>`;
+}
+/* The configuration option ids name the doc 09 checkout skus the
+   checkout endpoint accepts. An option with no sku mapping can
+   never start a checkout. */
+const PURCHASE_OPTION_SKUS = { 'pack-5': 'pack5', 'pack-10': 'pack10', 'pack-25': 'pack25', 'subscription': 'sub' };
+function purchaseSkuForOption(optionId){
+  return PURCHASE_OPTION_SKUS[optionId] || null;
+}
+/* Part B test checkout: ask the Hub backend to create a
+   TEST-mode Checkout Session for the signed-in tenant, then open
+   the hosted URL it returns. This records nothing and grants
+   nothing locally: credits can only ever arrive through the
+   signed webhook after the test payment confirms. Any failure
+   lands on a truthful not-available message; no charge is ever
+   claimed or implied. */
+async function startTestCheckout(optionId, fetchFn){
+  const st = purchaseControlState();
+  if(st.state !== 'test-ready') return st;
+  const sku = purchaseSkuForOption(optionId);
+  if(!sku){
+    setStatus('That purchase option is not available. No charge was made.');
+    return { state: 'test-unavailable' };
+  }
+  if(!hubSessionToken){
+    setStatus('Sign in before starting a test checkout. No charge was made.');
+    return { state: 'unauthorized' };
+  }
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch){
+    setStatus('Test checkout is not available yet. No charge was made.');
+    return { state: 'test-unavailable' };
+  }
+  try{
+    const cfg = authConfig();
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/billing/checkout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${hubSessionToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tenant: activeTenantSlug(), sku })
+    });
+    if(res.status !== 200) throw new Error('checkout failed');
+    const body = await res.json();
+    if(!body || typeof body.url !== 'string' || !body.url) throw new Error('checkout failed');
+    if(typeof window !== 'undefined' && typeof window.open === 'function'){
+      window.open(body.url, '_blank', 'noopener');
+    }
+    return { state: 'test-checkout', checkoutUrl: body.url, sessionId: body.sessionId || null };
+  }catch(e){
+    setStatus('Test checkout is not available yet. No charge was made.');
+    return { state: 'test-unavailable' };
+  }
 }
 function purchaseOptionClick(optionId){
   const st = purchaseControlState();
+  if(st.state === 'test-ready'){
+    return startTestCheckout(optionId);
+  }
   if(st.state !== 'ready'){
     setStatus('Purchases are not available yet. No charge can be made from this page.');
     return st;
@@ -1427,11 +1492,12 @@ function renderConciergeSessionDetail(){
    implemented in repo/server/client-hub/ (GET /api/helpdesk/balance
    and /api/helpdesk/history on CONFIG.auth.client_hub_api_base) and
    renders them on the Help Desk screen. Rules it cannot break:
-   - Shadow truthfulness: the cards always carry the Shadow banner,
-     the balance is whatever the backend derived from the credit
-     ledger (never typed in, never computed locally), and the Buy
-     credits control is rendered disabled in every state of this
-     build because live charges are disabled.
+   - Shadow truthfulness: the balance is whatever the backend derived
+     from the credit ledger (never typed in, never computed locally).
+     UI cleanup (2026-11-29): the Shadow banner and the disabled Buy
+     credits control are gone from the card; one quiet line states
+     that balances are records only, and the purchase section renders
+     only when purchaseControlState() reports it enabled.
    - A loaded state is rendered ONLY from real 200 responses. No
      token, no request: a load attempt without the Phase 3 in-memory
      token ends in the unauthorized state.
@@ -1457,8 +1523,10 @@ const HELPDESK_STATE_MESSAGES = {
    refresh optimistically. It only selects the payment-pending
    state above when the address carries the checkout=return
    marker, so a returning buyer sees a truthful pending message
-   while the confirmed record catches up through the webhook. The
-   Buy credits control stays disabled in every state (item I). */
+   while the confirmed record catches up through the webhook. (The
+   disabled Buy credits control this comment once described was
+   removed in the 2026-11-29 UI cleanup; purchases render only when
+   purchaseControlState() enables them.) */
 function checkoutReturnState(search){
   if(typeof search !== 'string' || !search) return null;
   const q = search.charAt(0) === '?' ? search.slice(1) : search;
@@ -1532,7 +1600,7 @@ function renderHelpDeskHistory(entries){
 }
 function helpdeskCardsHtml(){
   helpdeskStateName = checkoutReturnState(currentCheckoutSearch()) || helpdeskInitialState();
-  return `<article class="card"><h2>Help Desk credits</h2><div class="hd-shadow"><strong>Shadow mode.</strong> This credit record proves the Help Desk lifecycle for reconciliation. No live charges are possible in this build, and no payment is ever taken on this screen.</div><p class="concierge-status" id="helpdeskStatus" data-helpdesk-state="${helpdeskStateName}">${esc(HELPDESK_STATE_MESSAGES[helpdeskStateName])}</p><div id="helpdeskBuckets">${renderHelpDeskBuckets(null)}</div><div class="screen-actions"><button class="btn ghost" type="button" data-helpdesk-load="1">Check credit balance</button><button class="btn primary" type="button" disabled>Buy credits</button></div><p class="quiet">Purchases stay disabled until live billing is approved. In this build, bookings and balances are Shadow records kept for reconciliation.</p><div class="hd-purchase"><h3>Buy more credits</h3>${purchaseOptionsHtml()}</div></article><article class="card"><h2>Credit history</h2><div id="helpdeskHistoryList">${renderHelpDeskHistory(null)}</div></article><article class="card"><h2>Concierge sessions</h2><p>Your concierge chat sessions, with the full transcript of each one and how it was resolved.</p><p class="concierge-status" data-concierge-sessions-status="1">${esc(CONCIERGE_SESSIONS_STATE_MESSAGES[conciergeSessionsInitialState()])}</p><div class="screen-actions"><button class="btn ghost" type="button" data-concierge-sessions-load="1">View concierge sessions</button></div><div data-concierge-sessions-list="1"></div><div data-concierge-session-detail="1"></div></article>`;
+  return `<article class="card"><h2>Help Desk credits</h2><p class="quiet">Credit balances are records only. Purchases are not available yet.</p><p class="concierge-status" id="helpdeskStatus" data-helpdesk-state="${helpdeskStateName}">${esc(HELPDESK_STATE_MESSAGES[helpdeskStateName])}</p><div id="helpdeskBuckets">${renderHelpDeskBuckets(null)}</div><div class="screen-actions"><button class="btn ghost" type="button" data-helpdesk-load="1">Check credit balance</button></div>${purchaseControlState().enabled ? `<div class="hd-purchase"><h3>Buy more credits</h3>${purchaseOptionsHtml()}</div>` : ''}</article><article class="card"><h2>Credit history</h2><div id="helpdeskHistoryList">${renderHelpDeskHistory(null)}</div></article><article class="card"><h2>Concierge sessions</h2><p>Your past concierge messages and how each was resolved.</p><p class="concierge-status" data-concierge-sessions-status="1">${esc(CONCIERGE_SESSIONS_STATE_MESSAGES[conciergeSessionsInitialState()])}</p><div class="screen-actions"><button class="btn ghost" type="button" data-concierge-sessions-load="1">View concierge sessions</button></div><div data-concierge-sessions-list="1"></div><div data-concierge-session-detail="1"></div></article>`;
 }
 function renderHelpDeskStatus(){
   const el = $('helpdeskStatus');
@@ -1649,7 +1717,12 @@ function boot(){
   let enterPending = false;
   $('enterBtn').addEventListener('click', () => { if(enterPending) return; enterPending = true; setStatus('Opening Client Hub menu.'); showScene('scene-welcome'); setTimeout(()=>{ showScene('scene-menu'); focusEl($('packageTitle')); enterPending = false; }, reduceMotion ? 0 : 750); });
   $('backToMenu').addEventListener('click', () => { setStatus('Returning to previous Client Hub screen.'); showScene(focusOrigin || 'scene-menu'); focusEl($('packageTitle')); });
-  $('securityBtn').addEventListener('click', () => renderFocus('security', activeSceneId()));
+  /* UI cleanup (Hayden, 2026-11-29): the access card's Security rules
+     button is gone; the Access + Security screen stays reachable from
+     the hub navigation. The binding stays guarded so a shell without
+     the button boots cleanly. */
+  const securityBtnEl = $('securityBtn');
+  if(securityBtnEl) securityBtnEl.addEventListener('click', () => renderFocus('security', activeSceneId()));
   const conciergeBtn = document.createElement('button');
   conciergeBtn.id = 'conciergeBtn';
   conciergeBtn.type = 'button';
