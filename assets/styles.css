@@ -122,3 +122,77 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .menu-layout{display:block;align-self:flex-start;height:auto}
 .phase-dash{margin-top:18px}
 .footer-note{margin-top:18px}
+
+/* Progress Journey (2026-11-29): the winding world map replaces the phase dashboard below the status card. Worlds alternate sides down a serpentine road; the road itself is an SVG app.js generates at runtime from the rendered medallion positions (a faint dashed full path, a glowing completed overlay through the current phase, and midpoint stones), so no road geometry lives here: the SVG layer is positioned over the map and sized by its viewBox. Each world pairs a medallion (check for a completed phase, flag for the current phase, lock for a locked phase) with a card carrying the phase accent (--acc), its what-to-expect line, its milestones, and its screens as chips. The current phase's medallion carries the "You are here" marker. The trophy at the end of the road opens the Achievements screen, whose badge grid tints earned badges with their phase accent and greys locked ones. The status card above the map and its rules are untouched; the phase-dash rules above remain in place as history, as with the earlier dead rules. On narrow screens the worlds stack in a single column and the road overlay simply follows the medallions. Reduced motion stills the pulse and bob animations. */
+.journey{margin-top:18px}
+.journey-label{text-align:center}
+.journey-map{position:relative}
+.journey-road{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.journey-road-done{filter:drop-shadow(0 0 6px rgba(217,164,65,.75))}
+.journey-world{position:relative;display:flex;align-items:flex-start;margin-bottom:30px}
+.journey-world.left{flex-direction:row}
+.journey-world.right{flex-direction:row-reverse}
+.journey-medal-wrap{position:relative;flex:0 0 auto;width:110px;display:flex;justify-content:center;padding-top:16px}
+.journey-medal{position:relative;z-index:2;width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--panel-strong);border:2.5px solid var(--acc);box-shadow:0 0 0 4px rgba(4,7,13,.9),0 0 16px rgba(0,0,0,.35)}
+.journey-medal svg{width:24px;height:24px;fill:var(--acc)}
+.journey-world.done .journey-medal{background:var(--acc);box-shadow:0 0 0 4px rgba(4,7,13,.9),0 0 20px var(--acc)}
+.journey-world.done .journey-medal svg{fill:#10182b}
+.journey-world.current .journey-medal{animation:journey-pulse 1.9s ease-in-out infinite}
+.journey-world.locked .journey-medal{border-color:#31435f}
+.journey-world.locked .journey-medal svg{fill:#5d7392}
+.journey-here{position:absolute;top:-22px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;z-index:3;animation:journey-bob 2.6s ease-in-out infinite}
+.journey-avatar{width:30px;height:30px;border-radius:50%;background:#f0c979;color:#10182b;font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #10182b;box-shadow:0 4px 10px rgba(0,0,0,.45)}
+.journey-here-tag{margin-top:3px;font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#f0c979;background:rgba(16,24,43,.92);padding:2px 7px;border-radius:99px;white-space:nowrap}
+.journey-card{flex:1;min-width:0;background:var(--panel);border:1px solid var(--acc);border-radius:22px;padding:16px 18px;box-shadow:0 14px 34px rgba(0,0,0,.34)}
+.journey-world.done .journey-card{border-color:var(--acc)}
+.journey-world.current .journey-card{border-color:var(--acc);background:linear-gradient(160deg,rgba(240,201,121,.10),var(--panel) 55%);box-shadow:0 0 0 1px var(--acc),0 18px 40px rgba(0,0,0,.4)}
+.journey-world.locked .journey-card{border-color:rgba(255,255,255,.10);opacity:.62}
+.journey-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.journey-name{font-size:19px;font-weight:850;letter-spacing:-.02em;color:var(--acc)}
+.journey-world.locked .journey-name{color:#8ea3bd}
+.journey-state{font-size:10.5px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+.journey-world.current .journey-state{color:var(--acc)}
+.journey-expect{margin:6px 0 0;color:var(--muted);line-height:1.55;font-size:13.5px}
+.journey-miles{margin-top:12px;display:grid;gap:7px}
+.journey-mile{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px}
+.journey-mile-title{display:inline-flex;align-items:center;gap:8px}
+.journey-dot{width:9px;height:9px;border-radius:50%;background:#3d5878;flex:0 0 auto}
+.journey-mile.done .journey-dot{background:var(--acc)}
+.journey-mile.done{color:var(--text)}
+.journey-mile.now{color:var(--text);font-weight:700}
+.journey-mile.now .journey-dot{background:var(--acc);box-shadow:0 0 0 4px rgba(240,201,121,.22);animation:journey-pulse 1.9s ease-in-out infinite}
+.journey-mile.todo{color:var(--muted)}
+.journey-when{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.journey-mile.done .journey-when{color:var(--acc)}
+.journey-mile.now .journey-when{color:var(--acc);font-weight:700}
+.journey-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.journey-chip{appearance:none;font:inherit;font-size:12.5px;font-weight:700;color:var(--text);background:rgba(255,255,255,.05);border:1px solid var(--acc);border-radius:999px;padding:7px 13px;cursor:pointer;transition:.2s ease}
+.journey-chip:hover{transform:translateY(-1px);background:rgba(255,255,255,.10)}
+.journey-world.locked .journey-chip{border-color:rgba(255,255,255,.14)}
+.journey-trophy{display:flex;align-items:center;gap:14px;width:100%;text-align:left;appearance:none;font:inherit;color:var(--text);background:var(--panel);border:1px solid rgba(240,201,121,.55);border-radius:22px;padding:16px 18px;cursor:pointer;transition:.2s ease}
+.journey-trophy:hover{transform:translateY(-1px)}
+.journey-trophy-medal{width:50px;height:50px;flex:0 0 auto;border-radius:50%;background:linear-gradient(135deg,#f0c979,#d9a441);display:flex;align-items:center;justify-content:center;box-shadow:0 0 22px rgba(240,201,121,.45)}
+.journey-trophy-medal svg{width:25px;height:25px;fill:#10182b}
+.journey-trophy-name{font-size:18px;font-weight:850;letter-spacing:-.02em}
+.journey-trophy-sub{display:block;margin-top:2px;font-size:12.5px;color:var(--muted)}
+@keyframes journey-pulse{0%,100%{box-shadow:0 0 0 0 rgba(240,201,121,.45)}50%{box-shadow:0 0 0 9px rgba(240,201,121,0)}}
+@keyframes journey-bob{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-5px)}}
+@media (prefers-reduced-motion: reduce){.journey-world.current .journey-medal,.journey-mile.now .journey-dot,.journey-here{animation:none}}
+@media(max-width:760px){.journey-world.left,.journey-world.right{flex-direction:row}.journey-medal-wrap{width:72px}.journey-medal{width:46px;height:46px}.journey-medal svg{width:21px;height:21px}}
+.ach-head{margin-bottom:16px}
+.ach-sub{font-size:14px;color:var(--muted);margin:0 0 10px}
+.ach-bar{height:10px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.ach-bar div{height:100%;border-radius:99px;background:linear-gradient(90deg,#d9a441,#f0c979)}
+.ach-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.ach-badge{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px 14px;text-align:center}
+.ach-badge.earned{border-color:var(--acc)}
+.ach-medal{width:58px;height:58px;margin:0 auto 10px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.05);border:2px solid #31435f}
+.ach-medal svg{width:27px;height:27px;fill:#5d7392}
+.ach-badge.earned .ach-medal{background:var(--acc);border-color:var(--acc);box-shadow:0 0 18px var(--acc)}
+.ach-badge.earned .ach-medal svg{fill:#10182b}
+.ach-name{font-size:14.5px;font-weight:800;line-height:1.25}
+.ach-phase{font-size:10.5px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin-top:5px}
+.ach-badge.earned .ach-phase{color:var(--acc)}
+.ach-date{font-size:11.5px;color:var(--gold);margin-top:7px}
+.ach-req{font-size:11.5px;color:var(--muted);margin-top:7px;line-height:1.45}
+.ach-badge.locked{opacity:.66}
