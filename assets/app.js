@@ -35,6 +35,10 @@ function showScene(id){
   const scene = $(target);
   if(scene){ scene.scrollTop = 0; }
   updateConciergeVisibility(target);
+  /* The journey road is measured from rendered medallions, which
+     only have real positions once the menu scene is visible; redraw
+     it on the next frame after every return to the menu. */
+  if(target === 'scene-menu' && typeof requestAnimationFrame === 'function'){ requestAnimationFrame(() => drawJourneyRoad()); }
 }
 function updateConciergeVisibility(sceneId){
   const btn = $('conciergeBtn');
@@ -96,20 +100,23 @@ function embedCard(e){
   if(!preview){ return `<article class="embed-card"><div class="route-banner"><div><p class="kicker">Native Preview</p><h3>${esc(e.label)}</h3></div>${miniLink('Open Source', e.fallback_url)}</div><button class="link-card missing" type="button" data-action-message="${esc(e.label)} preview" data-config-needed="${esc(e.label)} preview URL"><div><strong>Preview unavailable</strong><span>Configuration needed</span></div><b>Needs config</b></button></article>`; }
   return `<article class="embed-card"><div class="route-banner"><div><p class="kicker">Native Preview</p><h3>${esc(e.label)}</h3></div>${miniLink('Open Source', e.fallback_url)}</div><div class="embed-wrap"><iframe src="${esc(preview)}" title="${esc(e.label)}" loading="lazy"></iframe></div></article>`;
 }
-/* Phase tabs (Hayden, 2026-11-23): phase tab columns flank the
-   dashboard's button region (left column anchored at the top of the
-   dashboard, right column offset below it; build.py wraps navPanel
-   in the phase-dash structure). Selecting a phase shows what to
-   expect at that stage in the panel above the buttons and filters
-   the navigation buttons to that phase's screens. The definitions
-   live here in the shell; the only tenant-state inputs are
-   current_state.phase (the default selection) and, for the client's
-   own current phase, their status_label and client_message. The
-   selection is page memory only: nothing is stored anywhere, and
-   re-entering the hub re-derives the default from state. The
-   welcome/current-state card above the buttons is not a navigation
-   button and stays visible in every view; the floating Concierge
-   button is likewise untouched. */
+/* Progress Journey (Hayden, 2026-11-29): the dashboard below the
+   status card is a winding journey map (build.py wraps the map in
+   the journey structure where the phase-dash used to sit). Each of
+   the six phases is a world on a serpentine road: a medallion plus
+   a card carrying the phase's what-to-expect line (the copy the
+   phase tabs showed), its milestones from the tenant state's
+   journey data, and its screens as chips that navigate exactly like
+   the old nav buttons did. Phase state derives from the client's
+   current phase (defaultHubPhase): phases before it are Complete,
+   it is In progress, later phases are Locked. The road is generated
+   at runtime from the rendered medallion positions
+   (drawJourneyRoad); the trophy at the end of the road opens the
+   Achievements screen. The phase definitions live here in the
+   shell; the tenant-state inputs are current_state.phase (which
+   world is current), the journey milestones, and the achievements
+   catalog. The status card above the map and the floating Concierge
+   button are untouched. */
 const HUB_PHASES = [
   { key: 'all', label: 'All', side: 'left', screens: null, expect: 'Every part of your hub in one view. Choose a phase tab to see what happens at that stage, with only its screens below.' },
   { key: 'onboarding', label: 'Onboarding', side: 'left', screens: ['documents'], expect: 'We collect your logins, brand materials, and goals, and set up your private workspace.' },
@@ -132,57 +139,139 @@ function defaultHubPhase(){
   const aliases = { 'ALL': 'all', 'ONBOARDING': 'onboarding', 'BRAND': 'brand', 'BRANDING': 'brand', 'WEBSITE': 'website', 'WEB DEV': 'website', 'WEBDEV': 'website', 'WEB DEVELOPMENT': 'website', 'LAUNCH': 'launch', 'HAND-OFF': 'launch', 'HANDOFF': 'launch', 'HAND OFF': 'launch', 'GROWTH': 'growth', 'SUPPORT': 'support' };
   return aliases[raw] || 'all';
 }
-function isCurrentHubPhase(phase){
-  return phase.key !== 'all' && phase.key === defaultHubPhase();
+/* Journey rendering. Worlds alternate sides down the map; the
+   current phase's medallion carries the "You are here" marker with
+   the client's initials (owner name first, then client name). */
+const PHASE_ACCENTS = { onboarding: '#6cb4f5', brand: '#b18cff', website: '#37c8b4', launch: '#f0c979', growth: '#7ed07e', support: '#f58fb0' };
+const JOURNEY_ICONS = {
+  check: 'M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6 12-12L20.1 5.6z',
+  flag: 'M6 3h2v18H6zM10 4h9l-2.5 4L19 12h-9z',
+  lock: 'M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 1 1 6 0v3z',
+  bank: 'M12 2 3 7v2h18V7zm-7 7v8H3v2h18v-2h-2V9h-3v8h-3V9h-3v8H7z',
+  globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7 6h-3a15 15 0 0 0-1.3-3.3A8 8 0 0 1 19 8zM12 4a14 14 0 0 1 1.9 4h-3.8A14 14 0 0 1 12 4zM5 8a8 8 0 0 1 3.3-3.3A15 15 0 0 0 7 8zm-1 4a8 8 0 0 1 .3-2h3.4a17 17 0 0 0 0 4H4.3a8 8 0 0 1-.3-2zm4.3 7.3A15 15 0 0 1 7 16H5a8 8 0 0 0 3.3 3.3zM10 14h4a17 17 0 0 1-2 4.5A17 17 0 0 1 10 14zm0-2a17 17 0 0 1 0-4h4a17 17 0 0 1 0 4zm2 7.9A14 14 0 0 0 13.9 16h3.8A8 8 0 0 1 12 19.9zM16.3 14a17 17 0 0 0 0-4h3.4a8 8 0 0 1 0 4z',
+  doc: 'M6 2h9l5 5v15H6zm8 1.5V8h4.5zM9 12h6v2H9zm0 4h6v2H9z',
+  box: 'M12 3 2 8.5 12 14l10-5.5zM4 12.7V17l8 4.5 8-4.5v-4.3L12 17z',
+  link: 'M10.6 13.4a4 4 0 0 0 5.7 0l3-3a4 4 0 1 0-5.7-5.7l-1.5 1.5 1.4 1.4 1.5-1.5a2 2 0 1 1 2.9 2.9l-3 3a2 2 0 0 1-2.9 0zM13.4 10.6a4 4 0 0 0-5.7 0l-3 3a4 4 0 1 0 5.7 5.7l1.5-1.5-1.4-1.4-1.5 1.5a2 2 0 1 1-2.9-2.9l3-3a2 2 0 0 1 2.9 0z',
+  bolt: 'M13 2 4 14h6l-1 8 9-12h-6z',
+  key: 'M21 10h-8.35C12.24 6.99 9.55 5 6.5 5 3.46 5 1 7.46 1 10.5S3.46 16 6.5 16c.7 0 1.38-.11 2-.32L11 18.17V21h4v-4h3v-3h3v-4zM6.5 13C5.12 13 4 11.88 4 10.5S5.12 8 6.5 8 9 9.12 9 10.5 7.88 13 6.5 13z',
+  star: 'M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z',
+  home: 'M4 20V10l8-6 8 6v10h-6v-6H10v6z',
+  bulb: 'M5 20h14v2H5zM12 2a7 7 0 0 1 7 7c0 2.4-1.2 3.9-2.3 5.2-.9 1-1.7 1.9-1.7 3.3h-6c0-1.4-.8-2.3-1.7-3.3C6.2 12.9 5 11.4 5 9a7 7 0 0 1 7-7z',
+  play: 'M8 5v14l11-7z',
+  list: 'M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z',
+  trophy: 'M6 2h12v2h4v3a5 5 0 0 1-5 5h-.42A6 6 0 0 1 13 15.92V18h4v2H7v-2h4v-2.08A6 6 0 0 1 7.42 12H7a5 5 0 0 1-5-5V4h4zm-2 4v1a3 3 0 0 0 3 3V6zm16 0h-3v4a3 3 0 0 0 3-3z',
+};
+function journeyIcon(name){ return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${JOURNEY_ICONS[name] || JOURNEY_ICONS.star}"/></svg>`; }
+function journeyPhases(){ return HUB_PHASES.filter(p => p.key !== 'all'); }
+function journeyPhaseKey(raw){
+  const want = String(raw || '').trim().toLowerCase();
+  const hit = journeyPhases().find(p => p.key === want || p.label.toLowerCase() === want);
+  return hit ? hit.key : '';
 }
-/* The expectations panel: the phase's generic line, plus the
-   client's own status from state when the selected phase is the
-   one they are in. Another phase never shows a status: the shell
-   has none for it and does not invent one. */
-function phaseExpectHtml(phase){
-  let status = '';
-  if(isCurrentHubPhase(phase)){
-    const cs = DATA.current_state || {};
-    const bits = [];
-    if(cs.status_label) bits.push(`<p class="phase-expect-status"><strong>Where you are:</strong> ${esc(cs.status_label)}</p>`);
-    if(cs.client_message) bits.push(`<p>${esc(cs.client_message)}</p>`);
-    status = bits.join('');
+function journeyEntries(){
+  const byKey = {};
+  (Array.isArray(DATA.journey) ? DATA.journey : []).forEach(j => { const k = j && journeyPhaseKey(j.phase); if(k) byKey[k] = Array.isArray(j.milestones) ? j.milestones : []; });
+  const cur = journeyPhases().findIndex(p => p.key === defaultHubPhase());
+  return journeyPhases().map((p, i) => ({ phase: p, state: cur >= 0 && i < cur ? 'done' : i === cur ? 'current' : 'locked', milestones: byKey[p.key] || [] }));
+}
+function journeyInitials(){
+  const name = String((DATA.client && (DATA.client.owner_name || DATA.client.client_name)) || '').trim();
+  const words = name.split(/\s+/).filter(Boolean);
+  if(!words.length) return 'You';
+  return words.slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('');
+}
+function journeyMilestoneHtml(m, phaseState){
+  const status = m && m.status === 'done' ? 'done' : m && m.status === 'current' ? 'now' : 'todo';
+  const when = m && m.date ? String(m.date) : status === 'now' ? 'In progress' : phaseState === 'current' ? 'Up next' : phaseState === 'locked' ? 'Locked' : '';
+  return `<div class="journey-mile ${status}"><span class="journey-mile-title"><span class="journey-dot"></span>${esc(m ? m.title : '')}</span>${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>`;
+}
+function journeyWorldHtml(entry, index){
+  const p = entry.phase;
+  const acc = PHASE_ACCENTS[p.key] || '#f0c979';
+  const side = index % 2 === 0 ? 'left' : 'right';
+  const stateLabel = entry.state === 'done' ? 'Complete' : entry.state === 'current' ? 'In progress' : 'Locked';
+  const medalIcon = entry.state === 'done' ? 'check' : entry.state === 'current' ? 'flag' : 'lock';
+  const navByScreen = {};
+  (DATA.navigation || []).forEach(n => { navByScreen[n.screen] = n; });
+  const chips = (p.screens || []).filter(s => navByScreen[s]).map(s => `<button type="button" class="journey-chip" data-screen="${esc(s)}">${esc(navByScreen[s].label)}</button>`).join('');
+  const here = entry.state === 'current' ? `<div class="journey-here"><div class="journey-avatar">${esc(journeyInitials())}</div><div class="journey-here-tag">You are here</div></div>` : '';
+  return `<div class="journey-world ${side} ${entry.state}" style="--acc:${acc}" data-journey-phase="${esc(p.key)}"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon(medalIcon)}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(p.label)}</span><span class="journey-state">${stateLabel}</span></div><p class="journey-expect">${esc(p.expect)}</p><div class="journey-miles">${entry.milestones.map(m => journeyMilestoneHtml(m, entry.state)).join('')}</div><div class="journey-chips">${chips}</div></div></div>`;
+}
+function journeyAchievements(){ return Array.isArray(DATA.achievements) ? DATA.achievements : []; }
+function journeyTrophyHtml(){
+  const list = journeyAchievements();
+  const earned = list.filter(a => a && a.status === 'earned').length;
+  return `<button type="button" class="journey-trophy" data-screen="achievements"><span class="journey-trophy-medal">${journeyIcon('trophy')}</span><span class="journey-trophy-name">Achievements</span><span class="journey-trophy-sub">${earned} of ${list.length} earned · Tap to open the catalog</span></button>`;
+}
+function renderJourney(){
+  const host = $('journeyWorlds');
+  if(!host) return;
+  host.innerHTML = journeyEntries().map(journeyWorldHtml).join('') + journeyTrophyHtml();
+  bindScreenButtons();
+  drawJourneyRoad();
+}
+/* The generated road: a smooth path through the world medallions
+   (Catmull-Rom spline expressed as cubic Beziers, endpoints
+   duplicated). journeyRoadPath and journeyRoadSegments are pure so
+   the harness can exercise them directly; drawJourneyRoad feeds
+   them the measured medallion centers and rebuilds the SVG. The
+   completed overlay runs from the start through the current
+   phase's medallion; a stone sits at each midpoint between worlds,
+   tinted with the next phase's accent once that stretch of road
+   has been traveled (the next world reached), grey before. */
+const jnum = (n) => Math.round(n * 100) / 100;
+function journeyRoadPath(points){
+  if(!points.length) return '';
+  if(points.length === 1) return `M ${jnum(points[0].x)} ${jnum(points[0].y)}`;
+  const pts = [points[0], ...points, points[points.length - 1]];
+  let d = `M ${jnum(points[0].x)} ${jnum(points[0].y)}`;
+  for(let i = 1; i < pts.length - 2; i++){
+    const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2];
+    const c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${jnum(c1x)} ${jnum(c1y)}, ${jnum(c2x)} ${jnum(c2y)}, ${jnum(p2.x)} ${jnum(p2.y)}`;
   }
-  const kicker = phase.key === 'all' ? 'All phases' : `${esc(phase.label)} phase`;
-  const title = phase.key === 'all' ? 'Everything in your hub' : `What to expect: ${esc(phase.label)}`;
-  return `<p class="kicker">${kicker}</p><h2 class="phase-expect-title">${title}</h2><p>${esc(phase.expect)}</p>${status}`;
+  return d;
 }
-function phaseTabHtml(phase){
-  const selected = phase.key === getHubPhase();
-  return `<button type="button" class="phase-tab ${selected ? 'selected' : ''}" data-phase-tab="${esc(phase.key)}" aria-pressed="${selected ? 'true' : 'false'}">${esc(phase.label)}</button>`;
+function journeyRoadSegments(points, currentIndex){
+  const full = journeyRoadPath(points);
+  const done = currentIndex >= 0 ? journeyRoadPath(points.slice(0, currentIndex + 1)) : '';
+  const stones = [];
+  for(let i = 0; i < points.length - 1; i++){
+    stones.push({ x: jnum((points[i].x + points[i + 1].x) / 2), y: jnum((points[i].y + points[i + 1].y) / 2), complete: currentIndex >= i + 1, nextIndex: i + 1 });
+  }
+  return { full, done, stones };
 }
-function renderPhaseTabs(){
-  const left = $('phaseTabsLeft'), right = $('phaseTabsRight'), panel = $('phaseExpect');
-  if(left) left.innerHTML = HUB_PHASES.filter(p => p.side === 'left').map(phaseTabHtml).join('');
-  if(right) right.innerHTML = HUB_PHASES.filter(p => p.side === 'right').map(phaseTabHtml).join('');
-  if(panel) panel.innerHTML = phaseExpectHtml(hubPhaseByKey(getHubPhase()));
-  document.querySelectorAll('[data-phase-tab]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const key = btn.dataset.phaseTab; selectHubPhase(key); focusEl(document.querySelector ? document.querySelector(`[data-phase-tab="${key}"]`) : null); }); });
+function drawJourneyRoad(){
+  const svg = $('journeyRoad'), map = $('journeyMap');
+  if(!svg || !map) return;
+  const medals = document.querySelectorAll('.journey-medal');
+  if(!medals || medals.length < 2){ svg.innerHTML = ''; return; }
+  const mapRect = map.getBoundingClientRect();
+  if(!mapRect.width || !mapRect.height){ svg.innerHTML = ''; return; }
+  const points = Array.from(medals).map(el => { const r = el.getBoundingClientRect(); return { x: jnum(r.left - mapRect.left + r.width / 2), y: jnum(r.top - mapRect.top + r.height / 2) }; });
+  const entries = journeyEntries();
+  const cur = entries.findIndex(e => e.state === 'current');
+  const seg = journeyRoadSegments(points, cur);
+  svg.setAttribute('viewBox', `0 0 ${jnum(mapRect.width)} ${jnum(mapRect.height)}`);
+  const stones = seg.stones.map(s => `<circle cx="${s.x}" cy="${s.y}" r="4.5" fill="${s.complete ? (PHASE_ACCENTS[entries[s.nextIndex].phase.key] || '#f0c979') : '#2b4066'}"/>`).join('');
+  svg.innerHTML = `<path d="${seg.full}" fill="none" stroke="rgba(159,178,204,.35)" stroke-width="4" stroke-dasharray="3 11" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path class="journey-road-done" d="${seg.done}" fill="none" stroke="#d9a441" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>${stones}`;
+}
+function achievementBadgeHtml(a){
+  const key = journeyPhaseKey(a && a.phase);
+  const acc = PHASE_ACCENTS[key] || '#f0c979';
+  const phaseLabel = key ? hubPhaseByKey(key).label : String((a && a.phase) || '');
+  const earned = !!a && a.status === 'earned';
+  return `<article class="ach-badge ${earned ? 'earned' : 'locked'}" style="--acc:${acc}"><div class="ach-medal">${journeyIcon((a && a.icon) || 'star')}</div><div class="ach-name">${esc(a ? a.name : '')}</div><div class="ach-phase">${esc(phaseLabel)}</div>${earned ? `<div class="ach-date">Earned ${esc(a.date || '')}</div>` : `<div class="ach-req">${esc((a && a.requirement) || '')}</div>`}</article>`;
+}
+function achievementsHtml(){
+  const list = journeyAchievements();
+  const earned = list.filter(a => a && a.status === 'earned').length;
+  const pct = list.length ? Math.round((earned / list.length) * 100) : 0;
+  return `<div class="ach-head"><p class="ach-sub">${earned} of ${list.length} earned · ${esc(DATA.client.client_name)}</p><div class="ach-bar"><div style="width:${pct}%"></div></div></div><div class="ach-grid">${list.map(achievementBadgeHtml).join('')}</div>`;
 }
 function bindScreenButtons(){
   document.querySelectorAll('[data-screen]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => renderFocus(btn.dataset.screen, activeSceneId())); });
-}
-function renderNav(){
-  const panel = $('navPanel');
-  if(!panel) return;
-  const phase = hubPhaseByKey(getHubPhase());
-  const items = (DATA.navigation || []).filter(n => !phase.screens || phase.screens.includes(n.screen));
-  panel.innerHTML = items.map(n => `<button type="button" class="nav-card" data-screen="${esc(n.screen)}"><strong>${esc(n.label)} <span aria-hidden="true">→</span></strong><span>${esc(n.description)}</span></button>`).join('');
-  bindScreenButtons();
-}
-/* Selecting a phase re-renders the tabs (pressed states), the
-   expectations panel, and the filtered buttons. Focus discipline:
-   the click path re-focuses the freshly rendered tab with the same
-   key, so focus never rests on a replaced or hidden element. */
-function selectHubPhase(key){
-  hubPhase = hubPhaseByKey(key).key;
-  renderPhaseTabs();
-  renderNav();
-  return hubPhase;
 }
 function renderBase(){
   $('clientName').textContent = DATA.client.client_name;
@@ -195,8 +284,7 @@ function renderBase(){
   $('progressBar').style.width = `${DATA.current_state.overall_progress}%`;
   $('progressBar').setAttribute('aria-valuenow', String(DATA.current_state.overall_progress));
   if(hubPhase === null) hubPhase = defaultHubPhase();
-  renderPhaseTabs();
-  renderNav();
+  renderJourney();
 }
 function bindDynamicActions(){
   document.querySelectorAll('[data-action-message]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => actionMessage(btn.dataset.actionMessage || 'This action', btn.dataset.configNeeded || '')); });
@@ -288,6 +376,9 @@ function renderFocus(screen, origin){
       </div>
       <div class="screen-grid" style="margin-top:16px">${hdCards}</div>
       <div style="margin-top:16px">${conciergeCard}</div>`);
+  }
+  if(screen === 'achievements'){
+    return setFocus('Achievements', 'Your journey', 'Every badge you have earned, and the ones still ahead.', achievementsHtml());
   }
   if(screen === 'handoff'){
     return setFocus('Final Hand-Off', 'Launch', 'Your launch links and files.', `
@@ -1714,6 +1805,9 @@ function scheduleHello(ms){
 function boot(){
   renderBase();
   setupHelloPhysics();
+  /* The generated journey road follows the rendered layout, so a
+     viewport change redraws it from the fresh medallion positions. */
+  if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){ window.addEventListener('resize', () => drawJourneyRoad()); }
   /* Enter Hub removal (Hayden, 2026-11-29): the access screen no
      longer carries an Enter Hub button, so there is no pre-login
      route into the hub; the only way in is a successful sign-in
