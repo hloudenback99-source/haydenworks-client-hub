@@ -31,14 +31,12 @@
           <div class="phase-line"><div><div id="phaseName" class="phase"></div></div><div><strong id="progressText"></strong><br><span id="stepName" class="quiet"></span></div></div>
           <div class="progress"><div id="progressBar" class="bar" role="progressbar" aria-label="Overall progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div></div>
         </div>
-        <div class="phase-dash">
-          <p class="kicker phase-label">Phases</p>
-          <div class="phase-tabs phase-tabs-left" id="phaseTabsLeft" role="group" aria-label="Project phases: getting started"></div>
-          <div class="phase-center">
-            <section class="phase-expect" id="phaseExpect" aria-label="What to expect in the selected phase"></section>
-            <div id="navPanel" class="nav-panel" aria-label="Client Hub screens"></div>
+        <div class="journey">
+          <p class="kicker journey-label">Your Journey</p>
+          <div class="journey-map" id="journeyMap">
+            <svg class="journey-road" id="journeyRoad" aria-hidden="true" focusable="false"></svg>
+            <div id="journeyWorlds"></div>
           </div>
-          <div class="phase-tabs phase-tabs-right" id="phaseTabsRight" role="group" aria-label="Project phases: launch and beyond"></div>
         </div>
       </div>
     </section>
@@ -52,6 +50,144 @@
   </main>
   <script>
 window.CLIENT_HUB_STATE = {
+  "achievements": [
+    {
+      "date": null,
+      "icon": "flag",
+      "name": "First Steps",
+      "phase": "onboarding",
+      "requirement": "Complete the Onboarding phase",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "bank",
+      "name": "Brand Forged",
+      "phase": "brand",
+      "requirement": "Complete the Brand phase",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "globe",
+      "name": "Site Live",
+      "phase": "website",
+      "requirement": "Complete the Website phase",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "check",
+      "name": "Kickoff Held",
+      "phase": "onboarding",
+      "requirement": "Hold your kickoff call",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "doc",
+      "name": "Intake Complete",
+      "phase": "onboarding",
+      "requirement": "Finish your intake",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "home",
+      "name": "Access Granted",
+      "phase": "onboarding",
+      "requirement": "Get your workspace access",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "box",
+      "name": "Brand Kit Delivered",
+      "phase": "brand",
+      "requirement": "Receive your brand kit",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "link",
+      "name": "Domain Connected",
+      "phase": "website",
+      "requirement": "Connect your domain",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "bolt",
+      "name": "Opportunity HQ Live",
+      "phase": "launch",
+      "requirement": "Switch on Opportunity HQ",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "key",
+      "name": "Hub Unlocked",
+      "phase": "launch",
+      "requirement": "Open your Client Hub",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "star",
+      "name": "First Lead In",
+      "phase": "launch",
+      "requirement": "Receive your first lead",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "bulb",
+      "name": "Launched",
+      "phase": "launch",
+      "requirement": "Complete the Launch phase",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "play",
+      "name": "Hand-Off Complete",
+      "phase": "launch",
+      "requirement": "Finish your hand-off session",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "star",
+      "name": "First Lead Worked",
+      "phase": "growth",
+      "requirement": "Approve or pass your first lead",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "list",
+      "name": "25 Leads Reviewed",
+      "phase": "growth",
+      "requirement": "Review 25 leads on your board",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "bolt",
+      "name": "Growth Engine",
+      "phase": "growth",
+      "requirement": "Complete the Growth phase",
+      "status": "locked"
+    },
+    {
+      "date": null,
+      "icon": "trophy",
+      "name": "Fully Supported",
+      "phase": "support",
+      "requirement": "Complete the Support phase",
+      "status": "locked"
+    }
+  ],
   "build": "HW Client Hub v1.2.2 — HaydenWorks Client Hub shell placeholder (not a client record)",
   "client": {
     "access_model": "Supabase Auth sign-in on the shared stack; the shell stores no credentials and holds session tokens in page memory only",
@@ -75,6 +211,133 @@ window.CLIENT_HUB_STATE = {
   },
   "environment": "deployable_mvp_static_shell_multiscreen_native_previews",
   "generated_at": "Shell placeholder: no client record is embedded in the shell. Each client workspace loads from the Client Hub backend after sign-in.",
+  "journey": [
+    {
+      "milestones": [
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Kickoff call held"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Intake complete"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Access granted"
+        }
+      ],
+      "phase": "onboarding"
+    },
+    {
+      "milestones": [
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Brand kit delivered"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Logo suite approved"
+        }
+      ],
+      "phase": "brand"
+    },
+    {
+      "milestones": [
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Site built"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Domain connected"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Site live"
+        }
+      ],
+      "phase": "website"
+    },
+    {
+      "milestones": [
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Launch announced"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Opportunity HQ live"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Client Hub live"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "First lead in"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Hand-off session"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Launch review"
+        }
+      ],
+      "phase": "launch"
+    },
+    {
+      "milestones": [
+        {
+          "date": null,
+          "status": "todo",
+          "title": "First lead worked"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "25 leads reviewed"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Weekly board rhythm"
+        }
+      ],
+      "phase": "growth"
+    },
+    {
+      "milestones": [
+        {
+          "date": null,
+          "status": "todo",
+          "title": "Help Desk orientation"
+        },
+        {
+          "date": null,
+          "status": "todo",
+          "title": "First Help Desk session"
+        }
+      ],
+      "phase": "support"
+    }
+  ],
   "links": {
     "assets_folder": "",
     "assets_folder_embed": "",
