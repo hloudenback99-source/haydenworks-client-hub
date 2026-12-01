@@ -114,6 +114,22 @@ function opportunityCards(items){
   return `<div class="opp-list">${items.map(o => `<article class="opp"><div><h3>${esc(o.contact || 'Opportunity')}</h3><p>${esc(o.summary || '')}</p><div class="opp-meta"><span class="badge green">${esc(o.status||'New')}</span><span class="badge">${esc(o.strength||'Review')}</span><span class="badge gold">${esc(o.market||'Market')}</span><span class="badge">${esc(o.source||'Source')}</span></div></div><div class="opp-actions">${miniLink('Source', o.source_url)}${miniLink('Notion', o.notion_url)}</div></article>`).join('')}</div>`;
 }
 function embedCard(e){
+  /* Documents rework (Hayden ruling, 2026-12-01): Drive folders are
+     never embedded. A folder embed returns a Google 403 to any
+     viewer who is not signed in to an account the folder is shared
+     with, and finalized brand kits are viewed only in Drive, never
+     rendered in the app. A folder entry (its type names the folder)
+     renders a link-out card instead: the entry's note (tenant-state
+     copy) says where the content lives, and an optional screen key
+     points the reader at the in-app screen where the same content
+     is reviewed (the Concepts Folder entry points at Brand
+     Concepts). File previews (the PDFs) still embed below. */
+  if(String(e.type || '').includes('folder')){
+    const folder = external(e.fallback_url) || external(e.url);
+    if(!folder){ return `<article class="embed-card"><div class="route-banner"><div><p class="kicker">Drive Folder</p><h3>${esc(e.label)}</h3></div></div><button class="link-card missing" type="button" data-action-message="${esc(e.label)}" data-config-needed="${esc(e.label)} folder URL"><div><strong>Folder link unavailable</strong><span>Configuration needed</span></div><b>Needs config</b></button></article>`; }
+    const review = e.screen ? `<div class="screen-actions" style="margin-top:16px"><button type="button" class="btn small ghost" data-screen="${esc(e.screen)}">Review in the app</button></div>` : '';
+    return `<article class="embed-card"><div class="route-banner"><div><p class="kicker">Drive Folder</p><h3>${esc(e.label)}</h3></div>${miniLink('Open in Drive', folder)}</div>${e.note ? `<p>${esc(e.note)}</p>` : ''}${review}</article>`;
+  }
   const preview = external(e.url);
   if(!preview){ return `<article class="embed-card"><div class="route-banner"><div><p class="kicker">Native Preview</p><h3>${esc(e.label)}</h3></div>${miniLink('Open Source', e.fallback_url)}</div><button class="link-card missing" type="button" data-action-message="${esc(e.label)} preview" data-config-needed="${esc(e.label)} preview URL"><div><strong>Preview unavailable</strong><span>Configuration needed</span></div><b>Needs config</b></button></article>`; }
   return `<article class="embed-card"><div class="route-banner"><div><p class="kicker">Native Preview</p><h3>${esc(e.label)}</h3></div>${miniLink('Open Source', e.fallback_url)}</div><div class="embed-wrap"><iframe src="${esc(preview)}" title="${esc(e.label)}" loading="lazy"></iframe></div></article>`;
@@ -400,6 +416,12 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-admin-overview]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openAdminOverview(); }); });
   document.querySelectorAll('[data-overview-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.overviewTenant); }); });
   document.querySelectorAll('[data-gallery-img]').forEach(img => { if(img.dataset.hubBound) return; img.dataset.hubBound = '1'; img.addEventListener('error', () => { const note = document.createElement('div'); note.className = 'img-fallback'; note.textContent = 'Preview unavailable. The source image could not be loaded.'; img.replaceWith(note); setStatus('A preview image could not be loaded. The source may need checking.'); }); });
+  /* Screen buttons also appear inside focused-screen bodies (the
+     Documents folder cards point at in-app review screens since the
+     2026-12-01 documents rework), not only in the journey map, so
+     every dynamic bind pass binds them too. bindScreenButtons is
+     hubBound-guarded, so repeat calls never double-bind. */
+  bindScreenButtons();
 }
 function setFocus(title, kicker, subtitle, body){
   $('focusTitle').textContent = title;
@@ -434,9 +456,15 @@ function renderFocus(screen, origin){
       ${opportunityCards(N.opportunities)}`);
   }
   if(screen === 'brand_assets'){
+    /* Documents rework (Hayden ruling, 2026-12-01): finalized brand
+       kits are viewed only in Drive, never rendered in the app, so
+       this screen no longer renders the native_display.brand_assets
+       file tiles. It is a single link out to the tenant's own assets
+       folder (links.assets_folder); a state with no folder link gets
+       linkCard's configuration-needed card. Concepts stay viewable
+       in-app on the Brand Concepts screen. */
     return setFocus('Brand Assets', 'Drive-backed asset bank', 'Your finalized brand files.', `
-      <div class="screen-actions" style="margin:0 0 16px">${miniLink('Open Assets Folder', L.assets_folder)}</div>
-      ${gallery(N.brand_assets)}`);
+      <article class="card"><h2>Your brand kit lives in Drive</h2><p>Your finalized logos, banners, and icons are viewed in Drive, not in the app. That keeps your approved brand kit private to your business.</p><div class="link-list">${linkCard('View in Drive', 'Open your Brand Assets folder in Drive', L.assets_folder)}</div></article>`);
   }
   if(screen === 'brand_concepts'){
     return setFocus('Brand Concepts', 'Concept review archive', 'Concept previews.', `
@@ -458,7 +486,7 @@ function renderFocus(screen, origin){
       </div>`);
   }
   if(screen === 'documents'){
-    return setFocus('Documents', 'Native PDF + folder previews', 'Your project documents.', `
+    return setFocus('Documents', 'PDF previews and Drive folders', 'Your project documents.', `
       <div class="embed-grid">${N.embeds.map(embedCard).join('')}</div>`);
   }
   if(screen === 'helpdesk'){
