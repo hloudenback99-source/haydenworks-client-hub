@@ -90,6 +90,16 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .picker-badge{border:1px solid rgba(116,227,160,.38);background:rgba(116,227,160,.12);color:#dbffe9;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:800}
 #switchBrandBtn{position:absolute;left:22px;bottom:calc(20px + var(--safe-bottom));z-index:60}
 
+/* Admin Overview (2026-12-01): the picker entry sits above the brand
+   entries with the gold admin accent, and the overview screen lists
+   one card per administered brand in the picker's measure. */
+.picker-admin{border-color:rgba(231,199,109,.45);background:rgba(231,199,109,.08)}
+.picker-admin:hover{border-color:rgba(231,199,109,.7);background:rgba(231,199,109,.13)}
+.picker-admin-sub{color:var(--muted);font-size:12.5px;margin-left:auto}
+.overview-list{display:grid;gap:12px;max-width:640px}
+.overview-card h2{margin-top:0}
+.overview-note{color:var(--muted);max-width:640px}
+
 /* Phase tabs (2026-11-23): flanking phase tab columns around the dashboard buttons, expectations panel above the buttons. The left column anchors at the top of the dashboard; the right column starts lower, staggered rather than mirrored. On narrow screens the columns collapse into stacked tab rows above the buttons. */
 .phase-dash{display:grid;grid-template-columns:86px minmax(0,1fr) 86px;gap:10px;align-items:start}
 .phase-tabs{display:grid;gap:8px;align-content:start}
