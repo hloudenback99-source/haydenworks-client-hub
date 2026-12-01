@@ -397,6 +397,8 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-concierge-sessions-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadConciergeSessions(null); }); });
   document.querySelectorAll('[data-purchase-option]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { purchaseOptionClick(btn.dataset.purchaseOption || ''); }); });
   document.querySelectorAll('[data-picker-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.pickerTenant); }); });
+  document.querySelectorAll('[data-admin-overview]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openAdminOverview(); }); });
+  document.querySelectorAll('[data-overview-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.overviewTenant); }); });
   document.querySelectorAll('[data-gallery-img]').forEach(img => { if(img.dataset.hubBound) return; img.dataset.hubBound = '1'; img.addEventListener('error', () => { const note = document.createElement('div'); note.className = 'img-fallback'; note.textContent = 'Preview unavailable. The source image could not be loaded.'; img.replaceWith(note); setStatus('A preview image could not be loaded. The source may need checking.'); }); });
 }
 function setFocus(title, kicker, subtitle, body){
@@ -481,6 +483,15 @@ function renderFocus(screen, origin){
   }
   if(screen === 'achievements'){
     return setFocus('Achievements', 'Your journey', 'Every badge you have earned, and the ones still ahead.', achievementsHtml());
+  }
+  if(screen === 'admin-overview'){
+    /* Admin Overview (2026-12-01): rendered from the entries the
+       opener fetched (openAdminOverview); a re-render after a state
+       reload reuses the cached read rather than refetching. Back
+       from this screen returns to the picker (see the backToMenu
+       binding in boot), never to a brand dashboard it did not come
+       from. */
+    return setFocus('Admin overview', 'HaydenWorks admin', 'Every brand you administer, and where each one stands.', overviewHtml());
   }
   if(screen === 'handoff'){
     return setFocus('Final Hand-Off', 'Launch', 'Your launch links and files.', `
@@ -759,6 +770,74 @@ function pickerEntriesHtml(){
     return `<button type="button" class="picker-entry" data-picker-tenant="${esc(e.tenant)}"><strong>${esc(e.name || e.tenant)}</strong>${status}${badge}</button>`;
   }).join('');
 }
+/* Admin Overview (2026-12-01,
+   plan/ADMIN-OVERVIEW-AND-NOTIFICATIONS-PLAN.md section 1): the
+   picker carries one extra entry, above the brand entries, when
+   the signed-in account administers at least one served brand.
+   Visibility is served-set based, exactly like the server filter:
+   hubPickerEntries only ever holds served memberships, so an admin
+   role on an OppHQ-side tenant alone never reaches this list and
+   never shows the entry. The entry's own data comes from
+   GET /api/hub/overview, fetched when the entry is opened, never
+   at picker render: the picker stays exactly as fast and as
+   truthful as it was, and the counts shown are always a live read. */
+function pickerAdminEntryHtml(){
+  if(!hubPickerEntries.some(e => e.role === 'admin')) return '';
+  return `<button type="button" class="picker-entry picker-admin" data-admin-overview="1"><strong>Admin overview</strong><span class="picker-admin-sub">All brands you administer</span></button>`;
+}
+let hubOverviewEntries = null;
+function getHubOverviewEntries(){ return hubOverviewEntries; }
+/* Overview read, the loadPickerBadges posture: a failed or
+   unconfigured read leaves hubOverviewEntries null and the screen
+   renders the brands it can name from the picker entries with an
+   unavailable note; counts are rendered only from a real 200. */
+async function loadHubOverview(fetchFn){
+  hubOverviewEntries = null;
+  if(!hubSessionToken) return hubOverviewEntries;
+  const cfg = authConfig();
+  if(!cfg || !cfg.client_hub_api_base) return hubOverviewEntries;
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch) return hubOverviewEntries;
+  try{
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/hub/overview`, { headers: { Authorization: `Bearer ${hubSessionToken}` } });
+    if(res.status === 200){
+      const body = await res.json();
+      if(body && Array.isArray(body.tenants)) hubOverviewEntries = body.tenants;
+    }
+  }catch(e){ /* the unavailable render is the truthful fallback */ }
+  return hubOverviewEntries;
+}
+async function openAdminOverview(fetchFn){
+  await loadHubOverview(fetchFn || null);
+  return renderFocus('admin-overview', activeSceneId());
+}
+function overviewCardHtml(entry){
+  const name = esc(entry.name || entry.tenant);
+  if(!entry.stateAvailable){
+    return `<article class="card overview-card"><h2>${name}</h2><p class="quiet">State not wired yet</p></article>`;
+  }
+  const phaseLabel = entry.phase ? esc(String(entry.phase).replace('-', ' ')) : '';
+  const statusLine = [phaseLabel, entry.statusLabel ? esc(entry.statusLabel) : ''].filter(Boolean).join(' · ');
+  const journey = entry.journey || { milestonesDone: 0, milestonesTotal: 0, currentMilestone: null };
+  const achievements = entry.achievements || { earned: 0, total: 0 };
+  const current = journey.currentMilestone ? ` · Current: ${esc(journey.currentMilestone)}` : '';
+  return `<article class="card overview-card"><h2>${name}</h2>${statusLine ? `<p>${statusLine}</p>` : ''}<p>Progress ${entry.overallProgress ?? 0}%</p><p>Milestones ${journey.milestonesDone} of ${journey.milestonesTotal}${current}</p><p>Badges ${achievements.earned} of ${achievements.total}</p><div class="screen-actions"><button class="btn primary" type="button" data-overview-tenant="${esc(entry.tenant)}">Open hub</button></div></article>`;
+}
+function overviewHtml(){
+  if(Array.isArray(hubOverviewEntries)){
+    if(!hubOverviewEntries.length){
+      return `<article class="card"><h2>No brands to administer</h2><p>This account does not administer any Client Hub brand yet.</p></article>`;
+    }
+    return `<div class="overview-list">${hubOverviewEntries.map(overviewCardHtml).join('')}</div>`;
+  }
+  /* Unavailable: name the administered brands from the picker
+     entries (data the shell already holds truthfully) and say the
+     counts could not be read. No counts, no open control: opening
+     stays a picker action from here. */
+  const named = hubPickerEntries.filter(e => e.role === 'admin');
+  const cards = named.map(e => `<article class="card overview-card"><h2>${esc(e.name || e.tenant)}</h2><p class="quiet">Counts unavailable. Open this brand from the picker to see its hub.</p></article>`).join('');
+  return `<p class="overview-note">Overview unavailable. The live read did not complete, so no counts are shown.</p><div class="overview-list">${cards}</div>`;
+}
 /* The picker is a focused screen in the menu's style, reached through
    the same setFocus path as every other focused screen (heading
    focus per Phase 7). Its Back path returns to Secure Access when
@@ -772,7 +851,7 @@ function pickerEntriesHtml(){
 function renderTenantPicker(){
   focusOrigin = hubStateTenant ? 'scene-menu' : 'scene-access';
   hubFocusScreen = null;
-  return setFocus('Choose your brand', 'Your HaydenWorks brands and projects', 'Pick the brand or project you want to open.', `<div class="picker-list">${pickerEntriesHtml()}</div>`);
+  return setFocus('Choose your brand', 'Your HaydenWorks brands and projects', 'Pick the brand or project you want to open.', `<div class="picker-list">${pickerAdminEntryHtml()}${pickerEntriesHtml()}</div>`);
 }
 /* Switch refresh (picker-first build, 2026-11-25): re-resolve the
    memberships through /api/me, the same resolution the session check
@@ -1927,7 +2006,15 @@ function boot(){
      shell without the button boots cleanly. */
   const enterBtnEl = $('enterBtn');
   if(enterBtnEl){ let enterPending = false; enterBtnEl.addEventListener('click', () => { if(enterPending) return; enterPending = true; showScene('scene-welcome'); setStatus('Opening Client Hub menu.'); setTimeout(()=>{ showScene('scene-menu'); focusEl($('packageTitle')); enterPending = false; }, reduceMotion ? 0 : 750); }); }
-  $('backToMenu').addEventListener('click', () => { showScene(focusOrigin || 'scene-menu'); setStatus('Returning to previous Client Hub screen.'); focusEl($('packageTitle')); });
+  $('backToMenu').addEventListener('click', () => {
+    /* Admin Overview (2026-12-01): it is opened from the picker and
+       its Back returns to the picker, not to the scene the focus
+       chrome would otherwise restore. renderTenantPicker re-renders
+       the entries (and the Admin overview entry, while the account
+       still administers a brand) from the entries already held. */
+    if(hubFocusScreen === 'admin-overview'){ renderTenantPicker(); return; }
+    showScene(focusOrigin || 'scene-menu'); setStatus('Returning to previous Client Hub screen.'); focusEl($('packageTitle'));
+  });
   /* UI cleanup (Hayden, 2026-11-29): the access card's Security rules
      button is gone; the Access + Security screen stays reachable from
      the hub navigation. The binding stays guarded so a shell without
