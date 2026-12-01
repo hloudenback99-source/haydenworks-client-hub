@@ -100,6 +100,23 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .overview-card h2{margin-top:0}
 .overview-note{color:var(--muted);max-width:640px}
 
+/* Notifications (2026-12-01): the bell stacks above the Concierge
+   button in the same corner (its bottom offset clears the
+   Concierge button's height plus a gap, in both the desktop and
+   the small-screen geometry), the badge rides its top-right, and
+   the center reuses the card, pill, and button idioms. */
+.notif-btn{position:fixed;right:22px;bottom:calc(84px + var(--safe-bottom));z-index:70;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border:1px solid rgba(54,204,255,.45);background:rgba(5,10,18,.88);color:var(--text);border-radius:999px;cursor:pointer;box-shadow:0 18px 55px rgba(0,0,0,.42);backdrop-filter:blur(18px);transition:.2s ease}
+.notif-btn:hover{transform:translateY(-2px);border-color:rgba(54,204,255,.75);background:rgba(54,204,255,.14)}
+.notif-badge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:linear-gradient(135deg,rgba(54,204,255,.95),rgba(231,199,109,.92));color:#061018;font-size:11px;font-weight:900;display:inline-flex;align-items:center;justify-content:center}
+.notif-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.notif-chip{cursor:pointer;font:inherit}
+.notif-chip.active{border-color:rgba(54,204,255,.55);background:rgba(54,204,255,.14);color:#fff}
+.notif-tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.notif-list{display:grid;gap:12px;max-width:760px}
+.notif-row h3{margin:0 0 6px}
+.notif-row.unread{border-color:rgba(54,204,255,.4)}
+@media(max-width:560px){.notif-btn{right:12px;bottom:calc(128px + var(--safe-bottom))}}
+
 /* Phase tabs (2026-11-23): flanking phase tab columns around the dashboard buttons, expectations panel above the buttons. The left column anchors at the top of the dashboard; the right column starts lower, staggered rather than mirrored. On narrow screens the columns collapse into stacked tab rows above the buttons. */
 .phase-dash{display:grid;grid-template-columns:86px minmax(0,1fr) 86px;gap:10px;align-items:start}
 .phase-tabs{display:grid;gap:8px;align-content:start}
