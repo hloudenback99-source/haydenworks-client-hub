@@ -880,6 +880,21 @@ async function openAdminOverview(fetchFn){
   await loadHubOverview(fetchFn || null);
   return renderFocus('admin-overview', activeSceneId());
 }
+/* The overview entry's phase arrives in the served state's own
+   spelling (the same vocabulary defaultHubPhase reads: ONBOARDING
+   in the starter template, HAND-OFF and friends in built packages).
+   The card's status line keeps that raw spelling beside the status
+   label, as it always has; this helper resolves the value to the
+   canonical phase name the rest of the hub uses (HAND-OFF reads as
+   Launch) so the card can name the phase plainly. A missing value,
+   or one the alias table does not know, yields an empty string and
+   the card renders no phase line at all. */
+function overviewPhaseName(raw){
+  const aliases = { 'ONBOARDING': 'onboarding', 'BRAND': 'brand', 'BRANDING': 'brand', 'WEBSITE': 'website', 'WEB DEV': 'website', 'WEBDEV': 'website', 'WEB DEVELOPMENT': 'website', 'LAUNCH': 'launch', 'HAND-OFF': 'launch', 'HANDOFF': 'launch', 'HAND OFF': 'launch', 'GROWTH': 'growth', 'SUPPORT': 'support' };
+  const key = aliases[String(raw || '').trim().toUpperCase()];
+  const phase = key ? HUB_PHASES.find(p => p.key === key) : null;
+  return phase ? phase.label : '';
+}
 function overviewCardHtml(entry){
   const name = esc(entry.name || entry.tenant);
   if(!entry.stateAvailable){
@@ -887,10 +902,11 @@ function overviewCardHtml(entry){
   }
   const phaseLabel = entry.phase ? esc(String(entry.phase).replace('-', ' ')) : '';
   const statusLine = [phaseLabel, entry.statusLabel ? esc(entry.statusLabel) : ''].filter(Boolean).join(' · ');
+  const phaseName = overviewPhaseName(entry.phase);
   const journey = entry.journey || { milestonesDone: 0, milestonesTotal: 0, currentMilestone: null };
   const achievements = entry.achievements || { earned: 0, total: 0 };
   const current = journey.currentMilestone ? ` · Current: ${esc(journey.currentMilestone)}` : '';
-  return `<article class="card overview-card"><h2>${name}</h2>${statusLine ? `<p>${statusLine}</p>` : ''}<p>Progress ${entry.overallProgress ?? 0}%</p><p>Milestones ${journey.milestonesDone} of ${journey.milestonesTotal}${current}</p><p>Badges ${achievements.earned} of ${achievements.total}</p><div class="screen-actions"><button class="btn primary" type="button" data-overview-tenant="${esc(entry.tenant)}">Open hub</button></div></article>`;
+  return `<article class="card overview-card"><h2>${name}</h2>${statusLine ? `<p>${statusLine}</p>` : ''}${phaseName ? `<p class="quiet">Phase: ${esc(phaseName)}</p>` : ''}<p>Progress ${entry.overallProgress ?? 0}%</p><p>Milestones ${journey.milestonesDone} of ${journey.milestonesTotal}${current}</p><p>Badges ${achievements.earned} of ${achievements.total}</p><div class="screen-actions"><button class="btn primary" type="button" data-overview-tenant="${esc(entry.tenant)}">Open hub</button></div></article>`;
 }
 function overviewHtml(){
   if(Array.isArray(hubOverviewEntries)){
