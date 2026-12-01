@@ -39,6 +39,7 @@ function showScene(id){
   const scene = $(target);
   if(scene){ scene.scrollTop = 0; }
   updateConciergeVisibility(target);
+  updateNotifVisibility(target);
   /* The journey road is measured from rendered medallions, which
      only have real positions once the menu scene is visible; redraw
      it on the next frame after every return to the menu. */
@@ -52,6 +53,30 @@ function updateConciergeVisibility(sceneId){
 }
 function openConcierge(){
   return openConciergePopup();
+}
+/* Notifications bell visibility (2026-12-01, plan section 2.7):
+   the bell renders only when the notifications read has succeeded
+   at least once (hubNotifAvailable) for a signed-in session, on
+   the hub home and focused screens, the picker included (the
+   picker is a scene-focus screen). A fail-closed read (501) never
+   sets the flag, so in the shipped-dark posture the bell does not
+   render at all. The full block lives with the overview code
+   below; updateNotifVisibility is defined there and hoisted. */
+function updateNotifVisibility(sceneId){
+  const btn = $('notifBtn');
+  if(!btn) return;
+  const id = sceneId || activeSceneId();
+  const show = hubNotifAvailable && !!hubSessionToken && (id === 'scene-menu' || id === 'scene-focus');
+  btn.classList.toggle('hidden', !show);
+  renderNotifBadge();
+}
+function renderNotifBadge(){
+  const btn = $('notifBtn');
+  if(btn) btn.dataset.unread = String(hubNotifUnread);
+  if(notifBadgeEl){
+    notifBadgeEl.textContent = hubNotifUnread > 99 ? '99+' : String(hubNotifUnread);
+    notifBadgeEl.classList.toggle('hidden', !(hubNotifAvailable && hubNotifUnread > 0));
+  }
 }
 function activeSceneId(){
   const active = document.querySelector('.scene.active');
@@ -414,6 +439,10 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-purchase-option]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { purchaseOptionClick(btn.dataset.purchaseOption || ''); }); });
   document.querySelectorAll('[data-picker-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.pickerTenant); }); });
   document.querySelectorAll('[data-admin-overview]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openAdminOverview(); }); });
+  document.querySelectorAll('[data-notif-filter]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', async () => { hubNotifFilter = { ...hubNotifFilter, type: btn.dataset.notifFilter || 'all' }; await loadNotifications(null, hubNotifScope); if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin); }); });
+  document.querySelectorAll('[data-notif-view]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', async () => { hubNotifFilter = { ...hubNotifFilter, view: btn.dataset.notifView || 'active' }; await loadNotifications(null, hubNotifScope); if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin); }); });
+  document.querySelectorAll('[data-notif-read-all]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { markAllNotificationsRead(null); }); });
+  document.querySelectorAll('[data-notif-action]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { setNotificationState(btn.dataset.notifId || '', btn.dataset.notifAction || '', null); }); });
   document.querySelectorAll('[data-overview-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.overviewTenant); }); });
   document.querySelectorAll('[data-gallery-img]').forEach(img => { if(img.dataset.hubBound) return; img.dataset.hubBound = '1'; img.addEventListener('error', () => { const note = document.createElement('div'); note.className = 'img-fallback'; note.textContent = 'Preview unavailable. The source image could not be loaded.'; img.replaceWith(note); setStatus('A preview image could not be loaded. The source may need checking.'); }); });
   /* Screen buttons also appear inside focused-screen bodies (the
@@ -520,6 +549,14 @@ function renderFocus(screen, origin){
        binding in boot), never to a brand dashboard it did not come
        from. */
     return setFocus('Admin overview', 'HaydenWorks admin', 'Every brand you administer, and where each one stands.', overviewHtml());
+  }
+  if(screen === 'notifications'){
+    /* Notifications center (2026-12-01): rendered from the read the
+       opener fetched (openNotifications); state actions re-fetch
+       and re-render through this same branch. Back returns to the
+       picker when the center was opened there (see the backToMenu
+       binding in boot). */
+    return setFocus('Notifications', 'Your updates', 'Updates from your brands and the HaydenWorks team.', notificationsHtml());
   }
   if(screen === 'handoff'){
     return setFocus('Final Hand-Off', 'Launch', 'Your launch links and files.', `
@@ -735,6 +772,10 @@ async function checkHubSession(fetchFn){
         setHubAuthState('picker', { email: body.email || '', tenants });
         await loadPickerBadges(doFetch);
         renderTenantPicker();
+        /* Notifications: the aggregate read arms the bell on the
+           picker. It never throws and a fail-closed read simply
+           leaves the bell unrendered. */
+        await loadNotifications(doFetch, 'all');
       }
     } else {
       setHubAuthState(classifyAuthStatus(res.status, body && body.error));
@@ -866,6 +907,147 @@ function overviewHtml(){
   const cards = named.map(e => `<article class="card overview-card"><h2>${esc(e.name || e.tenant)}</h2><p class="quiet">Counts unavailable. Open this brand from the picker to see its hub.</p></article>`).join('');
   return `<p class="overview-note">Overview unavailable. The live read did not complete, so no counts are shown.</p><div class="overview-list">${cards}</div>`;
 }
+/* Notifications (2026-12-01,
+   plan/ADMIN-OVERVIEW-AND-NOTIFICATIONS-PLAN.md section 2.7;
+   contract in plan/NOTIFICATIONS-SHARED-CONTRACT-PENDING.md): the
+   bell and notification center over the shared store's three
+   routes (GET /api/notifications, POST /api/notifications/read-all,
+   POST /api/notifications/{id}/state), mirroring the HWHQ center:
+   HQ + type filters, an Active/Archived toggle, mark-all-read, and
+   per-row Read / Archive / Ignore / Report actions. The store is
+   scoped server-side to the caller's own identity; the shell only
+   ever renders what its own read returned.
+   FAIL CLOSED: the read answers 501 notifications_not_configured
+   until the store is wired at activation. On a 501 the loader
+   marks the feature unavailable and the bell does not render at
+   all (the task brief's rule; plan 2.7's earlier "badgeless bell"
+   wording is superseded by it). Any other failure changes nothing:
+   the last good read stays on screen rather than a guessed one. */
+let hubNotifications = null;
+let hubNotifUnread = 0;
+let hubNotifAvailable = false;
+let hubNotifFilter = { type: 'all', view: 'active' };
+let hubNotifScope = 'all';
+let hubNotifFromPicker = false;
+let notifBadgeEl = null;
+const NOTIF_TYPE_LABELS = { system_update: 'System update', new_leads: 'New leads', list_deadline: 'List deadline', help_desk_call: 'Help Desk', concierge_response: 'Concierge', payment_term: 'Payment or term', stale_lead: 'Going stale' };
+const NOTIF_FILTERS = [['all', 'All'], ['system_update', 'System updates'], ['new_leads', 'New leads'], ['list_deadline', 'List deadlines'], ['help_desk_call', 'Help Desk'], ['concierge_response', 'Concierge'], ['payment_term', 'Payments & terms'], ['stale_lead', 'Going stale']];
+const NOTIF_SOURCE_LABELS = { hwhq: 'HWHQ', client_hub: 'Client Hub' };
+function getHubNotifications(){ return hubNotifications; }
+function getHubNotifUnread(){ return hubNotifUnread; }
+function getNotifAvailable(){ return hubNotifAvailable; }
+/* Notifications read, the loadPickerBadges posture hardened: it
+   never throws (callers include the session check and tenant
+   entry, which must never fail over a notifications read), a 501
+   retires the feature for the session, and any other failure
+   leaves the current state untouched. */
+async function loadNotifications(fetchFn, scope){
+  if(!hubSessionToken){
+    hubNotifAvailable = false;
+    hubNotifications = null;
+    hubNotifUnread = 0;
+    updateNotifVisibility(activeSceneId());
+    return null;
+  }
+  const cfg = authConfig();
+  if(!cfg || !cfg.client_hub_api_base) return hubNotifications;
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch) return hubNotifications;
+  const tenantScope = scope || hubNotifScope || 'all';
+  const query = `tenant=${encodeURIComponent(tenantScope)}&type=${encodeURIComponent(hubNotifFilter.type)}&view=${encodeURIComponent(hubNotifFilter.view)}`;
+  try{
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/notifications?${query}`, { headers: { Authorization: `Bearer ${hubSessionToken}` } });
+    if(res.status === 501){
+      hubNotifAvailable = false;
+      hubNotifications = null;
+      hubNotifUnread = 0;
+      updateNotifVisibility(activeSceneId());
+      return null;
+    }
+    if(res.status !== 200) return hubNotifications;
+    const body = await res.json();
+    hubNotifAvailable = true;
+    hubNotifications = Array.isArray(body.notifications) ? body.notifications : [];
+    hubNotifUnread = Number(body.unreadCount) || 0;
+    hubNotifScope = tenantScope;
+  }catch(e){ /* a failed read changes nothing */ }
+  updateNotifVisibility(activeSceneId());
+  return hubNotifications;
+}
+async function openNotifications(fetchFn){
+  /* Back from the center returns to the picker when it was opened
+     there (the picker is a focused screen with no focus screen of
+     its own), otherwise to wherever Back normally lands. */
+  hubNotifFromPicker = activeSceneId() === 'scene-focus' && hubFocusScreen === null;
+  await loadNotifications(fetchFn || null, hubNotifScope);
+  return renderFocus('notifications', activeSceneId());
+}
+function notifDateLabel(iso){
+  if(!iso) return '';
+  const d = new Date(iso);
+  if(Number.isNaN(d.getTime())) return '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+function notificationRowHtml(n){
+  const meta = [NOTIF_TYPE_LABELS[n.type] || 'Update', NOTIF_SOURCE_LABELS[n.source] || 'HWHQ', n.tenantName || '', notifDateLabel(n.createdAt)].filter(Boolean).join(' · ');
+  const actions = [];
+  if(n.state === 'unread') actions.push(`<button class="btn small ghost" type="button" data-notif-action="read" data-notif-id="${esc(n.id)}">Read</button>`);
+  if(hubNotifFilter.view !== 'archived') actions.push(`<button class="btn small ghost" type="button" data-notif-action="archived" data-notif-id="${esc(n.id)}">Archive</button>`);
+  actions.push(`<button class="btn small ghost" type="button" data-notif-action="ignored" data-notif-id="${esc(n.id)}">Ignore</button>`);
+  actions.push(`<button class="btn small ghost" type="button" data-notif-action="reported" data-notif-id="${esc(n.id)}">Report</button>`);
+  return `<article class="card notif-row${n.state === 'unread' ? ' unread' : ''}"><h3>${esc(n.title || 'Update')}</h3>${n.body ? `<p>${esc(n.body)}</p>` : ''}<p class="quiet">${esc(meta)}</p><div class="screen-actions">${actions.join('')}</div></article>`;
+}
+function notificationsHtml(){
+  if(!hubNotifAvailable){
+    return `<article class="card"><h2>Notifications are not available yet</h2><p>Your updates will appear here once notifications are switched on for your hub.</p></article>`;
+  }
+  const chips = NOTIF_FILTERS.map(([key, label]) => `<button class="pill notif-chip${hubNotifFilter.type === key ? ' active' : ''}" type="button" data-notif-filter="${key}">${label}</button>`).join('');
+  const viewBtns = `<button class="pill notif-chip${hubNotifFilter.view === 'active' ? ' active' : ''}" type="button" data-notif-view="active">Active</button><button class="pill notif-chip${hubNotifFilter.view === 'archived' ? ' active' : ''}" type="button" data-notif-view="archived">Archived</button>`;
+  const readAll = hubNotifUnread > 0 ? `<button class="btn small ghost" type="button" data-notif-read-all="1">Mark all read</button>` : '';
+  const rows = (hubNotifications || []).map(notificationRowHtml).join('');
+  const empty = hubNotifFilter.view === 'archived'
+    ? `<article class="card"><h2>Nothing archived</h2><p>Updates you archive will be kept here.</p></article>`
+    : `<article class="card"><h2>You are all caught up</h2><p>New updates from your brands and the HaydenWorks team will appear here.</p></article>`;
+  return `<div class="notif-filters">${chips}</div><div class="notif-tools"><div class="pills">${viewBtns}</div>${readAll}</div><div class="notif-list">${rows || empty}</div>`;
+}
+/* One state change through the shared route, then a refresh so
+   the badge and the center agree with the store. A failed change
+   leaves the screen as it was. */
+async function setNotificationState(id, state, fetchFn){
+  const cfg = authConfig();
+  if(!cfg || !cfg.client_hub_api_base || !hubSessionToken || !id) return false;
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch) return false;
+  try{
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/notifications/${encodeURIComponent(id)}/state`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${hubSessionToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state }),
+    });
+    if(res.status !== 200) return false;
+  }catch(e){ return false; }
+  await loadNotifications(doFetch, hubNotifScope);
+  if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
+  return true;
+}
+async function markAllNotificationsRead(fetchFn){
+  const cfg = authConfig();
+  if(!cfg || !cfg.client_hub_api_base || !hubSessionToken) return false;
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch) return false;
+  try{
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/notifications/read-all`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${hubSessionToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(hubNotifScope === 'all' ? {} : { tenant: hubNotifScope }),
+    });
+    if(res.status !== 200) return false;
+  }catch(e){ return false; }
+  await loadNotifications(doFetch, hubNotifScope);
+  if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
+  return true;
+}
 /* The picker is a focused screen in the menu's style, reached through
    the same setFocus path as every other focused screen (heading
    focus per Phase 7). Its Back path returns to Secure Access when
@@ -918,6 +1100,7 @@ async function showTenantPicker(fetchFn){
   await refreshPickerEntries(fetchFn || null);
   await loadPickerBadges(fetchFn || null);
   renderTenantPicker();
+  await loadNotifications(fetchFn || null, 'all');
   return hubPickerEntries;
 }
 /* Entering a tenant: record the last-opened marker through the
@@ -953,6 +1136,9 @@ async function selectPickerTenant(slug, fetchFn){
   entry.badge = 0;
   setHubAuthState('signed-in', hubAuthIdentity);
   showScene('scene-menu');
+  /* Notifications: entering a brand scopes the bell to that brand
+     (awaited, so the badge the user first sees is this brand's). */
+  await loadNotifications(doFetch, slug);
   setStatus(`Opening ${entry.name || slug}.`);
   focusEl($('packageTitle'));
   return entry;
@@ -1206,6 +1392,15 @@ async function signOutHub(fetchFn){
   hubStateLoadStatus = 'idle';
   hubPhase = null;
   hubFocusScreen = null;
+  /* Notifications leave with the session: no other identity's
+     updates or counts may survive on the signed-out shell. */
+  hubNotifications = null;
+  hubNotifUnread = 0;
+  hubNotifAvailable = false;
+  hubNotifFilter = { type: 'all', view: 'active' };
+  hubNotifScope = 'all';
+  hubNotifFromPicker = false;
+  updateNotifVisibility('scene-access');
   DATA = SHELL_PLACEHOLDER_STATE;
   renderBase();
   clearAuthPasswordFields();
@@ -2041,6 +2236,11 @@ function boot(){
        the entries (and the Admin overview entry, while the account
        still administers a brand) from the entries already held. */
     if(hubFocusScreen === 'admin-overview'){ renderTenantPicker(); return; }
+    /* Notifications (2026-12-01): opened from the picker, the
+       center's Back returns to the picker, like the Admin
+       overview; opened from a brand hub it falls through to the
+       normal focus-origin return. */
+    if(hubFocusScreen === 'notifications' && hubNotifFromPicker){ renderTenantPicker(); return; }
     showScene(focusOrigin || 'scene-menu'); setStatus('Returning to previous Client Hub screen.'); focusEl($('packageTitle'));
   });
   /* UI cleanup (Hayden, 2026-11-29): the access card's Security rules
@@ -2057,6 +2257,22 @@ function boot(){
   conciergeBtn.innerHTML = '<span class="concierge-mark" aria-hidden="true">💬</span><span>Concierge</span>';
   conciergeBtn.addEventListener('click', openConcierge);
   document.body.appendChild(conciergeBtn);
+  /* Notifications bell (2026-12-01): stacked above the Concierge
+     button in the same corner. It starts hidden and is shown only
+     by updateNotifVisibility once a notifications read has
+     succeeded for a signed-in session; in the shipped-dark
+     posture (the read fails closed) it never renders. */
+  const notifBtn = document.createElement('button');
+  notifBtn.id = 'notifBtn';
+  notifBtn.type = 'button';
+  notifBtn.className = 'notif-btn hidden';
+  notifBtn.setAttribute('aria-label', 'Notifications: open your updates');
+  notifBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>';
+  notifBadgeEl = document.createElement('span');
+  notifBadgeEl.className = 'notif-badge hidden';
+  notifBtn.appendChild(notifBadgeEl);
+  notifBtn.addEventListener('click', () => { openNotifications(); });
+  document.body.appendChild(notifBtn);
   const conciergePopup = document.createElement('div');
   conciergePopup.id = 'conciergePopup';
   conciergePopup.className = 'concierge-popup hidden';
