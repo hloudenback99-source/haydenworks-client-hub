@@ -29,6 +29,10 @@ let helloTimer = null;
 let statusTimer = null;
 
 function showScene(id){
+  /* Every navigation clears the previous screen's action toast
+     (toast hygiene, deeper-pass fix 2026-12-01; clearStatus is
+     defined with setStatus below). */
+  clearStatus();
   const target = $(id) ? id : 'scene-menu';
   if(target !== 'scene-menu' && target !== 'scene-focus' && conciergePopupOpen){ closeConciergePopup({ restoreFocus: false }); }
   document.querySelectorAll('.scene').forEach(s => s.classList.toggle('active', s.id === target));
@@ -68,6 +72,20 @@ function setStatus(message){
   box.classList.add('show');
   clearTimeout(statusTimer);
   statusTimer = setTimeout(()=>box.classList.remove('show'), 3200);
+}
+/* Toast hygiene (deeper-pass fix, 2026-12-01): the action toast is
+   a momentary announcement, not a fixture. showScene clears it on
+   every navigation and signOutHub clears it outright, so a stale
+   "Returning..." message can never persist across screens or sit
+   on the signed-out Login screen. Handlers that announce a
+   navigation set their toast AFTER showScene, so the message still
+   shows briefly on the screen it announced, as designed. */
+function clearStatus(){
+  clearTimeout(statusTimer);
+  const box = $('actionStatus');
+  if(!box) return;
+  box.textContent = '';
+  box.classList.remove('show');
 }
 function validUrl(url){
   try{ const parsed = new URL(String(url || ''), window.location.href); return parsed.protocol === 'https:' || parsed.protocol === 'http:'; }
@@ -109,7 +127,10 @@ function embedCard(e){
    journey data, and its screens as chips that navigate exactly like
    the old nav buttons did. Phase state derives from the client's
    current phase (defaultHubPhase): phases before it are Complete,
-   it is In progress, later phases are Locked. The road is generated
+   it is In progress, later phases are Ahead (the client-facing
+   label since the 2026-12-01 deeper-pass fix; the internal state
+   key stays 'locked', meaning not yet reached, and the ahead
+   phases' screens stay open and usable). The road is generated
    at runtime from the rendered medallion positions
    (drawJourneyRoad); the trophy at the end of the road opens the
    Achievements screen. The phase definitions live here in the
@@ -123,7 +144,7 @@ const HUB_PHASES = [
   { key: 'brand', label: 'Brand', side: 'left', screens: ['brand_assets', 'brand_concepts'], expect: 'Your logo, colors, and concepts are created and refined here until they are unmistakably yours.' },
   { key: 'website', label: 'Website', side: 'left', screens: ['website'], expect: 'Your site is designed and built, then sent to you for review before anything goes live.' },
   { key: 'launch', label: 'Launch', side: 'right', screens: ['handoff', 'security'], expect: 'Final checks, hand-off of your finished assets, and your secure access confirmed.' },
-  { key: 'growth', label: 'Growth', side: 'right', screens: ['opportunity_hq', 'opportunity_board'], expect: 'Your OpportunityHQ board: live demand in your market, qualified and routed to you.' },
+  { key: 'growth', label: 'Growth', side: 'right', screens: ['opportunity_hq', 'opportunity_board'], expect: 'Your Opportunity HQ board: live demand in your market, qualified and routed to you.' },
   { key: 'support', label: 'Support', side: 'right', screens: ['helpdesk'], expect: 'Book Help Desk time and get a person, with your credits and sessions tracked here.' },
 ];
 let hubPhase = null;
@@ -174,6 +195,29 @@ function journeyEntries(){
   const cur = journeyPhases().findIndex(p => p.key === defaultHubPhase());
   return journeyPhases().map((p, i) => ({ phase: p, state: cur >= 0 && i < cur ? 'done' : i === cur ? 'current' : 'locked', milestones: byKey[p.key] || [] }));
 }
+/* Render ordering (deeper-pass fix, 2026-12-01): the map and the
+   catalog sort at render time only; the synced state arrays keep
+   their canonical order untouched. Milestones inside a world read
+   as a timeline: done first, by Delivered date ascending (the
+   state date is the sync's "MMM D, YYYY" display string; the sort
+   is stable, so same-day milestones keep canonical order), done
+   with no date after the dated ones in canonical order, then the
+   current milestone, then the rest in canonical order. */
+function journeyMilestoneStatus(m){ return m && m.status === 'done' ? 'done' : m && m.status === 'current' ? 'now' : 'todo'; }
+function journeySortedMilestones(milestones){
+  const dated = [], dateless = [], current = [], todo = [];
+  (Array.isArray(milestones) ? milestones : []).forEach(m => {
+    const s = journeyMilestoneStatus(m);
+    if(s === 'done'){
+      const t = m && m.date ? Date.parse(m.date) : NaN;
+      if(Number.isNaN(t)) dateless.push(m); else dated.push({ m, t });
+    }
+    else if(s === 'now') current.push(m);
+    else todo.push(m);
+  });
+  dated.sort((a, b) => a.t - b.t);
+  return [...dated.map(d => d.m), ...dateless, ...current, ...todo];
+}
 function journeyInitials(){
   const name = String((DATA.client && (DATA.client.owner_name || DATA.client.client_name)) || '').trim();
   const words = name.split(/\s+/).filter(Boolean);
@@ -182,22 +226,72 @@ function journeyInitials(){
 }
 function journeyMilestoneHtml(m, phaseState){
   const status = m && m.status === 'done' ? 'done' : m && m.status === 'current' ? 'now' : 'todo';
-  const when = m && m.date ? String(m.date) : status === 'now' ? 'In progress' : phaseState === 'current' ? 'Up next' : phaseState === 'locked' ? 'Locked' : '';
+  /* The milestone's own state decides its label (fix pass,
+     2026-11-29): a done milestone reads as done in any phase, with
+     its Delivered date when it has one and no word when it does
+     not (the Access granted presentation); a current milestone
+     reads In progress wherever it sits. Only an unfinished
+     milestone borrows the phase wording: Up next in the current
+     phase, Ahead in an ahead one (the phase word was Locked until
+     the 2026-12-01 deeper-pass fix renamed the label: ahead
+     phases' screens are open and usable, so Locked misled).
+     Before the fix pass a done milestone inside a locked phase
+     (First lead worked, in Growth) inherited the phase label and
+     was mislabeled with it even though its badge was already
+     earned. */
+  const when = m && m.date ? String(m.date) : status === 'done' ? '' : status === 'now' ? 'In progress' : phaseState === 'current' ? 'Up next' : phaseState === 'locked' ? 'Ahead' : '';
   return `<div class="journey-mile ${status}"><span class="journey-mile-title"><span class="journey-dot"></span>${esc(m ? m.title : '')}</span>${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>`;
 }
 function journeyWorldHtml(entry, index){
   const p = entry.phase;
   const acc = PHASE_ACCENTS[p.key] || '#f0c979';
-  const side = index % 2 === 0 ? 'left' : 'right';
-  const stateLabel = entry.state === 'done' ? 'Complete' : entry.state === 'current' ? 'In progress' : 'Locked';
+  /* Ahead worlds pin their medallion to the left (deeper-pass fix,
+     2026-12-01): the serpentine alternation put Growth's lock
+     medallion on the left and Support's on the right, so the two
+     ahead medallions disagreed with each other. Across the six
+     worlds the sides tie (three left, three right), so the tie
+     breaks left, matching Growth; done and current worlds keep
+     alternating. The road is measured from the rendered
+     medallions, so it follows the pinned side on its own. The
+     dimmed medallion treatment for ahead worlds is unchanged. */
+  const side = entry.state === 'locked' ? 'left' : index % 2 === 0 ? 'left' : 'right';
+  const stateLabel = entry.state === 'done' ? 'Complete' : entry.state === 'current' ? 'In progress' : 'Ahead';
   const medalIcon = entry.state === 'done' ? 'check' : entry.state === 'current' ? 'flag' : 'lock';
   const navByScreen = {};
   (DATA.navigation || []).forEach(n => { navByScreen[n.screen] = n; });
   const chips = (p.screens || []).filter(s => navByScreen[s]).map(s => `<button type="button" class="journey-chip" data-screen="${esc(s)}">${esc(navByScreen[s].label)}</button>`).join('');
   const here = entry.state === 'current' ? `<div class="journey-here"><div class="journey-avatar">${esc(journeyInitials())}</div><div class="journey-here-tag">You are here</div></div>` : '';
-  return `<div class="journey-world ${side} ${entry.state}" style="--acc:${acc}" data-journey-phase="${esc(p.key)}"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon(medalIcon)}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(p.label)}</span><span class="journey-state">${stateLabel}</span></div><p class="journey-expect">${esc(p.expect)}</p><div class="journey-miles">${entry.milestones.map(m => journeyMilestoneHtml(m, entry.state)).join('')}</div><div class="journey-chips">${chips}</div></div></div>`;
+  return `<div class="journey-world ${side} ${entry.state}" style="--acc:${acc}" data-journey-phase="${esc(p.key)}"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon(medalIcon)}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(p.label)}</span><span class="journey-state">${stateLabel}</span></div><p class="journey-expect">${esc(p.expect)}</p><div class="journey-miles">${journeySortedMilestones(entry.milestones).map(m => journeyMilestoneHtml(m, entry.state)).join('')}</div><div class="journey-chips">${chips}</div></div></div>`;
 }
 function journeyAchievements(){ return Array.isArray(DATA.achievements) ? DATA.achievements : []; }
+/* Catalog ordering (deeper-pass fix, 2026-12-01): badges group by
+   phase in journey order; inside a phase the phase badge leads,
+   then the milestone badges in the same milestone order the world
+   cards use (journeySortedMilestones). The two maps mirror the
+   sync's derivation tables (tools/notion-journey-sync.mjs
+   PHASE_BADGES and MILESTONE_BADGES): they are how the shell knows
+   which badge is a phase badge and which milestone a badge
+   mirrors, without changing the synced catalog's own order in the
+   state data. Badges the maps do not know keep their relative
+   order at the end of their phase group; badges with an unknown
+   phase go last, in state order. */
+const JOURNEY_PHASE_BADGES = { 'First Steps': 'onboarding', 'Brand Forged': 'brand', 'Site Live': 'website', 'Launched': 'launch', 'Growth Engine': 'growth', 'Fully Supported': 'support' };
+const JOURNEY_MILESTONE_BADGES = { 'Kickoff Held': 'Kickoff call held', 'Intake Complete': 'Intake complete', 'Access Granted': 'Access granted', 'Brand Kit Delivered': 'Brand kit delivered', 'Domain Connected': 'Domain connected', 'Opportunity HQ Live': 'Opportunity HQ live', 'Hub Unlocked': 'Client Hub live', 'First Lead In': 'First lead in', 'Hand-Off Complete': 'Hand-off session', 'First Lead Worked': 'First lead worked', '25 Leads Reviewed': '25 leads reviewed' };
+function journeySortedAchievements(){
+  const phases = journeyPhases();
+  const orderByPhase = {};
+  journeyEntries().forEach(e => { orderByPhase[e.phase.key] = journeySortedMilestones(e.milestones).map(m => String((m && m.title) || '').trim().toLowerCase()); });
+  const rank = (a) => {
+    const key = journeyPhaseKey(a && a.phase);
+    const pi = key ? phases.findIndex(p => p.key === key) : -1;
+    if(pi < 0 || !a) return [Number.MAX_SAFE_INTEGER, 2, 0];
+    if(JOURNEY_PHASE_BADGES[a.name] === key) return [pi, 0, 0];
+    const mt = JOURNEY_MILESTONE_BADGES[a.name];
+    if(mt){ const mi = (orderByPhase[key] || []).indexOf(mt.trim().toLowerCase()); return [pi, 1, mi < 0 ? Number.MAX_SAFE_INTEGER : mi]; }
+    return [pi, 2, 0];
+  };
+  return journeyAchievements().map((a, i) => ({ a, i, r: rank(a) })).sort((x, y) => (x.r[0] - y.r[0]) || (x.r[1] - y.r[1]) || (x.r[2] - y.r[2]) || (x.i - y.i)).map(o => o.a);
+}
 function journeyTrophyHtml(){
   const list = journeyAchievements();
   const earned = list.filter(a => a && a.status === 'earned').length;
@@ -218,7 +312,12 @@ function renderJourney(){
    completed overlay runs from the start through the current
    phase's medallion; a stone sits at each midpoint between worlds,
    tinted with the next phase's accent once that stretch of road
-   has been traveled (the next world reached), grey before. */
+   has been traveled (the next world reached), grey before. The
+   full path runs one stretch further, from the last medallion
+   down to the trophy medal at the end of the Achievements bar
+   (fix pass, 2026-11-29), so the journey visibly ends at the
+   trophy; that final stretch is always ahead styling, never part
+   of the completed overlay, and carries no stone. */
 const jnum = (n) => Math.round(n * 100) / 100;
 function journeyRoadPath(points){
   if(!points.length) return '';
@@ -233,8 +332,8 @@ function journeyRoadPath(points){
   }
   return d;
 }
-function journeyRoadSegments(points, currentIndex){
-  const full = journeyRoadPath(points);
+function journeyRoadSegments(points, currentIndex, endPoint){
+  const full = journeyRoadPath(endPoint ? [...points, endPoint] : points);
   const done = currentIndex >= 0 ? journeyRoadPath(points.slice(0, currentIndex + 1)) : '';
   const stones = [];
   for(let i = 0; i < points.length - 1; i++){
@@ -249,10 +348,13 @@ function drawJourneyRoad(){
   if(!medals || medals.length < 2){ svg.innerHTML = ''; return; }
   const mapRect = map.getBoundingClientRect();
   if(!mapRect.width || !mapRect.height){ svg.innerHTML = ''; return; }
-  const points = Array.from(medals).map(el => { const r = el.getBoundingClientRect(); return { x: jnum(r.left - mapRect.left + r.width / 2), y: jnum(r.top - mapRect.top + r.height / 2) }; });
+  const centerOf = el => { const r = el.getBoundingClientRect(); return { x: jnum(r.left - mapRect.left + r.width / 2), y: jnum(r.top - mapRect.top + r.height / 2) }; };
+  const points = Array.from(medals).map(centerOf);
+  const trophyMedal = typeof document.querySelector === 'function' ? document.querySelector('.journey-trophy-medal') : null;
+  const endPoint = trophyMedal ? centerOf(trophyMedal) : null;
   const entries = journeyEntries();
   const cur = entries.findIndex(e => e.state === 'current');
-  const seg = journeyRoadSegments(points, cur);
+  const seg = journeyRoadSegments(points, cur, endPoint);
   svg.setAttribute('viewBox', `0 0 ${jnum(mapRect.width)} ${jnum(mapRect.height)}`);
   const stones = seg.stones.map(s => `<circle cx="${s.x}" cy="${s.y}" r="4.5" fill="${s.complete ? (PHASE_ACCENTS[entries[s.nextIndex].phase.key] || '#f0c979') : '#2b4066'}"/>`).join('');
   svg.innerHTML = `<path d="${seg.full}" fill="none" stroke="rgba(159,178,204,.35)" stroke-width="4" stroke-dasharray="3 11" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path class="journey-road-done" d="${seg.done}" fill="none" stroke="#d9a441" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>${stones}`;
@@ -265,7 +367,7 @@ function achievementBadgeHtml(a){
   return `<article class="ach-badge ${earned ? 'earned' : 'locked'}" style="--acc:${acc}"><div class="ach-medal">${journeyIcon((a && a.icon) || 'star')}</div><div class="ach-name">${esc(a ? a.name : '')}</div><div class="ach-phase">${esc(phaseLabel)}</div>${earned ? `<div class="ach-date">Earned ${esc(a.date || '')}</div>` : `<div class="ach-req">${esc((a && a.requirement) || '')}</div>`}</article>`;
 }
 function achievementsHtml(){
-  const list = journeyAchievements();
+  const list = journeySortedAchievements();
   const earned = list.filter(a => a && a.status === 'earned').length;
   const pct = list.length ? Math.round((earned / list.length) * 100) : 0;
   return `<div class="ach-head"><p class="ach-sub">${earned} of ${list.length} earned · ${esc(DATA.client.client_name)}</p><div class="ach-bar"><div style="width:${pct}%"></div></div></div><div class="ach-grid">${list.map(achievementBadgeHtml).join('')}</div>`;
@@ -289,7 +391,7 @@ function renderBase(){
 function bindDynamicActions(){
   document.querySelectorAll('[data-action-message]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => actionMessage(btn.dataset.actionMessage || 'This action', btn.dataset.configNeeded || '')); });
   document.querySelectorAll('[data-track-link]').forEach(link => { if(link.dataset.hubBound) return; link.dataset.hubBound = '1'; link.addEventListener('click', () => setStatus(`Opening ${link.dataset.trackLink}.`)); });
-  document.querySelectorAll('[data-return-menu]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { setStatus('Returning to the Client Hub menu.'); showScene('scene-menu'); focusEl($('packageTitle')); }); });
+  document.querySelectorAll('[data-return-menu]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { showScene('scene-menu'); setStatus('Returning to the Client Hub menu.'); focusEl($('packageTitle')); }); });
   document.querySelectorAll('[data-concierge-send]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const field = $('conciergeMessage'); submitConciergeInquiry(null, field ? field.value : ''); }); });
   document.querySelectorAll('[data-helpdesk-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadHelpDesk(null); }); });
   document.querySelectorAll('[data-concierge-sessions-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadConciergeSessions(null); }); });
@@ -659,10 +761,16 @@ function pickerEntriesHtml(){
 }
 /* The picker is a focused screen in the menu's style, reached through
    the same setFocus path as every other focused screen (heading
-   focus per Phase 7). Its Back path returns to Secure Access, not
-   into a hub: no tenant is open until an entry is chosen. */
+   focus per Phase 7). Its Back path returns to Secure Access when
+   no tenant has been opened yet; once a brand's state has loaded
+   in this session, Back returns to that brand's dashboard instead
+   (deeper-pass fix, 2026-12-01: the picker reached through Switch
+   brand used to land the user on the Login screen even with a hub
+   open). hubStateTenant carries exactly that fact, and sign-out
+   clears it, so a signed-out session never points Back at a
+   dashboard. */
 function renderTenantPicker(){
-  focusOrigin = 'scene-access';
+  focusOrigin = hubStateTenant ? 'scene-menu' : 'scene-access';
   hubFocusScreen = null;
   return setFocus('Choose your brand', 'Your HaydenWorks brands and projects', 'Pick the brand or project you want to open.', `<div class="picker-list">${pickerEntriesHtml()}</div>`);
 }
@@ -737,8 +845,8 @@ async function selectPickerTenant(slug, fetchFn){
   hubActiveTenant = slug;
   entry.badge = 0;
   setHubAuthState('signed-in', hubAuthIdentity);
-  setStatus(`Opening ${entry.name || slug}.`);
   showScene('scene-menu');
+  setStatus(`Opening ${entry.name || slug}.`);
   focusEl($('packageTitle'));
   return entry;
 }
@@ -994,6 +1102,10 @@ async function signOutHub(fetchFn){
   DATA = SHELL_PLACEHOLDER_STATE;
   renderBase();
   clearAuthPasswordFields();
+  /* The action toast leaves with the session too (toast hygiene,
+     deeper-pass fix 2026-12-01): nothing announced while signed in
+     may still be showing on the signed-out Login screen. */
+  clearStatus();
   setHubAuthState('signed-out');
   authNotice('You are signed out.');
   return hubAuthStateName;
@@ -1358,8 +1470,8 @@ function visitHelpDeskFromConcierge(){
     setStatus('Help Desk is already open.');
     return { navigated: false, alreadyOpen: true };
   }
-  setStatus('Opening Help Desk from Concierge.');
   renderFocus('helpdesk', activeSceneId());
+  setStatus('Opening Help Desk from Concierge.');
   return { navigated: true };
 }
 
@@ -1814,8 +1926,8 @@ function boot(){
      leading to the brand picker. The binding stays guarded so a
      shell without the button boots cleanly. */
   const enterBtnEl = $('enterBtn');
-  if(enterBtnEl){ let enterPending = false; enterBtnEl.addEventListener('click', () => { if(enterPending) return; enterPending = true; setStatus('Opening Client Hub menu.'); showScene('scene-welcome'); setTimeout(()=>{ showScene('scene-menu'); focusEl($('packageTitle')); enterPending = false; }, reduceMotion ? 0 : 750); }); }
-  $('backToMenu').addEventListener('click', () => { setStatus('Returning to previous Client Hub screen.'); showScene(focusOrigin || 'scene-menu'); focusEl($('packageTitle')); });
+  if(enterBtnEl){ let enterPending = false; enterBtnEl.addEventListener('click', () => { if(enterPending) return; enterPending = true; showScene('scene-welcome'); setStatus('Opening Client Hub menu.'); setTimeout(()=>{ showScene('scene-menu'); focusEl($('packageTitle')); enterPending = false; }, reduceMotion ? 0 : 750); }); }
+  $('backToMenu').addEventListener('click', () => { showScene(focusOrigin || 'scene-menu'); setStatus('Returning to previous Client Hub screen.'); focusEl($('packageTitle')); });
   /* UI cleanup (Hayden, 2026-11-29): the access card's Security rules
      button is gone; the Access + Security screen stays reachable from
      the hub navigation. The binding stays guarded so a shell without
