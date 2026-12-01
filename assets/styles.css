@@ -143,10 +143,11 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .journey-here{position:absolute;top:-22px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;z-index:3;animation:journey-bob 2.6s ease-in-out infinite}
 .journey-avatar{width:30px;height:30px;border-radius:50%;background:#f0c979;color:#10182b;font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #10182b;box-shadow:0 4px 10px rgba(0,0,0,.45)}
 .journey-here-tag{margin-top:3px;font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#f0c979;background:rgba(16,24,43,.92);padding:2px 7px;border-radius:99px;white-space:nowrap}
-.journey-card{flex:1;min-width:0;background:var(--panel);border:1px solid var(--acc);border-radius:22px;padding:16px 18px;box-shadow:0 14px 34px rgba(0,0,0,.34)}
+/* Journey fix pass (2026-11-29): the world cards and the trophy bar are OPAQUE. They used var(--panel) (rgba(10,16,27,.78)), and the locked card also carried opacity:.62, so the generated road, which paints below the worlds, showed through the card interiors and cut across the milestone text. The solid used here, #090e18, is that same panel color composited over the page background gradient, so the cards look unchanged while the road now hides behind them and reads as passing between the worlds, emerging in the gaps and at the medallions; midpoint stones likewise land in the gaps or stay hidden behind a card, never inside one. The locked card keeps its dimmed feel from a darker solid (#060a12) plus the per-element muting (name, chips) instead of whole-card opacity. */
+.journey-card{flex:1;min-width:0;background:#090e18;border:1px solid var(--acc);border-radius:22px;padding:16px 18px;box-shadow:0 14px 34px rgba(0,0,0,.34)}
 .journey-world.done .journey-card{border-color:var(--acc)}
-.journey-world.current .journey-card{border-color:var(--acc);background:linear-gradient(160deg,rgba(240,201,121,.10),var(--panel) 55%);box-shadow:0 0 0 1px var(--acc),0 18px 40px rgba(0,0,0,.4)}
-.journey-world.locked .journey-card{border-color:rgba(255,255,255,.10);opacity:.62}
+.journey-world.current .journey-card{border-color:var(--acc);background:linear-gradient(160deg,rgba(240,201,121,.10),#090e18 55%);box-shadow:0 0 0 1px var(--acc),0 18px 40px rgba(0,0,0,.4)}
+.journey-world.locked .journey-card{border-color:rgba(255,255,255,.10);background:#060a12}
 .journey-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .journey-name{font-size:19px;font-weight:850;letter-spacing:-.02em;color:var(--acc)}
 .journey-world.locked .journey-name{color:#8ea3bd}
@@ -168,8 +169,8 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .journey-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .journey-chip{appearance:none;font:inherit;font-size:12.5px;font-weight:700;color:var(--text);background:rgba(255,255,255,.05);border:1px solid var(--acc);border-radius:999px;padding:7px 13px;cursor:pointer;transition:.2s ease}
 .journey-chip:hover{transform:translateY(-1px);background:rgba(255,255,255,.10)}
-.journey-world.locked .journey-chip{border-color:rgba(255,255,255,.14)}
-.journey-trophy{display:flex;align-items:center;gap:14px;width:100%;text-align:left;appearance:none;font:inherit;color:var(--text);background:var(--panel);border:1px solid rgba(240,201,121,.55);border-radius:22px;padding:16px 18px;cursor:pointer;transition:.2s ease}
+.journey-world.locked .journey-chip{border-color:rgba(255,255,255,.14);color:var(--muted)}
+.journey-trophy{display:flex;align-items:center;gap:14px;width:100%;text-align:left;appearance:none;font:inherit;color:var(--text);background:#090e18;border:1px solid rgba(240,201,121,.55);border-radius:22px;padding:16px 18px;cursor:pointer;transition:.2s ease}
 .journey-trophy:hover{transform:translateY(-1px)}
 .journey-trophy-medal{width:50px;height:50px;flex:0 0 auto;border-radius:50%;background:linear-gradient(135deg,#f0c979,#d9a441);display:flex;align-items:center;justify-content:center;box-shadow:0 0 22px rgba(240,201,121,.45)}
 .journey-trophy-medal svg{width:25px;height:25px;fill:#10182b}
