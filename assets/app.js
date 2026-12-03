@@ -133,7 +133,15 @@ function miniLink(label, url){
 }
 function checks(items, warn=false){ return `<div class="checks">${items.map(i => `<div class="check ${warn?'warn':''}"><b>${warn?'!':'✓'}</b><span>${esc(i)}</span></div>`).join('')}</div>`; }
 function gallery(items){
-  return `<div class="gallery">${items.map(item => { const src = external(item.native_url); const media = src ? `<img data-gallery-img src="${esc(src)}" alt="${esc(item.label)}" loading="lazy">` : `<div class="img-fallback" role="note">Preview not configured<span>${esc(item.label)} image URL is missing or invalid.</span></div>`; return `<article class="asset"><div class="asset-img">${media}</div><footer><strong>${esc(item.label)}</strong>${miniLink('Open', item.url)}</footer></article>`; }).join('')}</div>`;
+  /* Brand Concepts loading and status (visual fix pass,
+     2026-12-02): images decode asynchronously and fade in on load
+     (the binding in bindDynamicActions adds the loaded class; the
+     fixed-height .asset-img box already reserved the space, so
+     nothing shifts). A concept card carries a status label only
+     when the tenant state records one (a status string, or chosen
+     set true); no state on file records one today, so no label is
+     invented here. */
+  return `<div class="gallery">${items.map(item => { const src = external(item.native_url); const media = src ? `<img data-gallery-img src="${esc(src)}" alt="${esc(item.label)}" loading="lazy" decoding="async">` : `<div class="img-fallback" role="note">Preview not configured<span>${esc(item.label)} image URL is missing or invalid.</span></div>`; const status = typeof item.status === 'string' && item.status ? item.status : item.chosen === true ? 'Chosen' : ''; const statusHtml = status ? `<span class="asset-status">${esc(status)}</span>` : ''; return `<article class="asset"><div class="asset-img">${media}</div><footer><strong>${esc(item.label)}</strong>${statusHtml}${miniLink('Open', item.url)}</footer></article>`; }).join('')}</div>`;
 }
 function opportunityCards(items){
   return `<div class="opp-list">${items.map(o => `<article class="opp"><div><h3>${esc(o.contact || 'Opportunity')}</h3><p>${esc(o.summary || '')}</p><div class="opp-meta"><span class="badge green">${esc(o.status||'New')}</span><span class="badge">${esc(o.strength||'Review')}</span><span class="badge gold">${esc(o.market||'Market')}</span><span class="badge">${esc(o.source||'Source')}</span></div></div><div class="opp-actions">${miniLink('Source', o.source_url)}${miniLink('Notion', o.notion_url)}</div></article>`).join('')}</div>`;
@@ -405,7 +413,13 @@ function achievementBadgeHtml(a){
   const acc = PHASE_ACCENTS[key] || '#f0c979';
   const phaseLabel = key ? hubPhaseByKey(key).label : String((a && a.phase) || '');
   const earned = !!a && a.status === 'earned';
-  return `<article class="ach-badge ${earned ? 'earned' : 'locked'}" style="--acc:${acc}"><div class="ach-medal">${journeyIcon((a && a.icon) || 'star')}</div><div class="ach-name">${esc(a ? a.name : '')}</div><div class="ach-phase">${esc(phaseLabel)}</div>${earned ? `<div class="ach-date">Earned ${esc(a.date || '')}</div>` : `<div class="ach-req">${esc((a && a.requirement) || '')}</div>`}</article>`;
+  /* Earned with no date (visual fix pass, 2026-12-02, data check
+     D2): a milestone badge mirrors a milestone the tracker marks
+     Done with no Delivered date (Access granted, First lead worked
+     on CGF). The date is never invented; the badge reads "Earned"
+     alone, the same presentation the journey map gives a dateless
+     done milestone, instead of "Earned" followed by a blank. */
+  return `<article class="ach-badge ${earned ? 'earned' : 'locked'}" style="--acc:${acc}"><div class="ach-medal">${journeyIcon((a && a.icon) || 'star')}</div><div class="ach-name">${esc(a ? a.name : '')}</div><div class="ach-phase">${esc(phaseLabel)}</div>${earned ? `<div class="ach-date">${a.date ? `Earned ${esc(a.date)}` : 'Earned'}</div>` : `<div class="ach-req">${esc((a && a.requirement) || '')}</div>`}</article>`;
 }
 function achievementsHtml(){
   const list = journeySortedAchievements();
@@ -419,7 +433,16 @@ function bindScreenButtons(){
 function renderBase(){
   $('clientName').textContent = DATA.client.client_name;
   $('ownerName').textContent = DATA.client.owner_name;
-  $('packageTitle').textContent = `${DATA.client.package_name} Client Hub`;
+  /* Visual fix pass (2026-12-02, data check D1): the dashboard
+     heading names the client's own hub, so it reads from
+     client_name. It used to read package_name, which is package
+     data (the HaydenWorks package the client bought, GBrands Lite
+     for all three first tranche tenants) and so titled every
+     dashboard with the package instead of the business: Come Get
+     Funded's dashboard read "GBrands Lite Client Hub".
+     package_name itself is unchanged and stays in the state as
+     package data; only the heading's source field changes. */
+  $('packageTitle').textContent = `${DATA.client.client_name} Client Hub`;
   $('clientMessage').textContent = DATA.current_state.client_message;
   $('phaseName').textContent = DATA.current_state.phase.replace('-', ' ');
   $('stepName').textContent = DATA.current_state.status_label;
@@ -439,12 +462,12 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-purchase-option]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { purchaseOptionClick(btn.dataset.purchaseOption || ''); }); });
   document.querySelectorAll('[data-picker-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.pickerTenant); }); });
   document.querySelectorAll('[data-admin-overview]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openAdminOverview(); }); });
-  document.querySelectorAll('[data-notif-filter]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', async () => { hubNotifFilter = { ...hubNotifFilter, type: btn.dataset.notifFilter || 'all' }; await loadNotifications(null, hubNotifScope); if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin); }); });
-  document.querySelectorAll('[data-notif-view]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', async () => { hubNotifFilter = { ...hubNotifFilter, view: btn.dataset.notifView || 'active' }; await loadNotifications(null, hubNotifScope); if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin); }); });
+  document.querySelectorAll('[data-notif-filter]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { refreshNotificationsView({ ...hubNotifFilter, type: btn.dataset.notifFilter || 'all' }); }); });
+  document.querySelectorAll('[data-notif-view]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { refreshNotificationsView({ ...hubNotifFilter, view: btn.dataset.notifView || 'active' }); }); });
   document.querySelectorAll('[data-notif-read-all]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { markAllNotificationsRead(null); }); });
   document.querySelectorAll('[data-notif-action]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { setNotificationState(btn.dataset.notifId || '', btn.dataset.notifAction || '', null); }); });
   document.querySelectorAll('[data-overview-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.overviewTenant); }); });
-  document.querySelectorAll('[data-gallery-img]').forEach(img => { if(img.dataset.hubBound) return; img.dataset.hubBound = '1'; img.addEventListener('error', () => { const note = document.createElement('div'); note.className = 'img-fallback'; note.textContent = 'Preview unavailable. The source image could not be loaded.'; img.replaceWith(note); setStatus('A preview image could not be loaded. The source may need checking.'); }); });
+  document.querySelectorAll('[data-gallery-img]').forEach(img => { if(img.dataset.hubBound) return; img.dataset.hubBound = '1'; img.addEventListener('error', () => { const note = document.createElement('div'); note.className = 'img-fallback'; note.textContent = 'Preview unavailable. The source image could not be loaded.'; img.replaceWith(note); setStatus('A preview image could not be loaded. The source may need checking.'); }); img.addEventListener('load', () => { img.classList.add('loaded'); }); if(img.complete && img.naturalWidth){ img.classList.add('loaded'); } });
   /* Screen buttons also appear inside focused-screen bodies (the
      Documents folder cards point at in-app review screens since the
      2026-12-01 documents rework), not only in the journey map, so
@@ -688,6 +711,7 @@ function renderAuthPanel(){
     authFormEls.setPwBtn.disabled = busy;
   }
   updateSwitchBrandVisibility();
+  updateSignOutVisibility();
 }
 /* The Switch brand control is the in-hub route back to the picker.
    It originally showed only for multi-brand accounts, when the
@@ -701,6 +725,27 @@ function updateSwitchBrandVisibility(){
   if(!switchBrandBtn) return;
   const show = hubPickerEntries.length > 0 && hubAuthStateName !== 'signed-out';
   switchBrandBtn.classList.toggle('hidden', !show);
+}
+/* Sign-out controls (visual fix pass, 2026-12-02): until now the
+   only Sign out lived inside the Secure Access panel, which sits
+   on the sign-in scene, so a signed-in client on the picker, a
+   dashboard, or a focused screen had no way out short of closing
+   the tab. boot builds two quiet text controls on the same rule
+   as the panel's own button (visible in the picker and signed-in
+   states, hidden otherwise): one in the focused-screen header
+   beside Back to Hub, which covers the picker, the overview, the
+   notifications center, and every focused screen, and one on the
+   dashboard stacked with Switch brand, the other account control.
+   Both run the same signOutHub and then show the sign-in scene,
+   which is where the panel's button already was. */
+let hubSignOutBtns = [];
+function updateSignOutVisibility(){
+  const show = hubAuthStateName === 'signed-in' || hubAuthStateName === 'picker';
+  hubSignOutBtns.forEach(b => { if(b) b.classList.toggle('hidden', !show); });
+}
+async function signOutFromHub(){
+  await signOutHub();
+  showScene('scene-access');
 }
 function getHubPickerEntries(){ return hubPickerEntries; }
 function getHubActiveTenant(){ return hubActiveTenant; }
@@ -946,6 +991,15 @@ let hubNotifFilter = { type: 'all', view: 'active' };
 let hubNotifScope = 'all';
 let hubNotifFromPicker = false;
 let notifBadgeEl = null;
+/* Visual fix pass (2026-12-02): filter and view changes re-render
+   at once under a loading note, then again when the read lands.
+   The store round trip takes seconds (it is Notion-backed), and
+   the old handlers awaited it before rendering anything, so the
+   Archived toggle looked like it had ignored the first click and
+   only answered a second one. hubNotifLoadSeq keeps a slow read
+   from an earlier tap from overwriting a newer tap's render. */
+let hubNotifLoading = false;
+let hubNotifLoadSeq = 0;
 const NOTIF_TYPE_LABELS = { system_update: 'System update', new_leads: 'New leads', list_deadline: 'List deadline', help_desk_call: 'Help Desk', concierge_response: 'Concierge', payment_term: 'Payment or term', stale_lead: 'Going stale' };
 const NOTIF_FILTERS = [['all', 'All'], ['system_update', 'System updates'], ['new_leads', 'New leads'], ['list_deadline', 'List deadlines'], ['help_desk_call', 'Help Desk'], ['concierge_response', 'Concierge'], ['payment_term', 'Payments & terms'], ['stale_lead', 'Going stale']];
 const NOTIF_SOURCE_LABELS = { hwhq: 'HWHQ', client_hub: 'Client Hub' };
@@ -1025,7 +1079,26 @@ function notificationsHtml(){
   const empty = hubNotifFilter.view === 'archived'
     ? `<article class="card"><h2>Nothing archived</h2><p>Updates you archive will be kept here.</p></article>`
     : `<article class="card"><h2>You are all caught up</h2><p>New updates from your brands and the HaydenWorks team will appear here.</p></article>`;
-  return `<div class="notif-filters">${chips}</div><div class="notif-tools"><div class="pills">${viewBtns}</div>${readAll}</div><div class="notif-list">${rows || empty}</div>`;
+  const loading = `<article class="card"><h2>Loading updates</h2><p>Your updates are loading.</p></article>`;
+  /* Visual fix pass (2026-12-02): Mark all read rides in the same
+     group as the Active and Archived toggle instead of sitting
+     alone at the far right of its own row when the row wraps. */
+  return `<div class="notif-filters">${chips}</div><div class="notif-tools"><div class="pills">${viewBtns}${readAll}</div></div><div class="notif-list">${hubNotifLoading ? loading : (rows || empty)}</div>`;
+}
+/* Filter and view changes (visual fix pass, 2026-12-02): the new
+   filter applies and the center re-renders immediately under a
+   loading note, so the toggle answers the first click; the read
+   then lands and the center re-renders with its rows. A tap that
+   is superseded by a newer one does not render over it. */
+async function refreshNotificationsView(nextFilter){
+  hubNotifFilter = nextFilter;
+  const seq = ++hubNotifLoadSeq;
+  hubNotifLoading = true;
+  if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
+  await loadNotifications(null, hubNotifScope);
+  if(seq !== hubNotifLoadSeq) return;
+  hubNotifLoading = false;
+  if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
 }
 /* One state change through the shared route, then a refresh so
    the badge and the center agree with the store. A failed change
@@ -1416,6 +1489,7 @@ async function signOutHub(fetchFn){
   hubNotifFilter = { type: 'all', view: 'active' };
   hubNotifScope = 'all';
   hubNotifFromPicker = false;
+  hubNotifLoading = false;
   updateNotifVisibility('scene-access');
   DATA = SHELL_PLACEHOLDER_STATE;
   renderBase();
@@ -1607,7 +1681,7 @@ let conciergeKeyCounter = 0;
 const CONCIERGE_STATE_MESSAGES = {
   'missing-config': 'Concierge messaging is not configured in this build yet.',
   'unauthorized': 'Secure access is not active, so the concierge cannot take your message yet. When live access is connected and you are signed in, this form sends.',
-  'ready': 'Your message goes to the shared concierge with the source identifier for this Hub.',
+  'ready': 'Your message goes to the HaydenWorks team, and we reply to every message.',
   'pending': 'Sending your message to the concierge.',
   'sent': 'Message recorded.',
   'failure': 'Your message could not be recorded. You can try sending it again.'
@@ -1763,6 +1837,18 @@ function openConciergePopup(){
   renderConciergePopupBody();
   popup.classList.remove('hidden');
   conciergePopupOpen = true;
+  /* Visual fix pass (2026-12-02): while the panel is open, the
+     floating controls it sits over (the Concierge button, the
+     notifications bell, Switch brand) are hidden outright. The
+     panel's dim layer let their labels peek through at the corner
+     and read as part of the panel; hidden, nothing underneath is
+     visible or clickable. closeConciergePopup restores each one
+     through the same visibility rules that placed it. */
+  const conciergeBtnEl = $('conciergeBtn');
+  if(conciergeBtnEl) conciergeBtnEl.classList.add('hidden');
+  const notifBtnEl = $('notifBtn');
+  if(notifBtnEl) notifBtnEl.classList.add('hidden');
+  if(switchBrandBtn) switchBrandBtn.classList.add('hidden');
   focusEl($('conciergePopupTitle'));
   return { opened: true };
 }
@@ -1772,6 +1858,11 @@ function closeConciergePopup(options){
   const wasOpen = conciergePopupOpen;
   conciergePopupOpen = false;
   conciergeChatSessionId = null;
+  /* Restore the floating controls the open panel hid, each through
+     its own visibility rule for the scene now showing. */
+  updateConciergeVisibility(activeSceneId());
+  updateNotifVisibility(activeSceneId());
+  updateSwitchBrandVisibility();
   if(wasOpen && !(options && options.restoreFocus === false)) focusEl($('conciergeBtn'));
   return { closed: wasOpen };
 }
@@ -2032,9 +2123,9 @@ let helpdeskPending = false;
 const HELPDESK_STATE_MESSAGES = {
   'missing-config': 'Credit balances are not configured in this build yet.',
   'unauthorized': 'Secure access is not active, so your credit record cannot load yet. When live access is connected and you are signed in, your balance and history show here.',
-  'ready': 'Your Shadow credit record can load now.',
-  'pending': 'Loading your Shadow credit record.',
-  'loaded': 'Shadow credit record loaded. Balances are derived from the credit ledger, never typed in.',
+  'ready': 'Your credit record can load now.',
+  'pending': 'Loading your credit record.',
+  'loaded': 'Credit record loaded. Balances are derived from the credit ledger, never typed in.',
   'failure': 'Your credit record could not be loaded. The Help Desk service may not be connected in this build yet.',
   'payment-pending': 'Payment confirmation is pending. Credits are added only after the payment is confirmed, never by this page returning from checkout. Use Check credit balance to see the confirmed record.'
 };
@@ -2088,7 +2179,7 @@ function serviceMonthLabel(ym){
   return `${names[Number(m[2]) - 1] || ''} ${m[1]}`.trim();
 }
 function renderHelpDeskBuckets(balance){
-  if(!balance || !balance.buckets) return '<p class="quiet">No balance loaded yet. Use Check credit balance after secure access is active.</p>';
+  if(!balance || !balance.buckets) return '<p class="quiet">No balance loaded yet. Use Check credit balance to see your credits.</p>';
   const b = balance.buckets;
   const prem = b.premium || {};
   let html = `<div class="hd-bucket premium"><div class="hd-bucket-head"><strong>${esc(prem.label || 'Help Desk Premium')}</strong><span class="badge gold">Separate allowance</span></div><p>${prem.available != null ? prem.available : 0} of ${prem.monthlyAllowance != null ? prem.monthlyAllowance : 4} call credits remain for ${esc(serviceMonthLabel(prem.serviceMonth))}.</p><p class="quiet">This allowance resets each service month and never rolls over. It is kept separate from every other credit balance.</p>${prem.expiresAt ? `<p class="quiet">This service month ends ${esc(String(prem.expiresAt).slice(0, 10))}; unused Premium calls expire then.</p>` : ''}</div>`;
@@ -2116,8 +2207,8 @@ function renderHelpDeskBuckets(balance){
 }
 function renderHelpDeskHistory(entries){
   if(!Array.isArray(entries)) return '<p class="quiet">No history loaded yet.</p>';
-  if(!entries.length) return '<p class="quiet">No credit activity yet in this Shadow record.</p>';
-  return entries.map(e => `<div class="hd-entry"><b>${esc(e.explanation || e.kind || 'Entry')}</b><span>${esc(String(e.effectiveAt || '').slice(0, 10))} · Shadow record</span></div>`).join('');
+  if(!entries.length) return '<p class="quiet">No credit activity yet.</p>';
+  return entries.map(e => `<div class="hd-entry"><b>${esc(e.explanation || e.kind || 'Entry')}</b><span>${esc(String(e.effectiveAt || '').slice(0, 10))}</span></div>`).join('');
 }
 function helpdeskCardsHtml(){
   helpdeskStateName = checkoutReturnState(currentCheckoutSearch()) || helpdeskInitialState();
@@ -2314,6 +2405,40 @@ function boot(){
   switchBrandBtn.addEventListener('click', () => { showTenantPicker(); });
   const menuScene = $('scene-menu');
   if(menuScene){ menuScene.appendChild(switchBrandBtn); }
+  /* Sign-out controls (visual fix pass, 2026-12-02): the dashboard
+     control stacks with Switch brand in the menu scene; the
+     focused-screen control joins Back to Hub in the focus header
+     inside a shared actions wrapper, so the header keeps the title
+     on the left and both controls on the right. Visibility follows
+     updateSignOutVisibility, driven from the auth panel renders. */
+  const menuSignOutBtn = document.createElement('button');
+  menuSignOutBtn.id = 'menuSignOutBtn';
+  menuSignOutBtn.type = 'button';
+  menuSignOutBtn.className = 'btn ghost hidden';
+  menuSignOutBtn.textContent = 'Sign out';
+  menuSignOutBtn.addEventListener('click', () => { signOutFromHub(); });
+  if(menuScene){ menuScene.appendChild(menuSignOutBtn); }
+  hubSignOutBtns.push(menuSignOutBtn);
+  const focusSignOutBtn = document.createElement('button');
+  focusSignOutBtn.id = 'focusSignOutBtn';
+  focusSignOutBtn.type = 'button';
+  focusSignOutBtn.className = 'btn ghost small hidden';
+  focusSignOutBtn.textContent = 'Sign out';
+  focusSignOutBtn.addEventListener('click', () => { signOutFromHub(); });
+  const backBtn = $('backToMenu');
+  const backParent = backBtn && (backBtn.parentElement || backBtn.parentNode);
+  if(backParent && typeof backParent.appendChild === 'function'){
+    const headActions = document.createElement('div');
+    headActions.className = 'focus-head-actions';
+    backParent.appendChild(headActions);
+    headActions.appendChild(backBtn);
+    headActions.appendChild(focusSignOutBtn);
+  } else {
+    const focusScene = $('scene-focus');
+    if(focusScene){ focusScene.appendChild(focusSignOutBtn); }
+  }
+  hubSignOutBtns.push(focusSignOutBtn);
+  updateSignOutVisibility();
   const accessHost = (document.querySelector && document.querySelector('.access-card')) || $('scene-access');
   if(accessHost){ authPanelEl = createAuthPanel(); accessHost.appendChild(authPanelEl); initAuthFromLocation(); renderAuthPanel(); if(hubAuthMode === 'set-password' && authFormEls){ focusEl(authFormEls.newPwInput); } }
   bindDynamicActions();
