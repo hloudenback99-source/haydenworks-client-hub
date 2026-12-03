@@ -224,3 +224,56 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .ach-date{font-size:11.5px;color:var(--gold);margin-top:7px}
 .ach-req{font-size:11.5px;color:var(--muted);margin-top:7px;line-height:1.45}
 .ach-badge.locked{opacity:.66}
+
+/* Visual fix pass (2026-12-02): the corrections from the full live
+   visual pass, in one place, each overriding the base rules above.
+   Focused screens size to their content: the focus shell carried a
+   740px minimum height, so a screen with one small card (Brand
+   Assets, Access + Security, Website Build) rendered inside a tall
+   mostly empty frame. The minimum is gone; the shell now takes its
+   natural height the way the dashboard was restructured to plain
+   block flow in 2026-11-23. The dashboard status card is untouched. */
+.focus-shell{min-height:auto}
+/* Entrance settle, softened: the rise keyframes blurred 8px over
+   .55s on every scene change (and .9s on the Hello greeting), which
+   in the cloud browser left whole screens visibly blurred for
+   seconds. The settle is now a 3px blur over .38s (.6s on Hello):
+   still a brief cinematic arrival, sharp almost at once. The Hello
+   physics are untouched; only this presentation keyframe changed.
+   The same transform was behind the Opportunity Board's first-paint
+   mid-phrase text cut that resolved on scroll: the board copy has
+   no line-clamp, so the cut was the entrance scale settling. */
+@keyframes rise{from{opacity:0;transform:translateY(10px) scale(.99);filter:blur(3px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+.scene.active .access-card,.scene.active .menu-layout,.scene.active .focus-shell{animation:rise .38s ease both}
+.hello{animation:rise .6s ease both}
+/* Sign-out controls (app.js builds both): the dashboard control
+   stacks above Switch brand in the same bottom-left account
+   corner; the focused-screen control sits in the focus header's
+   actions wrapper beside Back to Hub. */
+#menuSignOutBtn{position:absolute;left:22px;bottom:calc(76px + var(--safe-bottom));z-index:60}
+.focus-head-actions{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+/* Notifications tools row: Mark all read now rides inside the same
+   pills group as the Active and Archived toggle (app.js), so the
+   row is a single left-aligned group that wraps as one. */
+.notif-tools{justify-content:flex-start}
+/* Documents viewers: the Drive preview's own bottom toolbar rides
+   over the bottom of its iframe, and at 430px the page's last
+   lines sat in that toolbar zone. The wrap is taller now (600px,
+   440px on small screens), giving the page room so its bottom
+   lines render clear of the toolbar. */
+.embed-wrap{height:600px}
+@media(max-width:560px){.embed-wrap{height:440px}}
+/* Brand Concepts: concept images fade in as each one loads (app.js
+   adds the loaded class) over a gently pulsing reserved box, so a
+   slow Drive thumbnail reads as loading instead of a dead gradient
+   blank. The box height was already fixed, so nothing shifts. */
+.asset-img img{opacity:0;transition:opacity .35s ease}
+.asset-img img.loaded{opacity:1}
+.asset-img:has(img[data-gallery-img]:not(.loaded)){animation:asset-pulse 1.6s ease-in-out infinite}
+@keyframes asset-pulse{0%,100%{background:radial-gradient(circle,rgba(54,204,255,.10),rgba(0,0,0,.17))}50%{background:radial-gradient(circle,rgba(54,204,255,.20),rgba(0,0,0,.17))}}
+@media (prefers-reduced-motion: reduce){.asset-img:has(img[data-gallery-img]:not(.loaded)){animation:none}.asset-img img{transition:none}}
+.asset-status{border:1px solid rgba(231,199,109,.45);background:rgba(231,199,109,.10);color:#ffe9ad;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:800}
+/* Opportunity Board tags: the meta row's gap widens from 7px to a
+   clearly visible 10px column gap, so adjacent badges never read
+   as touching. */
+.opp-meta{gap:8px 10px}
