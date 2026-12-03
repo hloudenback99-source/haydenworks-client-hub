@@ -288,7 +288,12 @@ function journeyMilestoneHtml(m, phaseState){
      (First lead worked, in Growth) inherited the phase label and
      was mislabeled with it even though its badge was already
      earned. */
-  const when = m && m.date ? String(m.date) : status === 'done' ? '' : status === 'now' ? 'In progress' : phaseState === 'current' ? 'Up next' : phaseState === 'locked' ? 'Ahead' : '';
+  /* Estimated dates and held milestones (Hayden, 2026-12-03): a
+     date the sync marked estimated renders with an "est." suffix
+     so it never reads as a recorded delivery date; a milestone
+     the sync marked held reads On hold ahead of every other
+     label, including a date it may also carry. */
+  const when = m && m.held ? 'On hold' : m && m.date ? String(m.date) + (m.date_estimated ? ' est.' : '') : status === 'done' ? '' : status === 'now' ? 'In progress' : phaseState === 'current' ? 'Up next' : phaseState === 'locked' ? 'Ahead' : '';
   return `<div class="journey-mile ${status}"><span class="journey-mile-title"><span class="journey-dot"></span>${esc(m ? m.title : '')}</span>${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>`;
 }
 function journeyWorldHtml(entry, index){
@@ -418,8 +423,12 @@ function achievementBadgeHtml(a){
      Done with no Delivered date (Access granted, First lead worked
      on CGF). The date is never invented; the badge reads "Earned"
      alone, the same presentation the journey map gives a dateless
-     done milestone, instead of "Earned" followed by a blank. */
-  return `<article class="ach-badge ${earned ? 'earned' : 'locked'}" style="--acc:${acc}"><div class="ach-medal">${journeyIcon((a && a.icon) || 'star')}</div><div class="ach-name">${esc(a ? a.name : '')}</div><div class="ach-phase">${esc(phaseLabel)}</div>${earned ? `<div class="ach-date">${a.date ? `Earned ${esc(a.date)}` : 'Earned'}</div>` : `<div class="ach-req">${esc((a && a.requirement) || '')}</div>`}</article>`;
+     done milestone, instead of "Earned" followed by a blank.
+     Since Hayden's 2026-12-03 estimated-dates ruling, a badge
+     whose milestone carries a sync estimate shows that date with
+     an "est." suffix; a badge with no date at all still reads
+     "Earned" alone. */
+  return `<article class="ach-badge ${earned ? 'earned' : 'locked'}" style="--acc:${acc}"><div class="ach-medal">${journeyIcon((a && a.icon) || 'star')}</div><div class="ach-name">${esc(a ? a.name : '')}</div><div class="ach-phase">${esc(phaseLabel)}</div>${earned ? `<div class="ach-date">${a.date ? `Earned ${esc(a.date)}${a.date_estimated ? ' est.' : ''}` : 'Earned'}</div>` : `<div class="ach-req">${esc((a && a.requirement) || '')}</div>`}</article>`;
 }
 function achievementsHtml(){
   const list = journeySortedAchievements();
