@@ -18,7 +18,6 @@
 let DATA = window.CLIENT_HUB_STATE;
 const SHELL_PLACEHOLDER_STATE = window.CLIENT_HUB_STATE;
 const CONFIG = window.CLIENT_HUB_CONFIG || {};
-const RULES = window.CLIENT_HUB_RULES;
 const $ = (id) => document.getElementById(id);
 const esc = (str='') => String(str).replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const INTRO_UNTOUCHED_MS = 4000;
@@ -144,7 +143,7 @@ function gallery(items){
   return `<div class="gallery">${items.map(item => { const src = external(item.native_url); const media = src ? `<img data-gallery-img src="${esc(src)}" alt="${esc(item.label)}" loading="lazy" decoding="async">` : `<div class="img-fallback" role="note">Preview not configured<span>${esc(item.label)} image URL is missing or invalid.</span></div>`; const status = typeof item.status === 'string' && item.status ? item.status : item.chosen === true ? 'Chosen' : ''; const statusHtml = status ? `<span class="asset-status">${esc(status)}</span>` : ''; return `<article class="asset"><div class="asset-img">${media}</div><footer><strong>${esc(item.label)}</strong>${statusHtml}${miniLink('Open', item.url)}</footer></article>`; }).join('')}</div>`;
 }
 function opportunityCards(items){
-  return `<div class="opp-list">${items.map(o => `<article class="opp"><div><h3>${esc(o.contact || 'Opportunity')}</h3><p>${esc(o.summary || '')}</p><div class="opp-meta"><span class="badge green">${esc(o.status||'New')}</span><span class="badge">${esc(o.strength||'Review')}</span><span class="badge gold">${esc(o.market||'Market')}</span><span class="badge">${esc(o.source||'Source')}</span></div></div><div class="opp-actions">${miniLink('Source', o.source_url)}${miniLink('Notion', o.notion_url)}</div></article>`).join('')}</div>`;
+  return `<div class="opp-list">${items.map(o => `<article class="opp"><div><h3>${esc(o.contact || 'Opportunity')}</h3><p>${esc(o.summary || '')}</p><div class="opp-meta"><span class="badge green">${esc(o.status||'New')}</span><span class="badge">${esc(o.strength||'Review')}</span><span class="badge gold">${esc(o.market||'Market')}</span><span class="badge">${esc(o.source||'Source')}</span></div></div><div class="opp-actions">${miniLink('Source', o.source_url)}</div></article>`).join('')}</div>`;
 }
 function embedCard(e){
   /* Documents rework (Hayden ruling, 2026-12-01): Drive folders are
@@ -192,7 +191,7 @@ const HUB_PHASES = [
   { key: 'onboarding', label: 'Onboarding', side: 'left', screens: ['documents'], expect: 'We collect your logins, brand materials, and goals, and set up your private workspace.' },
   { key: 'brand', label: 'Brand', side: 'left', screens: ['brand_assets', 'brand_concepts'], expect: 'Your logo, colors, and concepts are created and refined here until they are unmistakably yours.' },
   { key: 'website', label: 'Website', side: 'left', screens: ['website'], expect: 'Your site is designed and built, then sent to you for review before anything goes live.' },
-  { key: 'launch', label: 'Launch', side: 'right', screens: ['handoff', 'security'], expect: 'Final checks, hand-off of your finished assets, and your secure access confirmed.' },
+  { key: 'launch', label: 'Launch', side: 'right', screens: [], expect: 'Final checks and the hand-off of your finished assets.' },
   { key: 'growth', label: 'Growth', side: 'right', screens: ['opportunity_hq', 'opportunity_board'], expect: 'Your Opportunity HQ board: live demand in your market, qualified and routed to you.' },
   { key: 'support', label: 'Support', side: 'right', screens: ['helpdesk'], expect: 'Book Help Desk time and get a person, with your credits and sessions tracked here.' },
 ];
@@ -499,21 +498,21 @@ function renderFocus(screen, origin){
   const L = DATA.links, N = DATA.native_display, S = DATA.source_summary;
   const unresolved = S.unresolved_external_release_items || [];
   if(screen === 'opportunity_hq'){
-    return setFocus('Opportunity HQ', `${DATA.client.client_name} HQ`, 'Status and links for your HQ.', `
+    /* Declutter + Notion purge (Hayden, 2026-12-03): the old HQ
+       navigation card linked out to five Notion surfaces. No hub
+       control may redirect to Notion; the webapp replaces Notion
+       visually, so this screen carries the status card and one
+       door to the live HQ workspace at hq.haydenworks.us. */
+    return setFocus('Opportunity HQ', `${DATA.client.client_name} HQ`, '', `
       <div class="screen-grid">
         <article class="card"><h2>HQ status</h2><p>${esc(S.opportunity_hq_status)}</p><div class="pills">${S.provider_pathways.map(p=>`<span class="pill">${esc(p)}</span>`).join('')}</div></article>
         <article class="card"><h2>HQ navigation</h2><div class="link-list">
-          ${linkCard('Opportunity HQ [Lite]','Main client-facing HQ workspace',L.opportunity_hq_lite)}
-          ${linkCard('Opportunity Dashboard','Open the dashboard page',L.opportunity_dashboard)}
-          ${linkCard('Insights','Open insights page',L.insights)}
-          ${linkCard('Provider & Funding Insights','Open provider pathway insights',L.provider_funding_insights)}
-          ${linkCard('Targeting & Scanner Status','Open targeting/scanner controls',L.targeting_scanner_status)}
+          ${linkCard('Open your HQ','Your live HQ workspace',L.opportunity_hq_lite)}
         </div></article>
       </div>`);
   }
   if(screen === 'opportunity_board'){
-    return setFocus('Opportunity Board', 'Native board preview', 'Latest board records.', `
-      <div class="screen-actions" style="margin:0 0 16px">${miniLink('Open Full Board', L.opportunity_board)}</div>
+    return setFocus('Opportunity Board', 'Native board preview', '', `
       ${opportunityCards(N.opportunities)}`);
   }
   if(screen === 'brand_assets'){
@@ -528,8 +527,7 @@ function renderFocus(screen, origin){
       <article class="card"><h2>Your brand kit lives in Drive</h2><p>Your finalized logos, banners, and icons are viewed in Drive, not in the app. That keeps your approved brand kit private to your business.</p><div class="link-list">${linkCard('View in Drive', 'Open your Brand Assets folder in Drive', L.assets_folder)}</div></article>`);
   }
   if(screen === 'brand_concepts'){
-    return setFocus('Brand Concepts', 'Concept review archive', 'Concept previews.', `
-      <div class="screen-actions" style="margin:0 0 16px">${miniLink('Open Concepts Folder', L.concepts_folder)}</div>
+    return setFocus('Brand Concepts', 'Concept review archive', '', `
       ${gallery(N.concept_assets)}`);
   }
   if(screen === 'website'){
@@ -539,36 +537,29 @@ function renderFocus(screen, origin){
        client_website_url key is gone). A state with no URL renders
        the neutral not-connected card; there is no fallback. */
     const publishedCard = external(L.site_public)
-      ? `<article class="card"><h2>Published website</h2><div class="link-list">${linkCard('Open Published Website','Public site',L.site_public)}${linkCard('Open Google Sites Build','Editable Google Sites asset, internal only',L.site_edit)}</div></article>`
-      : `<article class="card"><h2>Published website</h2><p>No website is connected to this workspace yet. When your site is published, its link will appear here.</p><div class="link-list">${linkCard('Open Google Sites Build','Editable Google Sites asset, internal only',L.site_edit)}</div></article>`;
+      ? `<article class="card"><h2>Published website</h2><div class="link-list">${linkCard('Open Published Website','Public site',L.site_public)}</div></article>`
+      : `<article class="card"><h2>Published website</h2><p>No website is connected to this workspace yet. When your site is published, its link will appear here.</p></article>`;
     return setFocus('Website Build', 'Google Sites asset', 'Your published website.', `
       <div class="screen-grid">
         ${publishedCard}
       </div>`);
   }
   if(screen === 'documents'){
-    return setFocus('Documents', 'PDF previews and Drive folders', 'Your project documents.', `
+    return setFocus('Documents', 'PDF previews and Drive folders', '', `
       <div class="embed-grid">${N.embeds.map(embedCard).join('')}</div>`);
   }
   if(screen === 'helpdesk'){
-    const sourceId = (CONFIG.concierge && CONFIG.concierge.source_identifier) || '';
-    const sourceStatus = (CONFIG.concierge && CONFIG.concierge.source_identifier_status) || '';
-    let conciergeCard;
-    if(!sourceId){
-      conciergeCard = `<article class="card"><h2>Concierge</h2><button class="link-card missing" type="button" data-action-message="Concierge" data-config-needed="Concierge source identifier"><div><strong>Concierge</strong><span>Configuration needed</span></div><b>Needs config</b></button></article>`;
-    } else if(!conciergeContractPresent()){
-      conciergeCard = `<article class="card"><h2>Concierge</h2><p>Message the HaydenWorks team here. For anything urgent, book a Help Desk session.</p><div class="screen-actions"><button class="btn ghost" type="button" disabled>Send concierge message</button></div><p class="quiet">Concierge messaging is not available yet.</p></article>`;
-    } else {
-      conciergeStateName = conciergeInitialState();
-      conciergeCard = `<article class="card"><h2>Concierge</h2><p>Message the HaydenWorks team here. For anything urgent, book a Help Desk session.</p><div class="concierge-form"><label class="quiet" for="conciergeMessage">Your message</label><textarea id="conciergeMessage" rows="4" placeholder="What do you need?"></textarea><div class="screen-actions"><button class="btn primary" type="button" id="conciergeSendBtn" data-concierge-send="1">Send concierge message</button></div><p class="concierge-status" id="conciergeStatus" data-concierge-state="${conciergeStateName}">${esc(CONCIERGE_STATE_MESSAGES[conciergeStateName])}</p></div></article>`;
-    }
+    /* Declutter (Hayden, 2026-12-03): the in-screen Concierge form
+       duplicated the floating Concierge popup, which is now the
+       only messaging surface. This screen keeps booking and the
+       credit cards, and points at the popup in one quiet line. */
     const hdCards = helpdeskCardsHtml();
-    return setFocus('Help Desk', 'Support routing', 'Book a session or message us.', `
+    return setFocus('Help Desk', 'Support routing', 'Book a session or check your credits.', `
       <div class="screen-grid">
         <article class="card"><h2>Book a session</h2><p>${esc(CONFIG.helpdesk_positioning || 'Your complimentary on-call help desk provided by HaydenWorks.')}</p><div class="link-list">${linkCard('Book Help Desk','HaydenWorks Help Desk scheduling',CONFIG.HELP_DESK_BOOKING_URL)}</div></article>
       </div>
       <div class="screen-grid" style="margin-top:16px">${hdCards}</div>
-      <div style="margin-top:16px">${conciergeCard}</div>`);
+      <p class="quiet">Questions between sessions? Tap the Concierge button in the corner to message us.</p>`);
   }
   if(screen === 'achievements'){
     return setFocus('Achievements', 'Your journey', 'Every badge you have earned, and the ones still ahead.', achievementsHtml());
@@ -589,19 +580,6 @@ function renderFocus(screen, origin){
        picker when the center was opened there (see the backToMenu
        binding in boot). */
     return setFocus('Notifications', 'Your updates', 'Updates from your brands and the HaydenWorks team.', notificationsHtml());
-  }
-  if(screen === 'handoff'){
-    return setFocus('Final Hand-Off', 'Launch', 'Your launch links and files.', `
-      <div class="screen-grid">
-        <article class="card"><h3>Client files</h3><div class="link-list">${linkCard('Client Drive Folder','Client folder',L.client_drive_folder)}${linkCard('Assets Folder','Brand files',L.assets_folder)}</div></article>
-        <article class="card"><h3>HQ</h3><div class="link-list">${linkCard('Opportunity HQ','Client HQ',L.opportunity_hq_lite)}${linkCard('Opportunity Board','Live board',L.opportunity_board)}</div></article>
-      </div>`);
-  }
-  if(screen === 'security'){
-    return setFocus('Access + Security', 'Access', 'How access to your hub works.', `
-      <div class="screen-grid">
-        <article class="card"><h2>Your access</h2><p>Sign in with your own email and password.</p><p>HaydenWorks will never ask for your password.</p><p>If anything about your access looks wrong, contact HaydenWorks.</p></article>
-      </div>`);
   }
   return setFocus('Screen not found', 'Unknown route', 'This screen key is not recognized in the current Client Hub configuration.', `
     <article class="card"><h2>Configuration check</h2><p>The requested Client Hub screen key was <strong>${esc(screen || 'blank')}</strong>. Use the Hub menu to continue.</p><div class="screen-actions"><button class="btn primary" type="button" data-return-menu="1">Return to Hub</button></div></article>`);
@@ -2370,13 +2348,6 @@ function boot(){
   /* The generated journey road follows the rendered layout, so a
      viewport change redraws it from the fresh medallion positions. */
   if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){ window.addEventListener('resize', () => drawJourneyRoad()); }
-  /* Enter Hub removal (Hayden, 2026-11-29): the access screen no
-     longer carries an Enter Hub button, so there is no pre-login
-     route into the hub; the only way in is a successful sign-in
-     leading to the brand picker. The binding stays guarded so a
-     shell without the button boots cleanly. */
-  const enterBtnEl = $('enterBtn');
-  if(enterBtnEl){ let enterPending = false; enterBtnEl.addEventListener('click', () => { if(enterPending) return; enterPending = true; showScene('scene-welcome'); setStatus('Opening Client Hub menu.'); setTimeout(()=>{ showScene('scene-menu'); focusEl($('packageTitle')); enterPending = false; }, reduceMotion ? 0 : 750); }); }
   $('backToMenu').addEventListener('click', () => {
     /* Admin Overview (2026-12-01): it is opened from the picker and
        its Back returns to the picker, not to the scene the focus
@@ -2391,12 +2362,6 @@ function boot(){
     if(hubFocusScreen === 'notifications' && hubNotifFromPicker){ renderTenantPicker(); return; }
     showScene(focusOrigin || 'scene-menu'); setStatus('Returning to previous Client Hub screen.'); focusEl($('packageTitle'));
   });
-  /* UI cleanup (Hayden, 2026-11-29): the access card's Security rules
-     button is gone; the Access + Security screen stays reachable from
-     the hub navigation. The binding stays guarded so a shell without
-     the button boots cleanly. */
-  const securityBtnEl = $('securityBtn');
-  if(securityBtnEl) securityBtnEl.addEventListener('click', () => renderFocus('security', activeSceneId()));
   const conciergeBtn = document.createElement('button');
   conciergeBtn.id = 'conciergeBtn';
   conciergeBtn.type = 'button';
