@@ -131,16 +131,22 @@ function miniLink(label, url){
   return `<a class="btn small ghost" href="${esc(safe)}" target="_blank" rel="noopener noreferrer" data-track-link="${esc(label)}">${esc(label)} ↗</a>`;
 }
 function checks(items, warn=false){ return `<div class="checks">${items.map(i => `<div class="check ${warn?'warn':''}"><b>${warn?'!':'✓'}</b><span>${esc(i)}</span></div>`).join('')}</div>`; }
-function gallery(items){
+function gallery(items, opts){
   /* Brand Concepts loading and status (visual fix pass,
      2026-12-02): images decode asynchronously and fade in on load
      (the binding in bindDynamicActions adds the loaded class; the
      fixed-height .asset-img box already reserved the space, so
      nothing shifts). A concept card carries a status label only
      when the tenant state records one (a status string, or chosen
-     set true); no state on file records one today, so no label is
-     invented here. */
-  return `<div class="gallery">${items.map(item => { const src = external(item.native_url); const media = src ? `<img data-gallery-img src="${esc(src)}" alt="${esc(item.label)}" loading="lazy" decoding="async">` : `<div class="img-fallback" role="note">Preview not configured<span>${esc(item.label)} image URL is missing or invalid.</span></div>`; const status = typeof item.status === 'string' && item.status ? item.status : item.chosen === true ? 'Chosen' : ''; const statusHtml = status ? `<span class="asset-status">${esc(status)}</span>` : ''; return `<article class="asset"><div class="asset-img">${media}</div><footer><strong>${esc(item.label)}</strong>${statusHtml}${miniLink('Open', item.url)}</footer></article>`; }).join('')}</div>`;
+     set true); no label is invented here.
+     Concept approval surface v1 (2026-12-04): when the caller may
+     record a pick (conceptPickCanAct), each card also carries its
+     pick action; the chosen card's action offers the update. The
+     Chosen label itself still comes only from recorded state: the
+     server projects the journal's latest concept.pick.record onto
+     the state (chosen set true), never from a local flag. */
+  const canPick = Boolean(opts && opts.canPick);
+  return `<div class="gallery">${items.map(item => { const src = external(item.native_url); const media = src ? `<img data-gallery-img src="${esc(src)}" alt="${esc(item.label)}" loading="lazy" decoding="async">` : `<div class="img-fallback" role="note">Preview not configured<span>${esc(item.label)} image URL is missing or invalid.</span></div>`; const status = typeof item.status === 'string' && item.status ? item.status : item.chosen === true ? 'Chosen' : ''; const statusHtml = status ? `<span class="asset-status">${esc(status)}</span>` : ''; const pickBtn = canPick ? `<button class="btn small" type="button" data-concept-pick="${esc(item.label)}">${item.chosen === true ? 'Update pick' : 'Choose this concept'}</button>` : ''; return `<article class="asset"><div class="asset-img">${media}</div><footer><strong>${esc(item.label)}</strong>${statusHtml}${miniLink('Open', item.url)}${pickBtn}</footer></article>`; }).join('')}</div>`;
 }
 function opportunityCards(items){
   return `<div class="opp-list">${items.map(o => `<article class="opp"><div><h3>${esc(o.contact || 'Opportunity')}</h3><p>${esc(o.summary || '')}</p><div class="opp-meta"><span class="badge green">${esc(o.status||'New')}</span><span class="badge">${esc(o.strength||'Review')}</span><span class="badge gold">${esc(o.market||'Market')}</span><span class="badge">${esc(o.source||'Source')}</span></div></div><div class="opp-actions">${miniLink('Source', o.source_url)}</div></article>`).join('')}</div>`;
@@ -465,6 +471,9 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-track-link]').forEach(link => { if(link.dataset.hubBound) return; link.dataset.hubBound = '1'; link.addEventListener('click', () => setStatus(`Opening ${link.dataset.trackLink}.`)); });
   document.querySelectorAll('[data-return-menu]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { showScene('scene-menu'); setStatus('Returning to the Client Hub menu.'); focusEl($('packageTitle')); }); });
   document.querySelectorAll('[data-concierge-send]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const field = $('conciergeMessage'); submitConciergeInquiry(null, field ? field.value : ''); }); });
+  document.querySelectorAll('[data-concept-pick]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openConceptPick(btn.dataset.conceptPick || ''); }); });
+  document.querySelectorAll('[data-concept-pick-confirm]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitConceptPick(null); }); });
+  document.querySelectorAll('[data-concept-pick-cancel]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { cancelConceptPick(); }); });
   document.querySelectorAll('[data-helpdesk-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadHelpDesk(null); }); });
   document.querySelectorAll('[data-concierge-sessions-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadConciergeSessions(null); }); });
   document.querySelectorAll('[data-purchase-option]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { purchaseOptionClick(btn.dataset.purchaseOption || ''); }); });
@@ -527,8 +536,13 @@ function renderFocus(screen, origin){
       <article class="card"><h2>Your brand kit lives in Drive</h2><p>Your finalized logos, banners, and icons are viewed in Drive, not in the app. That keeps your approved brand kit private to your business.</p><div class="link-list">${linkCard('View in Drive', 'Open your Brand Assets folder in Drive', L.assets_folder)}</div></article>`);
   }
   if(screen === 'brand_concepts'){
-    return setFocus('Brand Concepts', 'Concept review archive', '', `
-      ${gallery(N.concept_assets)}`);
+    /* Concept approval surface v1 (2026-12-04,
+       plan/CONCEPT-APPROVAL-SURFACE.md): the gallery plus, for a
+       client_operator with the write contract present, the pick
+       actions and the confirm form (conceptScreenHtml and the
+       concept pick client below). Viewers and tenants without
+       concept assets see the gallery exactly as before. */
+    return setFocus('Brand Concepts', 'Concept review archive', '', conceptScreenHtml());
   }
   if(screen === 'website'){
     /* Tenant-state website URL build (2026-11-27): the published site
@@ -1792,6 +1806,189 @@ async function submitConciergeInquiry(fetchFn, message, options){
   conciergePending = false;
   renderConciergeStatus();
   return conciergeStateName;
+}
+
+/* Concept approval surface v1 (2026-12-04,
+   plan/CONCEPT-APPROVAL-SURFACE.md; DEC-0165): the concept pick
+   client. A signed-in client_operator picks a concept on the Brand
+   Concepts screen; the pick records through the same Phase 4 write
+   contract as everything else in this file (POST /api/hub/writes,
+   action concept.pick.record, source 'hub'), and the server
+   projects the journal's latest pick back onto the tenant state,
+   which is what lights up the gallery's Chosen label. Rules it
+   cannot break, mirroring the concierge client above:
+   - The actions render only when the write contract is present
+     (API base plus the in-memory session token) AND the caller's
+     membership on the active tenant is client_operator. Viewers
+     see the concepts and the recorded pick, no actions.
+   - A recorded state is rendered ONLY from a real backend
+     response carrying a receipt (201, or 200 with duplicate:
+     true), and the Chosen label renders only from the reloaded
+     server state after that response. No click or local flag can
+     produce either.
+   - One idempotency key per composed pick: created when a pick is
+     first submitted, reused across retries of that same pick, and
+     replaced after a successful record or when the concept or the
+     note changes, so a retry cannot double-record and an edit is
+     never mistaken for a replay.
+   - Batch and round are read from the tenant's own concept asset
+     record when it declares them; the batch also derives from the
+     label's own code (the "A1:" prefix, the "Batch A" board), the
+     same code the DEC-0165 email asks the client to reply with.
+     Nothing is invented: an asset that declares neither carries a
+     null batch and round on the record. */
+let conceptPickStateName = 'ready';
+let conceptPickReceipt = null;
+let conceptPickPending = false;
+let conceptPickDraftLabel = null;
+let conceptPickDraftKey = null;
+let conceptPickDraftText = null;
+const CONCEPT_PICK_STATE_MESSAGES = {
+  'ready': 'Your pick is recorded in your hub, and the HaydenWorks team works from it.',
+  'pending': 'Recording your pick.',
+  'recorded': 'Pick recorded.',
+  'unauthorized': 'Secure access is not active, so your pick cannot be recorded yet. When live access is connected and you are signed in, this form sends.',
+  'failure': 'Your pick could not be recorded. You can try confirming it again.'
+};
+function getConceptPickState(){ return conceptPickStateName; }
+function getConceptPickReceipt(){ return conceptPickReceipt; }
+function conceptPickCanAct(){
+  if(!hubSessionToken) return false;
+  const cfg = authConfig();
+  if(!cfg || !cfg.client_hub_api_base) return false;
+  const entry = hubPickerEntries.find(e => e.tenant === hubActiveTenant) || null;
+  return Boolean(entry && entry.role === 'client_operator');
+}
+function conceptAssetByLabel(label){
+  const items = (DATA.native_display && DATA.native_display.concept_assets) || [];
+  return items.find(i => i && i.label === label) || null;
+}
+function conceptBatchOf(item){
+  if(!item) return null;
+  if(typeof item.batch === 'string' && item.batch.trim()) return item.batch.trim();
+  const label = String(item.label || '');
+  const board = label.match(/^Batch\s+([A-Za-z0-9]+)\b/);
+  if(board) return board[1];
+  const code = label.match(/^([A-Za-z])\d+\s*:/);
+  if(code) return code[1];
+  return null;
+}
+function conceptRoundOf(item){
+  if(!item) return null;
+  if(typeof item.round === 'string' && item.round.trim()) return item.round.trim();
+  if(typeof item.round === 'number' && Number.isFinite(item.round)) return String(item.round);
+  return null;
+}
+function activeConceptPick(){
+  const N = DATA.native_display || {};
+  if(N.concept_pick && typeof N.concept_pick === 'object' && N.concept_pick.conceptLabel) return N.concept_pick;
+  const items = Array.isArray(N.concept_assets) ? N.concept_assets : [];
+  const chosen = items.find(i => i && i.chosen === true);
+  return chosen ? { conceptLabel: chosen.label } : null;
+}
+function conceptPickStatusMessage(){
+  if(conceptPickStateName === 'recorded' && conceptPickReceipt){
+    return conceptPickReceipt.duplicate
+      ? `That pick was already recorded. Receipt ${conceptPickReceipt.id}.`
+      : `Pick recorded. Receipt ${conceptPickReceipt.id}.`;
+  }
+  return CONCEPT_PICK_STATE_MESSAGES[conceptPickStateName] || CONCEPT_PICK_STATE_MESSAGES.ready;
+}
+function renderConceptPickStatus(){
+  for(const id of ['conceptPickStatus', 'conceptPickIntroStatus']){
+    const el = $(id);
+    if(el){
+      el.dataset.conceptPickState = conceptPickStateName;
+      el.textContent = conceptPickStatusMessage();
+    }
+  }
+  const btn = $('conceptPickConfirmBtn');
+  if(btn){ btn.disabled = conceptPickPending; }
+}
+function setConceptPickState(name, receipt){
+  conceptPickStateName = name;
+  if(receipt !== undefined) conceptPickReceipt = receipt;
+  renderConceptPickStatus();
+}
+function conceptPickFormHtml(){
+  const item = conceptAssetByLabel(conceptPickDraftLabel);
+  const batch = conceptBatchOf(item);
+  return `<article class="card"><h2>Confirm your pick</h2><p>Your pick: <strong>${esc(conceptPickDraftLabel)}</strong>${batch ? ` <span class="quiet">(Batch ${esc(batch)})</span>` : ''}</p><div class="concierge-form"><label class="quiet" for="conceptPickNote">Note (optional)</label><textarea id="conceptPickNote" rows="3" placeholder="Finalists, element callouts, anything we should know"></textarea><div class="screen-actions"><button class="btn primary" type="button" id="conceptPickConfirmBtn" data-concept-pick-confirm="1">Confirm pick</button><button class="btn ghost" type="button" data-concept-pick-cancel="1">Cancel</button></div><p class="concierge-status" id="conceptPickStatus" data-concept-pick-state="${esc(conceptPickStateName)}">${esc(conceptPickStatusMessage())}</p></div></article>`;
+}
+function conceptScreenHtml(){
+  const items = (DATA.native_display && DATA.native_display.concept_assets) || [];
+  /* The pick surface follows the assets: a tenant with no concept
+     assets on file gets the plain gallery, no invitation to pick
+     from an empty set. */
+  const canPick = conceptPickCanAct() && items.length > 0;
+  let head = '';
+  if(conceptPickDraftLabel && canPick){
+    head = conceptPickFormHtml();
+  } else if(canPick){
+    const active = activeConceptPick();
+    head = `<article class="card"><h2>Your concept pick</h2><p>${active ? `Your recorded pick is <strong>${esc(active.conceptLabel)}</strong>. You can change it at any time: update it below, or choose a different concept.` : 'When you are ready, choose the concept you want to move forward with. You can change your pick here at any time.'}</p><p class="concierge-status" id="conceptPickIntroStatus" data-concept-pick-state="${esc(conceptPickStateName)}">${esc(conceptPickStatusMessage())}</p></article>`;
+  }
+  return `${head}${gallery(items, { canPick })}`;
+}
+function openConceptPick(label){
+  if(!label) return;
+  conceptPickDraftLabel = label;
+  if(conceptPickStateName !== 'pending') setConceptPickState('ready', null);
+  renderFocus('brand_concepts', activeSceneId());
+}
+function cancelConceptPick(){
+  conceptPickDraftLabel = null;
+  renderFocus('brand_concepts', activeSceneId());
+}
+async function submitConceptPick(fetchFn){
+  const label = conceptPickDraftLabel;
+  if(!label) return conceptPickStateName;
+  if(!conceptPickCanAct()){ setConceptPickState('unauthorized'); return conceptPickStateName; }
+  if(conceptPickPending) return conceptPickStateName;
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch){ setConceptPickState('failure'); return conceptPickStateName; }
+  const field = $('conceptPickNote');
+  const note = field ? String(field.value || '').trim() : '';
+  const item = conceptAssetByLabel(label);
+  const data = { conceptLabel: label, batch: conceptBatchOf(item), round: conceptRoundOf(item), source: 'hub' };
+  if(note) data.note = note;
+  const draftText = `${label}\n${note}`;
+  if(conceptPickDraftKey === null || conceptPickDraftText !== draftText){ conceptPickDraftKey = newConciergeKey(); conceptPickDraftText = draftText; }
+  conceptPickPending = true;
+  setConceptPickState('pending');
+  try{
+    const cfg = authConfig();
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/hub/writes`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${hubSessionToken}`, 'Content-Type': 'application/json', 'Idempotency-Key': conceptPickDraftKey },
+      body: JSON.stringify({ tenant: activeTenantSlug(), action: 'concept.pick.record', data })
+    });
+    let body = {};
+    try{ body = await res.json(); }catch(e){ body = {}; }
+    if(res.status === 201 || res.status === 200){
+      conceptPickDraftKey = null;
+      conceptPickDraftText = null;
+      conceptPickDraftLabel = null;
+      setConceptPickState('recorded', body.receipt || null);
+      /* The Chosen label renders only from the backend: reload the
+         active tenant's state (the same post-write refresh the
+         concierge client runs) so it comes from the server's
+         projection of the journal record. A failed reload leaves
+         the recorded status standing; the label catches up on the
+         next load. */
+      await loadHubState(activeTenantSlug(), doFetch);
+      renderFocus('brand_concepts', activeSceneId());
+    } else if(res.status === 401 || res.status === 403){
+      setConceptPickState('unauthorized');
+    } else {
+      setConceptPickState('failure');
+    }
+  }catch(e){
+    setConceptPickState('failure');
+  }
+  conceptPickPending = false;
+  renderConceptPickStatus();
+  return conceptPickStateName;
 }
 
 /* Follow-up release (2026-11-20, plan/FOLLOWUP-DESIGN.md): the
