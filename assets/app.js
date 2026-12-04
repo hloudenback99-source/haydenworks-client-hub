@@ -471,8 +471,8 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-purchase-option]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { purchaseOptionClick(btn.dataset.purchaseOption || ''); }); });
   document.querySelectorAll('[data-picker-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.pickerTenant); }); });
   document.querySelectorAll('[data-admin-overview]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openAdminOverview(); }); });
-  document.querySelectorAll('[data-notif-filter]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { refreshNotificationsView({ ...hubNotifFilter, type: btn.dataset.notifFilter || 'all' }); }); });
-  document.querySelectorAll('[data-notif-view]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { refreshNotificationsView({ ...hubNotifFilter, view: btn.dataset.notifView || 'active' }); }); });
+  document.querySelectorAll('[data-notif-filter-select]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { refreshNotificationsView({ ...hubNotifFilter, type: sel.value || 'all' }); }); });
+  document.querySelectorAll('[data-notif-view-select]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { refreshNotificationsView({ ...hubNotifFilter, view: sel.value || 'active' }); }); });
   document.querySelectorAll('[data-notif-read-all]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { markAllNotificationsRead(null); }); });
   document.querySelectorAll('[data-notif-action]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { setNotificationState(btn.dataset.notifId || '', btn.dataset.notifAction || '', null); }); });
   document.querySelectorAll('[data-overview-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.overviewTenant); }); });
@@ -1081,8 +1081,14 @@ function notificationsHtml(){
   if(!hubNotifAvailable){
     return `<article class="card"><h2>Notifications are not available yet</h2><p>Your updates will appear here once notifications are switched on for your hub.</p></article>`;
   }
-  const chips = NOTIF_FILTERS.map(([key, label]) => `<button class="pill notif-chip${hubNotifFilter.type === key ? ' active' : ''}" type="button" data-notif-filter="${key}">${label}</button>`).join('');
-  const viewBtns = `<button class="pill notif-chip${hubNotifFilter.view === 'active' ? ' active' : ''}" type="button" data-notif-view="active">Active</button><button class="pill notif-chip${hubNotifFilter.view === 'archived' ? ' active' : ''}" type="button" data-notif-view="archived">Archived</button>`;
+  /* Canonical filter standard (Hayden, 2026-12-03): any filter with
+     more than one option is a dropdown, on every HaydenWorks webapp.
+     The type filter (eight options) and the Active/Archived view
+     filter are both selects; Mark all read stays a button because it
+     is an action, not a filter. */
+  const typeOptions = NOTIF_FILTERS.map(([key, label]) => `<option value="${key}"${hubNotifFilter.type === key ? ' selected' : ''}>${label}</option>`).join('');
+  const typeSelect = `<label class="notif-filter-label">Type <select class="notif-filter-select" data-notif-filter-select aria-label="Filter notifications by type">${typeOptions}</select></label>`;
+  const viewSelect = `<label class="notif-filter-label">View <select class="notif-filter-select" data-notif-view-select aria-label="Choose active or archived notifications"><option value="active"${hubNotifFilter.view === 'active' ? ' selected' : ''}>Active</option><option value="archived"${hubNotifFilter.view === 'archived' ? ' selected' : ''}>Archived</option></select></label>`;
   const readAll = hubNotifUnread > 0 ? `<button class="btn small ghost" type="button" data-notif-read-all="1">Mark all read</button>` : '';
   const rows = (hubNotifications || []).map(notificationRowHtml).join('');
   const empty = hubNotifFilter.view === 'archived'
@@ -1092,7 +1098,7 @@ function notificationsHtml(){
   /* Visual fix pass (2026-12-02): Mark all read rides in the same
      group as the Active and Archived toggle instead of sitting
      alone at the far right of its own row when the row wraps. */
-  return `<div class="notif-filters">${chips}</div><div class="notif-tools"><div class="pills">${viewBtns}${readAll}</div></div><div class="notif-list">${hubNotifLoading ? loading : (rows || empty)}</div>`;
+  return `<div class="notif-filters">${typeSelect}${viewSelect}</div><div class="notif-tools"><div class="pills">${readAll}</div></div><div class="notif-list">${hubNotifLoading ? loading : (rows || empty)}</div>`;
 }
 /* Filter and view changes (visual fix pass, 2026-12-02): the new
    filter applies and the center re-renders immediately under a
@@ -1517,6 +1523,32 @@ function attemptHubSignIn(fetchFn){
   if(!hubSessionToken){ setHubAuthState('signed-out'); authNotice('Sign in with your email and password to continue.'); setStatus('Sign in with your email and password to continue.'); return Promise.resolve(hubAuthStateName); }
   return checkHubSession(fetchFn);
 }
+/* Canonical HaydenWorks login standard (Hayden, 2026-12-03): every
+   password field on every HaydenWorks webapp carries a Show/Hide
+   reveal toggle, because all the apps share the same login accounts
+   and the login must feel the same everywhere. The toggle flips the
+   input between password and text in place; it never reads, stores,
+   or submits the value itself. */
+function wrapPasswordInput(input){
+  const wrap = document.createElement('div');
+  wrap.className = 'auth-pw-wrap';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'auth-pw-toggle';
+  toggle.textContent = 'Show';
+  toggle.setAttribute('aria-label', 'Show password');
+  toggle.setAttribute('aria-pressed', 'false');
+  toggle.addEventListener('click', () => {
+    const reveal = input.type === 'password';
+    input.type = reveal ? 'text' : 'password';
+    toggle.textContent = reveal ? 'Hide' : 'Show';
+    toggle.setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
+    toggle.setAttribute('aria-pressed', reveal ? 'true' : 'false');
+  });
+  wrap.appendChild(input);
+  wrap.appendChild(toggle);
+  return wrap;
+}
 function createAuthPanel(){
   const panel = document.createElement('div');
   panel.id = 'authPanel';
@@ -1570,7 +1602,7 @@ function createAuthPanel(){
   signInWrap.appendChild(emailLabel);
   signInWrap.appendChild(emailInput);
   signInWrap.appendChild(pwLabel);
-  signInWrap.appendChild(pwInput);
+  signInWrap.appendChild(wrapPasswordInput(pwInput));
   signInWrap.appendChild(signInActions);
   panel.appendChild(signInWrap);
   /* Set-password form, shown only after an invite or recovery
@@ -1604,9 +1636,9 @@ function createAuthPanel(){
   setPwActions.className = 'screen-actions';
   setPwActions.appendChild(setPwBtn);
   setPwWrap.appendChild(newPwLabel);
-  setPwWrap.appendChild(newPwInput);
+  setPwWrap.appendChild(wrapPasswordInput(newPwInput));
   setPwWrap.appendChild(confirmPwLabel);
-  setPwWrap.appendChild(confirmPwInput);
+  setPwWrap.appendChild(wrapPasswordInput(confirmPwInput));
   setPwWrap.appendChild(setPwActions);
   panel.appendChild(setPwWrap);
   /* Mode actions: the way back to the plain sign-in form from the
