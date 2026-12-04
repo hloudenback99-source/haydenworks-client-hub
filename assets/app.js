@@ -322,6 +322,184 @@ function journeyWorldHtml(entry, index){
   const here = entry.state === 'current' ? `<div class="journey-here"><div class="journey-avatar">${esc(journeyInitials())}</div><div class="journey-here-tag">You are here</div></div>` : '';
   return `<div class="journey-world ${side} ${entry.state}" style="--acc:${acc}" data-journey-phase="${esc(p.key)}"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon(medalIcon)}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(p.label)}</span><span class="journey-state">${stateLabel}</span></div><p class="journey-expect">${esc(p.expect)}</p><div class="journey-miles">${journeySortedMilestones(entry.milestones).map(m => journeyMilestoneHtml(m, entry.state)).join('')}</div><div class="journey-chips">${chips}</div></div></div>`;
 }
+/* ------------------------------------------------------------------
+   Journey Remodel (2026-12-04, plan/JOURNEY-REMODEL-DESIGN.md):
+   schema 1.3 states carry the journey as per-service TRACKS (the
+   union of the client's package), a state-based White Label Bonus
+   track, and the Help Desk adjunct. Rendering is dual-shape: a
+   state whose journey is the legacy phase array renders exactly
+   as before through the functions above; a 1.3 state renders
+   through the functions below. Design section 2's rules bind the
+   1.3 path: the dashboard hero is the client's single next step
+   with its one primary action; one compact world row per track
+   with its own fraction; a track world shows only that track's
+   steps in SOP order; the Help Desk adjunct is a chip at the end
+   of the worlds whose SOP path carries one, never a step and
+   never in a fraction; the White Label world is state-based, not
+   fraction-based. CREDIT RULE (design 5.3): journey steps carry
+   credits "never"; a journey booking action renders a plain
+   Calendly link and has no route to the Help Desk ledger. The
+   only exception is the D13 per-tenant, per-track override in
+   client.journey_call_charges, set by HaydenWorks alone: when it
+   is set for a track, that track's call steps book through the
+   Help Desk with the charge named before booking. */
+const HUB_TRACKS = [
+  { key: 'onboarding', label: 'Onboarding', accent: '#6cb4f5', expect: 'We collect your logins, brand materials, and goals, and set up your private workspace.', screens: ['documents'] },
+  { key: 'branding', label: 'Branding', accent: '#b18cff', expect: 'Your logo, colors, and concepts are created and refined here until they are unmistakably yours.', screens: ['brand_assets', 'brand_concepts'] },
+  { key: 'webdev', label: 'Web Dev', accent: '#37c8b4', expect: 'Your site is designed and built, then sent to you for review before anything goes live.', screens: ['website'] },
+  { key: 'hqbuild', label: 'HQ Build', accent: '#f0c979', expect: 'Your Opportunity HQ is built, calibrated, and switched on, then your first leads are worked with you.', screens: ['opportunity_hq', 'opportunity_board'] },
+  { key: 'aiengine', label: 'AI Engine', accent: '#7ed07e', expect: 'Your AI Engine is designed, built, tested, and handed off, working your market while you sleep.', screens: [] },
+  { key: 'smbuild', label: 'SM Build', accent: '#f58fb0', expect: 'Your social engine is built from a content blueprint and handed off with a strategy.', screens: [] },
+  { key: 'white_label', label: 'White Label Bonus', accent: '#f0c979', expect: 'Capital partner routes under your own brand, worked at your pace through the Circuit.', screens: ['circuit'] },
+];
+const HUB_ADJUNCT_TRACKS = ['onboarding', 'webdev', 'aiengine', 'smbuild'];
+function isJourneyV13(){ return !!(DATA.journey && !Array.isArray(DATA.journey) && Array.isArray(DATA.journey.tracks)); }
+function hubTrackByKey(key){ return HUB_TRACKS.find(t => t.key === key) || null; }
+function journeyCallCharged(trackKey){
+  const charges = (DATA.client && DATA.client.journey_call_charges) || {};
+  const v = charges[trackKey];
+  return v === true || !!(v && typeof v === 'object' && (v.charged === true || v.enabled === true));
+}
+function journeyTrackEntries(){
+  const byKey = {};
+  (Array.isArray(DATA.journey && DATA.journey.tracks) ? DATA.journey.tracks : []).forEach(t => { if(t && t.track) byKey[t.track] = t; });
+  const entries = [];
+  for(const def of HUB_TRACKS){
+    const raw = byKey[def.key];
+    if(!raw) continue;
+    const steps = Array.isArray(raw.steps) ? raw.steps : [];
+    entries.push({ track: def, raw, steps, done: steps.filter(s => s && s.status === 'done').length, total: steps.length, trackStatus: raw.status || null, state: 'locked' });
+  }
+  const service = entries.filter(e => e.track.key !== 'white_label');
+  const active = service.find(e => e.steps.some(s => s && s.status === 'current'))
+    || service.find(e => e.trackStatus === 'in_progress')
+    || service.find(e => e.trackStatus !== 'complete');
+  for(const e of entries){
+    if(e.track.key === 'white_label'){
+      e.state = ['circuit_active', 'awaiting_links', 'post_in_progress', 'routes_live'].includes(e.trackStatus) ? 'current' : 'locked';
+    } else if(e.trackStatus === 'complete') e.state = 'done';
+    else e.state = e === active ? 'current' : 'locked';
+  }
+  return entries;
+}
+function journeyNextStep(entries){
+  const active = (entries || journeyTrackEntries()).find(e => e.track.key !== 'white_label' && e.state === 'current');
+  if(!active) return null;
+  const step = active.steps.find(s => s && s.status === 'current') || active.steps.find(s => s && s.status !== 'done');
+  return step ? { entry: active, step } : null;
+}
+function journeyStepVideoHtml(step){
+  /* RENDER RULE (design section 6, D10): a slot with no delivered
+     video renders NOTHING. No placeholder, no "coming soon". A
+     delivered video is data on the step ({ title, url,
+     delivered_at }); only then does the Watch line exist. */
+  const v = step && step.video;
+  if(!v || typeof v !== 'object' || !v.url) return '';
+  return `<div class="journey-step-video"><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">Watch: ${esc(v.title || 'Video')}</a></div>`;
+}
+function journeyStepActionHtml(step, trackKey){
+  if(!step || step.status === 'done' || step.held) return '';
+  if(step.calendly){
+    if(journeyCallCharged(trackKey)){
+      /* D13 override: this track's calls book through the Help
+         Desk session mechanics, and the charge is named to the
+         client BEFORE booking, never discovered after. */
+      return `<div class="journey-step-action"><button type="button" class="btn small" data-screen="helpdesk">Book through the Help Desk</button><span class="journey-cal-note">${esc(step.calendly.name)} · ${step.calendly.minutes} min · Under your plan's journey-call setting, this call books through the Help Desk and uses Help Desk credits</span></div>`;
+    }
+    return `<div class="journey-step-action"><a class="btn small" href="${esc(step.calendly.url)}" target="_blank" rel="noopener noreferrer">Book the call</a><span class="journey-cal-note">${esc(step.calendly.name)} · ${step.calendly.minutes} min · Included with your package, never charged to Help Desk credits</span></div>`;
+  }
+  if(step.key === 'branding.concept_batches' || step.key === 'branding.logo_approved'){
+    return `<div class="journey-step-action"><button type="button" class="btn small ghost" data-screen="brand_concepts">Review the concepts</button></div>`;
+  }
+  if(step.key === 'branding.brand_kit_delivered'){
+    return `<div class="journey-step-action"><button type="button" class="btn small ghost" data-screen="brand_assets">View your brand kit</button></div>`;
+  }
+  if(step.key === 'onboarding.intake_materials'){
+    return `<div class="journey-step-action"><button type="button" class="btn small ghost" data-screen="documents">Open your documents</button></div>`;
+  }
+  return '';
+}
+function journeyStepHtml(step, entry){
+  const status = step && step.status === 'done' ? 'done' : step && step.status === 'current' ? 'now' : 'todo';
+  const when = step && step.held ? 'On hold' : step && step.date ? String(step.date) + (step.date_estimated ? ' est.' : '') : status === 'done' ? '' : status === 'now' ? 'In progress' : entry.state === 'current' ? 'Up next' : 'Ahead';
+  return `<div class="journey-mile ${status}"><span class="journey-mile-title"><span class="journey-dot"></span>${esc(step ? step.title : '')}</span>${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>${journeyStepVideoHtml(step)}${journeyStepActionHtml(step, entry.track.key)}`;
+}
+function journeyAdjunctHtml(){
+  const adj = DATA.journey && DATA.journey.helpdesk_adjunct;
+  if(!adj || typeof adj !== 'object') return '';
+  const bits = [];
+  if(adj.orientation && adj.orientation.status === 'done') bits.push(`Orientation done${adj.orientation.date ? ` ${adj.orientation.date}` : ''}`);
+  if(adj.first_session && adj.first_session.status === 'done') bits.push(`First session done${adj.first_session.date ? ` ${adj.first_session.date}` : ''}`);
+  const summary = bits.length ? bits.join(' · ') : 'Your included Help Desk path: orientation, then your first session.';
+  const video = adj.video && typeof adj.video === 'object' && adj.video.url
+    ? `<a class="journey-chip" href="${esc(adj.video.url)}" target="_blank" rel="noopener noreferrer">Watch: ${esc(adj.video.title || 'How Help Desk credits work')}</a>` : '';
+  return `<div class="journey-adjunct"><span class="journey-adjunct-label">Help Desk</span><span class="journey-adjunct-note">${esc(summary)}</span><span class="journey-adjunct-actions"><button type="button" class="journey-chip" data-screen="helpdesk">Open Help Desk</button>${video}</span></div>`;
+}
+function whiteLabelUnmetGatesShell(){
+  const g = (DATA.white_label && DATA.white_label.gates) || {};
+  const unmet = [];
+  if(g.payment_standing !== 'paid_in_full' && g.payment_standing !== 'plan_current') unmet.push('payment');
+  if(g.website_standing !== 'hw_site_in_launch_or_live' && g.website_standing !== 'external_site_obtained') unmet.push('website');
+  return unmet;
+}
+function circuitCatalogPartners(){ return (CONFIG.circuit && Array.isArray(CONFIG.circuit.partners)) ? CONFIG.circuit.partners : []; }
+function circuitInstance(partnerId){
+  const wl = DATA.white_label || {};
+  const pathways = wl.pathways && typeof wl.pathways === 'object' ? wl.pathways : {};
+  return pathways[partnerId] || null;
+}
+function circuitNextSuggested(){
+  for(const p of circuitCatalogPartners()){
+    const inst = circuitInstance(p.id);
+    if(!inst || inst.status === 'not_started') return p;
+  }
+  return null;
+}
+function journeyWhiteLabelBodyHtml(entry){
+  const wl = DATA.white_label || {};
+  const pathways = wl.pathways && typeof wl.pathways === 'object' ? Object.values(wl.pathways) : [];
+  const count = (s) => pathways.filter(p => p && p.status === s).length;
+  const counts = `${count('applied')} applied · ${count('approved')} approved · ${count('link_live')} live`;
+  const eligible = !!(wl.gates && wl.gates.bonus_in_package === true && wl.gates.approved === true);
+  let line = '';
+  if(entry.trackStatus === 'not_eligible') line = 'Your White Label Bonus is not active yet. HaydenWorks confirms eligibility here first.';
+  else if(entry.trackStatus === 'gathering_site') line = 'First, your website: HaydenWorks obtains or connects the site your partner links will live on. The Circuit opens right after.';
+  else if(entry.trackStatus === 'gates_unmet') line = 'One gate is still open before the Circuit starts. Open the Circuit to see exactly what unblocks it.';
+  else if(entry.trackStatus === 'circuit_active') line = `The Circuit is open. ${counts}.`;
+  else if(entry.trackStatus === 'awaiting_links') line = `Approvals are coming in. ${counts}. Add each approval link in the Circuit as it arrives.`;
+  else if(entry.trackStatus === 'post_in_progress') line = `HaydenWorks is wiring your submitted links into your site. ${counts}.`;
+  else if(entry.trackStatus === 'routes_live') line = `${count('link_live')} route${count('link_live') === 1 ? '' : 's'} live under your brand. ${counts}.`;
+  const next = ['circuit_active', 'awaiting_links'].includes(entry.trackStatus) ? circuitNextSuggested() : null;
+  const chip = eligible && entry.trackStatus !== 'not_eligible'
+    ? `<div class="journey-chips"><button type="button" class="journey-chip" data-screen="circuit">Open the Circuit</button></div>` : '';
+  return `<p class="journey-expect">${esc(line)}</p>${next ? `<p class="journey-expect">Next suggested partner: ${esc(next.name)}</p>` : ''}${chip}`;
+}
+function journeyTrackWorldHtml(entry, index){
+  const def = entry.track;
+  const side = entry.state === 'locked' ? 'left' : index % 2 === 0 ? 'left' : 'right';
+  const medalIcon = entry.state === 'done' ? 'check' : entry.state === 'current' ? 'flag' : 'lock';
+  const here = entry.state === 'current' && def.key !== 'white_label' ? `<div class="journey-here"><div class="journey-avatar">${esc(journeyInitials())}</div><div class="journey-here-tag">You are here</div></div>` : '';
+  if(def.key === 'white_label'){
+    const stateLabel = { not_eligible: 'Not active', gates_unmet: 'Gate open', gathering_site: 'Getting your website', circuit_active: 'Open', awaiting_links: 'Collecting links', post_in_progress: 'Wiring in progress', routes_live: 'Routes live' }[entry.trackStatus] || 'Not active';
+    return `<div class="journey-world ${side} ${entry.state}" style="--acc:${def.accent}" data-journey-track="white_label"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon('link')}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(def.label)}</span><span class="journey-state">${esc(stateLabel)}</span></div>${journeyWhiteLabelBodyHtml(entry)}</div></div>`;
+  }
+  const stateLabel = entry.state === 'done' ? 'Complete' : entry.state === 'current' ? 'In progress' : 'Ahead';
+  const navByScreen = {};
+  (DATA.navigation || []).forEach(n => { navByScreen[n.screen] = n; });
+  const chips = (def.screens || []).filter(s => navByScreen[s]).map(s => `<button type="button" class="journey-chip" data-screen="${esc(s)}">${esc(navByScreen[s].label)}</button>`).join('');
+  const adjunct = HUB_ADJUNCT_TRACKS.includes(def.key) ? journeyAdjunctHtml() : '';
+  return `<div class="journey-world ${side} ${entry.state}" style="--acc:${def.accent}" data-journey-track="${esc(def.key)}"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon(medalIcon)}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(def.label)}</span><span class="journey-state">${stateLabel} · ${entry.done} of ${entry.total}</span></div><p class="journey-expect">${esc(def.expect)}</p><div class="journey-miles">${entry.steps.map(s => journeyStepHtml(s, entry)).join('')}</div>${adjunct}<div class="journey-chips">${chips}</div></div></div>`;
+}
+function journeyHeroHtml(entries){
+  const next = journeyNextStep(entries);
+  if(!next){
+    const anyOpen = (entries || []).some(e => e.track.key !== 'white_label' && e.state !== 'done');
+    if(!anyOpen && (entries || []).length) return `<div class="journey-hero done"><div class="journey-hero-kicker">Your journey</div><div class="journey-hero-title">Every step in your tracks is complete</div><p class="journey-hero-sub">Your worlds below hold the full record.</p></div>`;
+    return '';
+  }
+  const { entry, step } = next;
+  return `<div class="journey-hero"><div class="journey-hero-kicker">Your next step · ${esc(entry.track.label)}</div><div class="journey-hero-title">${esc(step.title)}</div><p class="journey-hero-sub">${entry.done} of ${entry.total} steps done in ${esc(entry.track.label)}.${step.held ? ' This step is on hold right now.' : ''}</p>${journeyStepVideoHtml(step)}${journeyStepActionHtml(step, entry.track.key)}</div>`;
+}
 function journeyAchievements(){ return Array.isArray(DATA.achievements) ? DATA.achievements : []; }
 /* Catalog ordering (deeper-pass fix, 2026-12-01): badges group by
    phase in journey order; inside a phase the phase badge leads,
@@ -336,7 +514,29 @@ function journeyAchievements(){ return Array.isArray(DATA.achievements) ? DATA.a
    phase go last, in state order. */
 const JOURNEY_PHASE_BADGES = { 'First Steps': 'onboarding', 'Brand Forged': 'brand', 'Site Live': 'website', 'Launched': 'launch', 'Growth Engine': 'growth', 'Fully Supported': 'support' };
 const JOURNEY_MILESTONE_BADGES = { 'Kickoff Held': 'Kickoff call held', 'Intake Complete': 'Intake complete', 'Access Granted': 'Access granted', 'Brand Kit Delivered': 'Brand kit delivered', 'Domain Connected': 'Domain connected', 'Opportunity HQ Live': 'Opportunity HQ live', 'Hub Unlocked': 'Client Hub live', 'First Lead In': 'First lead in', 'Hand-Off Complete': 'Hand-off session', 'First Lead Worked': 'First lead worked', '25 Leads Reviewed': '25 leads reviewed' };
+const JOURNEY_TRACK_BADGE_GROUPS = [
+  { key: 'onboarding', label: 'Onboarding', accent: '#6cb4f5' },
+  { key: 'branding', label: 'Branding', accent: '#b18cff' },
+  { key: 'webdev', label: 'Web Dev', accent: '#37c8b4' },
+  { key: 'hqbuild', label: 'HQ Build', accent: '#f0c979' },
+  { key: 'aiengine', label: 'AI Engine', accent: '#7ed07e' },
+  { key: 'smbuild', label: 'SM Build', accent: '#f58fb0' },
+  { key: 'helpdesk', label: 'Help Desk', accent: '#f58fb0' },
+  { key: 'white_label', label: 'White Label Bonus', accent: '#f0c979' },
+];
 function journeySortedAchievements(){
+  if(isJourneyV13()){
+    /* 1.3 catalog ordering: badges group by track in track order;
+       inside a group the state order stands, which is the sync's
+       catalog order (track badge first, then its step badges in
+       SOP order). Frozen badges keep their verbatim records; the
+       sort moves nothing but position. */
+    const groupIndex = (a) => {
+      const i = JOURNEY_TRACK_BADGE_GROUPS.findIndex(g => g.key === (a && a.track));
+      return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+    };
+    return journeyAchievements().map((a, i) => ({ a, i })).sort((x, y) => (groupIndex(x.a) - groupIndex(y.a)) || (x.i - y.i)).map(o => o.a);
+  }
   const phases = journeyPhases();
   const orderByPhase = {};
   journeyEntries().forEach(e => { orderByPhase[e.phase.key] = journeySortedMilestones(e.milestones).map(m => String((m && m.title) || '').trim().toLowerCase()); });
@@ -359,7 +559,12 @@ function journeyTrophyHtml(){
 function renderJourney(){
   const host = $('journeyWorlds');
   if(!host) return;
-  host.innerHTML = journeyEntries().map(journeyWorldHtml).join('') + journeyTrophyHtml();
+  if(isJourneyV13()){
+    const entries = journeyTrackEntries();
+    host.innerHTML = journeyHeroHtml(entries) + entries.map(journeyTrackWorldHtml).join('') + journeyTrophyHtml();
+  } else {
+    host.innerHTML = journeyEntries().map(journeyWorldHtml).join('') + journeyTrophyHtml();
+  }
   bindScreenButtons();
   drawJourneyRoad();
 }
@@ -411,14 +616,23 @@ function drawJourneyRoad(){
   const points = Array.from(medals).map(centerOf);
   const trophyMedal = typeof document.querySelector === 'function' ? document.querySelector('.journey-trophy-medal') : null;
   const endPoint = trophyMedal ? centerOf(trophyMedal) : null;
-  const entries = journeyEntries();
+  const entries = isJourneyV13()
+    ? journeyTrackEntries().map(e => ({ state: e.state, accent: e.track.accent }))
+    : journeyEntries().map(e => ({ state: e.state, accent: PHASE_ACCENTS[e.phase.key] || '#f0c979' }));
   const cur = entries.findIndex(e => e.state === 'current');
   const seg = journeyRoadSegments(points, cur, endPoint);
   svg.setAttribute('viewBox', `0 0 ${jnum(mapRect.width)} ${jnum(mapRect.height)}`);
-  const stones = seg.stones.map(s => `<circle cx="${s.x}" cy="${s.y}" r="4.5" fill="${s.complete ? (PHASE_ACCENTS[entries[s.nextIndex].phase.key] || '#f0c979') : '#2b4066'}"/>`).join('');
+  const stones = seg.stones.map(s => `<circle cx="${s.x}" cy="${s.y}" r="4.5" fill="${s.complete ? (entries[s.nextIndex].accent || '#f0c979') : '#2b4066'}"/>`).join('');
   svg.innerHTML = `<path d="${seg.full}" fill="none" stroke="rgba(159,178,204,.35)" stroke-width="4" stroke-dasharray="3 11" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path class="journey-road-done" d="${seg.done}" fill="none" stroke="#d9a441" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>${stones}`;
 }
 function achievementBadgeHtml(a){
+  if(isJourneyV13()){
+    const group = JOURNEY_TRACK_BADGE_GROUPS.find(g => g.key === (a && a.track)) || null;
+    const acc = group ? group.accent : '#f0c979';
+    const phaseLabel = group ? group.label : '';
+    const earned = !!a && a.status === 'earned';
+    return `<article class="ach-badge ${earned ? 'earned' : 'locked'}" style="--acc:${acc}"><div class="ach-medal">${journeyIcon((a && a.icon) || 'star')}</div><div class="ach-name">${esc(a ? a.name : '')}</div><div class="ach-phase">${esc(phaseLabel)}</div>${earned ? `<div class="ach-date">${a.date ? `Earned ${esc(a.date)}${a.date_estimated ? ' est.' : ''}` : 'Earned'}</div>` : `<div class="ach-req">${esc((a && a.requirement) || '')}</div>`}</article>`;
+  }
   const key = journeyPhaseKey(a && a.phase);
   const acc = PHASE_ACCENTS[key] || '#f0c979';
   const phaseLabel = key ? hubPhaseByKey(key).label : String((a && a.phase) || '');
@@ -474,6 +688,11 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-concept-pick]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openConceptPick(btn.dataset.conceptPick || ''); }); });
   document.querySelectorAll('[data-concept-pick-confirm]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitConceptPick(null); }); });
   document.querySelectorAll('[data-concept-pick-cancel]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { cancelConceptPick(); }); });
+  document.querySelectorAll('[data-circuit-add]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openCircuitAdd(btn.dataset.circuitAdd || ''); }); });
+  document.querySelectorAll('[data-circuit-remove]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitCircuitRemove(null, btn.dataset.circuitRemove || ''); }); });
+  document.querySelectorAll('[data-circuit-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitCircuitToggle(null); }); });
+  document.querySelectorAll('[data-circuit-submit-confirm]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitCircuitAdd(null); }); });
+  document.querySelectorAll('[data-circuit-submit-cancel]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { cancelCircuitAdd(); }); });
   document.querySelectorAll('[data-helpdesk-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadHelpDesk(null); }); });
   document.querySelectorAll('[data-concierge-sessions-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadConciergeSessions(null); }); });
   document.querySelectorAll('[data-purchase-option]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { purchaseOptionClick(btn.dataset.purchaseOption || ''); }); });
@@ -574,6 +793,15 @@ function renderFocus(screen, origin){
       </div>
       <div class="screen-grid" style="margin-top:16px">${hdCards}</div>
       <p class="quiet">Questions between sessions? Tap the Concierge button in the corner to message us.</p>`);
+  }
+  if(screen === 'circuit'){
+    /* The Circuit (Journey Remodel, 2026-12-04): the eighth
+       screen, present only for White Label clients. Tenants
+       without the track never see a route to it (no nav entry, no
+       world chip); a direct render for such a tenant gets the
+       screen's own not-on-your-package card from
+       circuitScreenHtml. */
+    return setFocus('White Label Circuit', 'White Label Bonus', 'Capital partner routes under your brand, worked at your pace.', circuitScreenHtml());
   }
   if(screen === 'achievements'){
     return setFocus('Achievements', 'Your journey', 'Every badge you have earned, and the ones still ahead.', achievementsHtml());
@@ -1989,6 +2217,236 @@ async function submitConceptPick(fetchFn){
   conceptPickPending = false;
   renderConceptPickStatus();
   return conceptPickStateName;
+}
+
+/* White Label Circuit client (Journey Remodel, 2026-12-04;
+   plan/JOURNEY-REMODEL-DESIGN.md section 3, D1 ruled Option A,
+   plus Hayden's second Circuit ruling of 2026-12-04: the
+   integration list and the Integration complete toggle).
+   - The screen renders only for a tenant whose state carries a
+     white_label record; the catalog is shared config
+     (CONFIG.circuit.partners), the per-client pathway state and
+     the integration list render ONLY from the served state (the
+     backend projection of the tenant's circuit journal), never
+     from a click or a local flag.
+   - The three acts (add a link, remove a link, flip Integration
+     complete) post through the Phase 4 write contract as
+     circuit.link.submit, circuit.link.remove, and
+     circuit.integration.set, with the concept pick client's
+     discipline: actions only for a client_operator (or above)
+     with the contract present, one idempotency key per composed
+     act reused across its retries, and a state reload after every
+     recorded act so what renders is the server's projection.
+   - Integration complete is the client's own gate for
+     HaydenWorks: while it is off, HaydenWorks wires nothing. The
+     toggle's rendered state comes from the served projection,
+     never from the click. */
+let circuitStateName = 'ready';
+let circuitReceipt = null;
+let circuitPending = false;
+let circuitDraftPartnerId = null;
+let circuitDraftKey = null;
+let circuitDraftText = null;
+const CIRCUIT_STATE_MESSAGES = {
+  'ready': 'Your Circuit changes are recorded in your hub, and the HaydenWorks team works from them.',
+  'pending': 'Recording.',
+  'recorded': 'Recorded.',
+  'unauthorized': 'Secure access is not active, so this cannot be recorded yet. When live access is connected and you are signed in, this sends.',
+  'failure': 'That could not be recorded. You can try again.'
+};
+function getCircuitState(){ return circuitStateName; }
+function getCircuitReceipt(){ return circuitReceipt; }
+function circuitCanAct(){
+  if(!hubSessionToken) return false;
+  const cfg = authConfig();
+  if(!cfg || !cfg.client_hub_api_base) return false;
+  const entry = hubPickerEntries.find(e => e.tenant === hubActiveTenant) || null;
+  return Boolean(entry && (entry.role === 'client_operator' || entry.role === 'scanner_owner' || entry.role === 'admin'));
+}
+function circuitStatusMessage(){
+  if(circuitStateName === 'recorded' && circuitReceipt){
+    return circuitReceipt.duplicate
+      ? `That was already recorded. Receipt ${circuitReceipt.id}.`
+      : `Recorded. Receipt ${circuitReceipt.id}.`;
+  }
+  return CIRCUIT_STATE_MESSAGES[circuitStateName] || CIRCUIT_STATE_MESSAGES.ready;
+}
+function renderCircuitStatus(){
+  for(const id of ['circuitStatus', 'circuitIntroStatus']){
+    const el = $(id);
+    if(el){
+      el.dataset.circuitState = circuitStateName;
+      el.textContent = circuitStatusMessage();
+    }
+  }
+  const btn = $('circuitSubmitBtn');
+  if(btn){ btn.disabled = circuitPending; }
+}
+function setCircuitState(name, receipt){
+  circuitStateName = name;
+  if(receipt !== undefined) circuitReceipt = receipt;
+  renderCircuitStatus();
+}
+function circuitPartnerName(partnerId){
+  const p = circuitCatalogPartners().find(x => x.id === partnerId);
+  return p ? p.name : partnerId;
+}
+function circuitLandingHtml(){
+  const partners = circuitCatalogPartners();
+  const names = (cat) => partners.filter(p => p.category === cat).map(p => p.name).join(', ');
+  const est = DATA.circuit_estimate;
+  const estLine = est && Number.isFinite(est.estimated_total)
+    ? `<p>About ${est.estimated_total} white label accounts are active across HaydenWorks clients (estimated).</p>` : '';
+  return `<article class="card"><h2>What the Circuit is</h2><p>The White Label Circuit is a set of capital partners whose funding routes can run under your own brand. You apply to each partner at your own pace, one at a time. When a partner approves you, add the white label link or partner code they give you to your integration list here. When your set is final, mark Integration complete, and HaydenWorks wires those routes into your website under your brand.</p>${estLine}<div class="screen-grid"><article class="card"><h2>Real estate lending</h2><p>${esc(names('real_estate'))}</p></article><article class="card"><h2>Business lending</h2><p>${esc(names('business'))}</p></article></div></article>`;
+}
+function circuitGateLinesHtml(){
+  const unmet = whiteLabelUnmetGatesShell();
+  const lines = [];
+  if(unmet.includes('payment')) lines.push('Payment standing: your package is not yet paid in full or on a current plan. Bringing the plan current opens this gate.');
+  if(unmet.includes('website')) lines.push('Website: there is no website for your links yet. HaydenWorks first obtains or connects your site (White Label Onboarding), and the Circuit starts once a site exists.');
+  return lines.map(l => `<p>${esc(l)}</p>`).join('');
+}
+const CIRCUIT_PATHWAY_LABELS = { not_started: 'Not started', applied: 'Applied', approved: 'Approved', link_submitted: 'Link received', link_live: 'Live on your site', closed: 'Closed' };
+function circuitPartnerHtml(p){
+  const inst = circuitInstance(p.id);
+  const status = inst && inst.status ? inst.status : 'not_started';
+  const dates = [
+    inst && inst.applied_date ? `Applied ${inst.applied_date}` : '',
+    inst && inst.approved_date ? `Approved ${inst.approved_date}` : '',
+    inst && inst.link_submitted_date ? `Link received ${inst.link_submitted_date}` : '',
+    inst && inst.link_live_date ? `Live ${inst.link_live_date}` : '',
+  ].filter(Boolean).join(' · ');
+  const canAct = circuitCanAct();
+  const actions = [];
+  if(status !== 'closed' && status !== 'link_live'){
+    actions.push(`<a class="btn small" href="${esc(p.hw_referral_url || p.pathway_url)}" target="_blank" rel="noopener noreferrer">Apply</a>`);
+  }
+  if(canAct && (status === 'not_started' || status === 'applied' || status === 'approved')){
+    actions.push(`<button type="button" class="btn small ghost" data-circuit-add="${esc(p.id)}">Add your approval link</button>`);
+  }
+  if(canAct && status === 'link_submitted' && inst && inst.intake_ref === 'hub'){
+    actions.push(`<button type="button" class="btn small ghost" data-circuit-remove="${esc(p.id)}">Remove from integration list</button>`);
+  }
+  return `<article class="card circuit-partner"><h2>${esc(p.name)}</h2><p>${esc(p.description || '')}</p><div class="pills"><span class="pill">${esc(CIRCUIT_PATHWAY_LABELS[status] || status)}</span>${dates ? `<span class="pill">${esc(dates)}</span>` : ''}</div>${p.notes ? `<p class="quiet">Needs: ${esc(p.notes)}</p>` : ''}${actions.length ? `<div class="screen-actions">${actions.join('')}</div>` : ''}</article>`;
+}
+function circuitIntegrationHtml(){
+  const wl = DATA.white_label || {};
+  const integration = wl.integration && typeof wl.integration === 'object' ? wl.integration : {};
+  const entries = Array.isArray(integration.entries) ? integration.entries : [];
+  const complete = integration.complete === true;
+  const canAct = circuitCanAct();
+  const rows = entries.map(e => `<div class="circuit-entry"><span class="circuit-entry-name">${esc(circuitPartnerName(e.partner_id))}</span><span class="circuit-entry-link">${esc(e.link || '')}</span><span class="circuit-entry-meta">${e.submitted_date ? `Received ${esc(e.submitted_date)}` : ''}${e.intake_ref === 'hub' ? ' · Added in your hub' : ' · Added by the HaydenWorks team'}</span>${canAct && e.intake_ref === 'hub' ? `<button type="button" class="btn small ghost" data-circuit-remove="${esc(e.partner_id)}">Remove</button>` : ''}</div>`).join('');
+  const toggle = canAct
+    ? `<div class="screen-actions"><button type="button" class="btn ${complete ? 'ghost' : 'primary'}" data-circuit-toggle="1">${complete ? 'Turn Integration complete off' : 'Mark Integration complete'}</button></div>` : '';
+  return `<article class="card"><h2>Your integration list</h2><p>${complete
+    ? 'Integration complete is ON. HaydenWorks is wiring the links below into your site. You can keep editing the list, and turning this off pauses any further wiring.'
+    : 'Integration complete is OFF. HaydenWorks holds and wires nothing until you turn it on. Add each approval link as it arrives, then mark Integration complete when your set is final.'}</p>${entries.length ? `<div class="circuit-entries">${rows}</div>` : '<p class="quiet">No links yet. When a partner approves you, add the link or code they give you from their card below.</p>'}${toggle}<p class="concierge-status" id="circuitIntroStatus" data-circuit-state="${esc(circuitStateName)}">${esc(circuitStatusMessage())}</p></article>`;
+}
+function circuitFormHtml(){
+  const p = circuitCatalogPartners().find(x => x.id === circuitDraftPartnerId);
+  if(!p) return '';
+  return `<article class="card"><h2>Add your ${esc(p.name)} approval link</h2><p>Paste the white label or referral link, or the partner code, from your ${esc(p.name)} approval. It joins your integration list right away. HaydenWorks wires it into your site once you mark Integration complete.</p><div class="concierge-form"><label class="quiet" for="circuitLink">Approval link or partner code</label><input id="circuitLink" type="text" placeholder="https://... or your partner code"><label class="quiet" for="circuitNote">Note (optional)</label><textarea id="circuitNote" rows="2" placeholder="Anything we should know about this approval"></textarea><div class="screen-actions"><button class="btn primary" type="button" id="circuitSubmitBtn" data-circuit-submit-confirm="1">Add to integration list</button><button class="btn ghost" type="button" data-circuit-submit-cancel="1">Cancel</button></div><p class="concierge-status" id="circuitStatus" data-circuit-state="${esc(circuitStateName)}">${esc(circuitStatusMessage())}</p></div></article>`;
+}
+function circuitScreenHtml(){
+  const wl = DATA.white_label;
+  if(!wl || typeof wl !== 'object'){
+    return `<article class="card"><h2>Not on your package</h2><p>The White Label Circuit is part of the White Label Bonus, which is not in your current package.</p></article>`;
+  }
+  const landing = circuitLandingHtml();
+  const gates = wl.gates || {};
+  const eligible = gates.bonus_in_package === true && gates.approved === true;
+  if(!eligible){
+    return `${landing}<article class="card"><h2>The Circuit is not open yet</h2><p>Your White Label Bonus has not been approved yet, so the Circuit stays closed. When HaydenWorks approves the bonus, this screen opens with the full partner catalog.</p></article>`;
+  }
+  const trackEntry = (Array.isArray(DATA.journey && DATA.journey.tracks) ? DATA.journey.tracks : []).find(t => t && t.track === 'white_label');
+  const status = wl.status || (trackEntry && trackEntry.status) || null;
+  if(status === 'gates_unmet' || status === 'gathering_site'){
+    return `${landing}<article class="card"><h2>Almost there: one gate is still open</h2>${circuitGateLinesHtml()}<p>When the gate clears, this screen opens with the full partner catalog and your integration list.</p></article>`;
+  }
+  const pathways = wl.pathways && typeof wl.pathways === 'object' ? Object.values(wl.pathways) : [];
+  const count = (s) => pathways.filter(x => x && x.status === s).length;
+  const next = circuitNextSuggested();
+  const partners = circuitCatalogPartners();
+  const byCategory = (cat) => partners.filter(p => p.category === cat).map(circuitPartnerHtml).join('');
+  return `${landing}
+    <article class="card"><h2>Where your Circuit stands</h2><p>${count('applied')} applied · ${count('approved')} approved · ${count('link_submitted')} links received · ${count('link_live')} live on your site.</p>${next ? `<p>Next suggested partner: <strong>${esc(next.name)}</strong>. Work one partner at a time, at your own pace.</p>` : '<p>Every partner in the catalog is underway or decided.</p>'}</article>
+    ${circuitFormHtml()}
+    ${circuitIntegrationHtml()}
+    <h2 class="circuit-cat">Real estate lending</h2><div class="screen-grid">${byCategory('real_estate')}</div>
+    <h2 class="circuit-cat">Business lending</h2><div class="screen-grid">${byCategory('business')}</div>`;
+}
+function openCircuitAdd(partnerId){
+  if(!partnerId) return;
+  circuitDraftPartnerId = partnerId;
+  if(circuitStateName !== 'pending') setCircuitState('ready', null);
+  renderFocus('circuit', activeSceneId());
+}
+function cancelCircuitAdd(){
+  circuitDraftPartnerId = null;
+  renderFocus('circuit', activeSceneId());
+}
+async function circuitWrite(fetchFn, action, data, draftText){
+  if(!circuitCanAct()){ setCircuitState('unauthorized'); return circuitStateName; }
+  if(circuitPending) return circuitStateName;
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch){ setCircuitState('failure'); return circuitStateName; }
+  if(circuitDraftKey === null || circuitDraftText !== draftText){ circuitDraftKey = newConciergeKey(); circuitDraftText = draftText; }
+  circuitPending = true;
+  setCircuitState('pending');
+  try{
+    const cfg = authConfig();
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/hub/writes`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${hubSessionToken}`, 'Content-Type': 'application/json', 'Idempotency-Key': circuitDraftKey },
+      body: JSON.stringify({ tenant: activeTenantSlug(), action, data })
+    });
+    let body = {};
+    try{ body = await res.json(); }catch(e){ body = {}; }
+    if(res.status === 201 || res.status === 200){
+      circuitDraftKey = null;
+      circuitDraftText = null;
+      circuitDraftPartnerId = null;
+      setCircuitState('recorded', body.receipt || null);
+      /* What renders comes from the backend: reload the active
+         tenant's state so the pathway state, the integration
+         list, and the toggle all read from the server's
+         projection of the journal. A failed reload leaves the
+         recorded status standing; the screen catches up on the
+         next load. */
+      await loadHubState(activeTenantSlug(), doFetch);
+      renderFocus('circuit', activeSceneId());
+    } else if(res.status === 401 || res.status === 403){
+      setCircuitState('unauthorized');
+    } else {
+      setCircuitState('failure');
+    }
+  }catch(e){
+    setCircuitState('failure');
+  }
+  circuitPending = false;
+  renderCircuitStatus();
+  return circuitStateName;
+}
+async function submitCircuitAdd(fetchFn){
+  const partnerId = circuitDraftPartnerId;
+  if(!partnerId) return circuitStateName;
+  const linkField = $('circuitLink');
+  const link = linkField ? String(linkField.value || '').trim() : '';
+  if(!link){ setCircuitState('failure'); return circuitStateName; }
+  const noteField = $('circuitNote');
+  const note = noteField ? String(noteField.value || '').trim() : '';
+  const data = { partnerId, link };
+  if(note) data.note = note;
+  return circuitWrite(fetchFn, 'circuit.link.submit', data, `${partnerId}\n${link}\n${note}`);
+}
+async function submitCircuitRemove(fetchFn, partnerId){
+  if(!partnerId) return circuitStateName;
+  return circuitWrite(fetchFn, 'circuit.link.remove', { partnerId }, `remove:${partnerId}`);
+}
+async function submitCircuitToggle(fetchFn){
+  const integration = (DATA.white_label && DATA.white_label.integration) || {};
+  const next = integration.complete !== true;
+  return circuitWrite(fetchFn, 'circuit.integration.set', { complete: next }, `toggle:${next}`);
 }
 
 /* Follow-up release (2026-11-20, plan/FOLLOWUP-DESIGN.md): the

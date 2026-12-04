@@ -283,3 +283,28 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
    clearly visible 10px column gap, so adjacent badges never read
    as touching. */
 .opp-meta{gap:8px 10px}
+/* Journey Remodel (2026-12-04): the 1.3 track renderer and the
+   Circuit screen. The hero is the dashboard's single focus (the
+   client's next step and its one primary action); step actions and
+   delivered-video lines sit under their step; the Help Desk
+   adjunct is a distinct chip row at the end of a world, never a
+   step. Circuit entries are the client's integration list rows. */
+.journey-hero{border:1px solid rgba(217,164,65,.55);background:linear-gradient(180deg,rgba(217,164,65,.14),rgba(217,164,65,.05));border-radius:20px;padding:18px;margin-bottom:30px}
+.journey-hero-kicker{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#f0c979}
+.journey-hero-title{font-size:24px;font-weight:800;margin:6px 0 4px}
+.journey-hero-sub{color:var(--muted,#9fb2cc);margin:0 0 6px}
+.journey-step-action{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 10px 22px}
+.journey-cal-note{font-size:12px;color:var(--muted,#9fb2cc)}
+.journey-step-video{margin:2px 0 8px 22px;font-size:13px}
+.journey-step-video a{color:#6cb4f5}
+.journey-adjunct{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px dashed rgba(245,143,176,.55);border-radius:14px;padding:9px 12px;margin-top:12px}
+.journey-adjunct-label{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#f58fb0}
+.journey-adjunct-note{font-size:12px;color:var(--muted,#9fb2cc)}
+.journey-adjunct-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.circuit-cat{margin:26px 0 4px}
+.circuit-entries{display:grid;gap:8px;margin:12px 0}
+.circuit-entry{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;padding:9px 12px}
+.circuit-entry-name{font-weight:700}
+.circuit-entry-link{font-size:13px;color:#6cb4f5;word-break:break-all}
+.circuit-entry-meta{font-size:12px;color:var(--muted,#9fb2cc)}
+.concierge-form input[type="text"]{width:100%;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.05);color:var(--text);padding:12px 14px;font:inherit}
