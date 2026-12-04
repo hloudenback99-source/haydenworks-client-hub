@@ -92,7 +92,7 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .picker-status{border:1px solid rgba(231,199,109,.32);background:rgba(231,199,109,.08);border-radius:999px;padding:5px 9px;font-size:11px;font-weight:800;text-transform:capitalize}
 .picker-role{color:var(--muted);font-size:12px;margin-left:auto}
 .picker-badge{border:1px solid rgba(116,227,160,.38);background:rgba(116,227,160,.12);color:#dbffe9;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:800}
-#switchBrandBtn{position:absolute;left:22px;bottom:calc(20px + var(--safe-bottom));z-index:60}
+#switchBrandBtn{position:absolute;left:22px;bottom:calc(76px + var(--safe-bottom));z-index:60}
 
 /* Admin Overview (2026-12-01): the picker entry sits above the brand
    entries with the gold admin accent, and the overview screen lists
@@ -256,7 +256,7 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
    stacks above Switch brand in the same bottom-left account
    corner; the focused-screen control sits in the focus header's
    actions wrapper beside Back to Hub. */
-#menuSignOutBtn{position:absolute;left:22px;bottom:calc(76px + var(--safe-bottom));z-index:60}
+#menuSignOutBtn{position:absolute;left:22px;bottom:calc(132px + var(--safe-bottom));z-index:60}
 .focus-head-actions{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
 /* Notifications tools row: Mark all read now rides inside the same
    pills group as the Active and Archived toggle (app.js), so the
@@ -289,6 +289,11 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
    delivered-video lines sit under their step; the Help Desk
    adjunct is a distinct chip row at the end of a world, never a
    step. Circuit entries are the client's integration list rows. */
+.journey-viewbar{display:flex;align-items:center;gap:10px;margin:-14px 0 16px}
+.journey-view-label{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.journey-view-select{appearance:none;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.06);color:var(--text);padding:9px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:40px}
+.journey-view-select:focus{border-color:rgba(54,204,255,.55)}
+.journey-view-select option{color:#061018;background:#fff}
 .journey-hero{border:1px solid rgba(217,164,65,.55);background:linear-gradient(180deg,rgba(217,164,65,.14),rgba(217,164,65,.05));border-radius:20px;padding:18px;margin-bottom:30px}
 .journey-hero-kicker{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#f0c979}
 .journey-hero-title{font-size:24px;font-weight:800;margin:6px 0 4px}
@@ -308,3 +313,23 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .circuit-entry-link{font-size:13px;color:#6cb4f5;word-break:break-all}
 .circuit-entry-meta{font-size:12px;color:var(--muted,#9fb2cc)}
 .concierge-form input[type="text"]{width:100%;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.05);color:var(--text);padding:12px 14px;font:inherit}
+
+/* Asset Bank (2026-12-04): the bottom-left dashboard stack gains
+   its third control under Sign out and Switch brand (the two
+   existing offsets moved up one notch in their own sections
+   above: Sign out now 132px, Switch brand 76px, Asset Bank takes
+   the 20px anchor). The screen itself is a stack of phase
+   drop-down sections (native details elements) in journey order;
+   each section header carries the phase name and its asset count,
+   and the body reuses the link-list/link-card idiom, so an asset
+   entry looks and behaves like every other delivered-file door in
+   the hub. */
+#assetBankBtn{position:absolute;left:22px;bottom:calc(20px + var(--safe-bottom));z-index:60}
+.asset-bank{display:grid;gap:12px;max-width:760px}
+.asset-phase{border:1px solid var(--line);border-radius:20px;background:rgba(255,255,255,.045);overflow:hidden}
+.asset-phase summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 16px;cursor:pointer;font-weight:850;font-size:16px;list-style:none}
+.asset-phase summary::-webkit-details-marker{display:none}
+.asset-phase summary:after{content:"▾";color:var(--muted);font-size:13px;transition:transform .2s ease}
+.asset-phase[open] summary:after{transform:rotate(180deg)}
+.asset-phase-count{color:var(--muted);font-size:12px;font-weight:800;margin-left:auto}
+.asset-phase-body{padding:0 16px 16px}

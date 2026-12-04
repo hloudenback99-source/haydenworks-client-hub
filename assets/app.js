@@ -388,6 +388,33 @@ function journeyNextStep(entries){
   const step = active.steps.find(s => s && s.status === 'current') || active.steps.find(s => s && s.status !== 'done');
   return step ? { entry: active, step } : null;
 }
+/* Header journey progress (Hayden, 2026-12-04): the header
+   figure is computed from the served journey itself, done steps
+   over total steps across the client's tracks, so it can never
+   disagree with the map below it. The legacy
+   current_state.overall_progress field is NOT read: the remodel
+   orphaned it (it read 0% for migrated tenants whose journeys
+   were well advanced). A step counts when its status is "done";
+   a track with zero steps (the state-based White Label world)
+   contributes nothing. Legacy phase-array states count their
+   milestones the same way. */
+function journeyProgress(){
+  let done = 0, total = 0;
+  if(isJourneyV13()){
+    (DATA.journey.tracks || []).forEach(t => {
+      const steps = Array.isArray(t && t.steps) ? t.steps : [];
+      total += steps.length;
+      done += steps.filter(s => s && s.status === 'done').length;
+    });
+  } else {
+    (Array.isArray(DATA.journey) ? DATA.journey : []).forEach(j => {
+      const ms = Array.isArray(j && j.milestones) ? j.milestones : [];
+      total += ms.length;
+      done += ms.filter(m => m && m.status === 'done').length;
+    });
+  }
+  return total ? Math.round((done / total) * 100) : 0;
+}
 function journeyStepVideoHtml(step){
   /* RENDER RULE (design section 6, D10): a slot with no delivered
      video renders NOTHING. No placeholder, no "coming soon". A
@@ -500,6 +527,55 @@ function journeyHeroHtml(entries){
   const { entry, step } = next;
   return `<div class="journey-hero"><div class="journey-hero-kicker">Your next step · ${esc(entry.track.label)}</div><div class="journey-hero-title">${esc(step.title)}</div><p class="journey-hero-sub">${entry.done} of ${entry.total} steps done in ${esc(entry.track.label)}.${step.held ? ' This step is on hold right now.' : ''}</p>${journeyStepVideoHtml(step)}${journeyStepActionHtml(step, entry.track.key)}</div>`;
 }
+/* Journey view modes (Hayden, 2026-12-04, plan/JOURNEY-REMODEL-
+   DESIGN.md JOURNEY VIEW MODES): the Journey display carries a
+   View dropdown (Canonical UI Standard 2: multi-option selectors
+   are dropdowns), Limited or Full. Limited is the DEFAULT at
+   sign-in and shows the hero plus only the current phase; Full
+   renders the whole map exactly as it rendered before the modes
+   existed. The choice lives in page memory only (shell session
+   behavior, no server state) and the selector governs the track
+   list alone: Achievements and the Circuit screen render
+   identically in both modes. */
+let journeyViewMode = 'limited';
+function getJourneyViewMode(){ return journeyViewMode; }
+function setJourneyViewMode(mode){
+  journeyViewMode = mode === 'full' ? 'full' : 'limited';
+  renderJourney();
+}
+function journeyViewSelectorHtml(){
+  return `<div class="journey-viewbar"><label class="journey-view-label" for="journeyViewSelect">View</label><select id="journeyViewSelect" class="journey-view-select" data-journey-view-select aria-label="Journey view"><option value="limited"${journeyViewMode === 'limited' ? ' selected' : ''}>Limited</option><option value="full"${journeyViewMode === 'full' ? ' selected' : ''}>Full</option></select></div>`;
+}
+function journeyLimitedEntries(entries){
+  /* The current phase is the hero's own track: journeyNextStep
+     picks it, so the Limited list and the hero can never
+     disagree. When no next step exists the fallbacks mirror the
+     hero's own cases: the current track if one is marked, else
+     the final track when every track is complete (the hero then
+     reads journey-complete), else the first unfinished track.
+     The White Label world is state-based, carries no steps, and
+     is the Circuit's only door on the map, so it stays visible
+     in both modes alongside the current phase. */
+  const next = journeyNextStep(entries);
+  let current = next ? next.entry : null;
+  if(!current){
+    const service = entries.filter(e => e.track.key !== 'white_label');
+    current = service.find(e => e.state === 'current')
+      || (service.length && service.every(e => e.state === 'done') ? service[service.length - 1] : null)
+      || service.find(e => e.state !== 'done')
+      || null;
+  }
+  return entries.filter(e => e === current || e.track.key === 'white_label');
+}
+function journeyShownEntries(entries){
+  return journeyViewMode === 'full' ? entries : journeyLimitedEntries(entries);
+}
+function bindJourneyViewSelect(){
+  const sel = typeof document.querySelector === 'function' ? document.querySelector('[data-journey-view-select]') : null;
+  if(!sel || sel.dataset.hubBound) return;
+  sel.dataset.hubBound = '1';
+  sel.addEventListener('change', () => setJourneyViewMode(sel.value));
+}
 function journeyAchievements(){ return Array.isArray(DATA.achievements) ? DATA.achievements : []; }
 /* Catalog ordering (deeper-pass fix, 2026-12-01): badges group by
    phase in journey order; inside a phase the phase badge leads,
@@ -561,11 +637,12 @@ function renderJourney(){
   if(!host) return;
   if(isJourneyV13()){
     const entries = journeyTrackEntries();
-    host.innerHTML = journeyHeroHtml(entries) + entries.map(journeyTrackWorldHtml).join('') + journeyTrophyHtml();
+    host.innerHTML = journeyHeroHtml(entries) + journeyViewSelectorHtml() + journeyShownEntries(entries).map(journeyTrackWorldHtml).join('') + journeyTrophyHtml();
   } else {
     host.innerHTML = journeyEntries().map(journeyWorldHtml).join('') + journeyTrophyHtml();
   }
   bindScreenButtons();
+  bindJourneyViewSelect();
   drawJourneyRoad();
 }
 /* The generated road: a smooth path through the world medallions
@@ -617,7 +694,7 @@ function drawJourneyRoad(){
   const trophyMedal = typeof document.querySelector === 'function' ? document.querySelector('.journey-trophy-medal') : null;
   const endPoint = trophyMedal ? centerOf(trophyMedal) : null;
   const entries = isJourneyV13()
-    ? journeyTrackEntries().map(e => ({ state: e.state, accent: e.track.accent }))
+    ? journeyShownEntries(journeyTrackEntries()).map(e => ({ state: e.state, accent: e.track.accent }))
     : journeyEntries().map(e => ({ state: e.state, accent: PHASE_ACCENTS[e.phase.key] || '#f0c979' }));
   const cur = entries.findIndex(e => e.state === 'current');
   const seg = journeyRoadSegments(points, cur, endPoint);
@@ -674,9 +751,10 @@ function renderBase(){
   $('clientMessage').textContent = DATA.current_state.client_message;
   $('phaseName').textContent = DATA.current_state.phase.replace('-', ' ');
   $('stepName').textContent = DATA.current_state.status_label;
-  $('progressText').textContent = `${DATA.current_state.overall_progress}%`;
-  $('progressBar').style.width = `${DATA.current_state.overall_progress}%`;
-  $('progressBar').setAttribute('aria-valuenow', String(DATA.current_state.overall_progress));
+  const journeyPct = journeyProgress();
+  $('progressText').textContent = `Journey ${journeyPct}%`;
+  $('progressBar').style.width = `${journeyPct}%`;
+  $('progressBar').setAttribute('aria-valuenow', String(journeyPct));
   if(hubPhase === null) hubPhase = defaultHubPhase();
   renderJourney();
 }
@@ -803,6 +881,15 @@ function renderFocus(screen, origin){
        circuitScreenHtml. */
     return setFocus('White Label Circuit', 'White Label Bonus', 'Capital partner routes under your brand, worked at your pace.', circuitScreenHtml());
   }
+  if(screen === 'asset_bank'){
+    /* Asset Bank (Hayden, 2026-12-04): the grouping place for
+       every asset delivered to this brand, rendered from the
+       tenant state's asset_bank block (authored by the state
+       pipeline from the delivery records). Phases render as
+       drop-down sections in journey order, and only when they
+       hold a linked asset; the renderer invents nothing. */
+    return setFocus('Asset Bank', 'Your delivered assets', 'Everything HaydenWorks has delivered for this brand, grouped by phase.', assetBankHtml());
+  }
   if(screen === 'achievements'){
     return setFocus('Achievements', 'Your journey', 'Every badge you have earned, and the ones still ahead.', achievementsHtml());
   }
@@ -880,6 +967,7 @@ let hubPickerEntries = [];
 let hubActiveTenant = null;
 let hubServedSlugs = null;
 let switchBrandBtn = null;
+let assetBankBtn = null;
 const AUTH_STATE_MESSAGES = {
   'signed-out': 'Not signed in. Sign in with your email and password to open your hub.',
   'pending': 'Checking secure access.',
@@ -941,6 +1029,7 @@ function renderAuthPanel(){
   }
   updateSwitchBrandVisibility();
   updateSignOutVisibility();
+  updateAssetBankVisibility();
 }
 /* The Switch brand control is the in-hub route back to the picker.
    It originally showed only for multi-brand accounts, when the
@@ -954,6 +1043,17 @@ function updateSwitchBrandVisibility(){
   if(!switchBrandBtn) return;
   const show = hubPickerEntries.length > 0 && hubAuthStateName !== 'signed-out';
   switchBrandBtn.classList.toggle('hidden', !show);
+}
+/* The Asset Bank control (Hayden, 2026-12-04): the third control
+   in the dashboard's bottom-left stack, under Sign out and Switch
+   brand. The bank is per-tenant state, so unlike Switch brand it
+   shows only once a tenant hub is actually open (signed in with a
+   loaded tenant state): on the picker there is no single brand
+   whose assets it could show. */
+function updateAssetBankVisibility(){
+  if(!assetBankBtn) return;
+  const show = hubAuthStateName === 'signed-in' && !!hubStateTenant;
+  assetBankBtn.classList.toggle('hidden', !show);
 }
 /* Sign-out controls (visual fix pass, 2026-12-02): until now the
    only Sign out lived inside the Secure Access panel, which sits
@@ -2375,6 +2475,44 @@ function circuitScreenHtml(){
     <h2 class="circuit-cat">Real estate lending</h2><div class="screen-grid">${byCategory('real_estate')}</div>
     <h2 class="circuit-cat">Business lending</h2><div class="screen-grid">${byCategory('business')}</div>`;
 }
+/* Asset Bank (Hayden, 2026-12-04; plan/ASSET-BANK-DESIGN.md):
+   the phases are the journey's phases in journey order, keyed by
+   the asset record's own phase value (the mapping is data, not
+   code: an asset moves phases by changing its record). An asset
+   renders only when its record carries a usable link, and a
+   phase renders only when at least one of its assets does: no
+   placeholder sections, no unlinked entries, nothing the client
+   was not actually delivered (Canonical Standard 3; the D10
+   empty-slots principle). Destinations are the client's own
+   delivered assets (Drive documents and folders, their website,
+   their Facebook page, their HQ and engine surfaces); a Notion
+   link never renders here (Canonical Standard 4). */
+const ASSET_BANK_PHASES = [
+  { key: 'onboarding', label: 'Onboarding' },
+  { key: 'branding', label: 'Branding' },
+  { key: 'webdev', label: 'Web Dev' },
+  { key: 'hqbuild', label: 'HQ Build' },
+  { key: 'ai_engine', label: 'AI Engine' },
+  { key: 'sm_build', label: 'SM Build' },
+  { key: 'white_label', label: 'White Label' },
+];
+function assetBankHtml(){
+  const bank = Array.isArray(DATA.asset_bank) ? DATA.asset_bank : [];
+  const linked = bank.filter(a => a && typeof a.url === 'string' && a.url.trim() !== '' && external(a.url));
+  if(!linked.length){
+    return `<article class="card"><h2>Nothing here yet</h2><p>No assets yet. Delivered assets will appear here.</p></article>`;
+  }
+  let opened = false;
+  const sections = ASSET_BANK_PHASES.map(phase => {
+    const mine = linked.filter(a => a.phase === phase.key);
+    if(!mine.length) return '';
+    const entries = mine.map(a => linkCard(a.label || 'Delivered asset', a.note || 'Open asset', a.url)).join('');
+    const openAttr = opened ? '' : ' open';
+    opened = true;
+    return `<details class="asset-phase"${openAttr}><summary><span>${esc(phase.label)}</span><span class="asset-phase-count">${mine.length} ${mine.length === 1 ? 'asset' : 'assets'}</span></summary><div class="asset-phase-body"><div class="link-list">${entries}</div></div></details>`;
+  }).join('');
+  return `<div class="asset-bank">${sections}</div>`;
+}
 function openCircuitAdd(partnerId){
   if(!partnerId) return;
   circuitDraftPartnerId = partnerId;
@@ -2523,6 +2661,7 @@ function openConciergePopup(){
   const notifBtnEl = $('notifBtn');
   if(notifBtnEl) notifBtnEl.classList.add('hidden');
   if(switchBrandBtn) switchBrandBtn.classList.add('hidden');
+  if(assetBankBtn) assetBankBtn.classList.add('hidden');
   focusEl($('conciergePopupTitle'));
   return { opened: true };
 }
@@ -2537,6 +2676,7 @@ function closeConciergePopup(options){
   updateConciergeVisibility(activeSceneId());
   updateNotifVisibility(activeSceneId());
   updateSwitchBrandVisibility();
+  updateAssetBankVisibility();
   if(wasOpen && !(options && options.restoreFocus === false)) focusEl($('conciergeBtn'));
   return { closed: wasOpen };
 }
@@ -3080,6 +3220,20 @@ function boot(){
   menuSignOutBtn.addEventListener('click', () => { signOutFromHub(); });
   if(menuScene){ menuScene.appendChild(menuSignOutBtn); }
   hubSignOutBtns.push(menuSignOutBtn);
+  /* Asset Bank control (Hayden, 2026-12-04): third in the
+     dashboard's bottom-left stack, appended after Switch brand
+     and Sign out so it stacks under both (its CSS offset sits
+     below theirs in the corner). It opens the Asset Bank screen
+     for the tenant whose hub is open; updateAssetBankVisibility
+     governs when it shows. */
+  assetBankBtn = document.createElement('button');
+  assetBankBtn.id = 'assetBankBtn';
+  assetBankBtn.type = 'button';
+  assetBankBtn.className = 'btn ghost hidden';
+  assetBankBtn.textContent = 'Asset Bank';
+  assetBankBtn.addEventListener('click', () => { renderFocus('asset_bank', 'scene-menu'); });
+  if(menuScene){ menuScene.appendChild(assetBankBtn); }
+  updateAssetBankVisibility();
   const focusSignOutBtn = document.createElement('button');
   focusSignOutBtn.id = 'focusSignOutBtn';
   focusSignOutBtn.type = 'button';
