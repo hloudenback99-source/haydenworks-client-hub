@@ -34,6 +34,7 @@ function showScene(id){
   clearStatus();
   const target = $(id) ? id : 'scene-menu';
   if(target !== 'scene-menu' && target !== 'scene-focus' && conciergePopupOpen){ closeConciergePopup({ restoreFocus: false }); }
+  if(target !== 'scene-focus' && circuitIntroIsOpen){ closeCircuitIntro({ restoreFocus: false }); }
   document.querySelectorAll('.scene').forEach(s => s.classList.toggle('active', s.id === target));
   const scene = $(target);
   if(scene){ scene.scrollTop = 0; }
@@ -476,9 +477,18 @@ function circuitInstance(partnerId){
   return pathways[partnerId] || null;
 }
 function circuitNextSuggested(){
+  /* The next partner to work, in the flow's own order (WLC flow,
+     2026-12-04): the first partner in catalog order that is
+     neither applied nor skipped and not already approved or
+     live; when every partner is decided, the earliest skipped
+     partner, whose revisit is still ahead. */
   for(const p of circuitCatalogPartners()){
     const inst = circuitInstance(p.id);
     if(!inst || inst.status === 'not_started') return p;
+  }
+  for(const p of circuitCatalogPartners()){
+    const inst = circuitInstance(p.id);
+    if(inst && inst.status === 'skipped') return p;
   }
   return null;
 }
@@ -767,10 +777,16 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-concept-pick-confirm]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitConceptPick(null); }); });
   document.querySelectorAll('[data-concept-pick-cancel]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { cancelConceptPick(); }); });
   document.querySelectorAll('[data-circuit-add]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openCircuitAdd(btn.dataset.circuitAdd || ''); }); });
+  document.querySelectorAll('[data-circuit-add-open]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const sel = $('circuitAddPartnerSelect'); openCircuitAdd(sel ? String(sel.value || '') : ''); }); });
   document.querySelectorAll('[data-circuit-remove]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitCircuitRemove(null, btn.dataset.circuitRemove || ''); }); });
   document.querySelectorAll('[data-circuit-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitCircuitToggle(null); }); });
   document.querySelectorAll('[data-circuit-submit-confirm]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitCircuitAdd(null); }); });
   document.querySelectorAll('[data-circuit-submit-cancel]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { cancelCircuitAdd(); }); });
+  document.querySelectorAll('[data-circuit-enter]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { enterCircuitFlow(btn.dataset.circuitEnter || ''); }); });
+  document.querySelectorAll('[data-circuit-status]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { backToCircuitStatus(); }); });
+  document.querySelectorAll('[data-circuit-integration]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openCircuitIntegration(); }); });
+  document.querySelectorAll('[data-circuit-mark]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitCircuitMark(null, btn.dataset.circuitPartner || '', btn.dataset.circuitMark || ''); }); });
+  document.querySelectorAll('[data-circuit-intro]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openCircuitIntro(); }); });
   document.querySelectorAll('[data-helpdesk-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadHelpDesk(null); }); });
   document.querySelectorAll('[data-concierge-sessions-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadConciergeSessions(null); }); });
   document.querySelectorAll('[data-purchase-option]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { purchaseOptionClick(btn.dataset.purchaseOption || ''); }); });
@@ -873,13 +889,22 @@ function renderFocus(screen, origin){
       <p class="quiet">Questions between sessions? Tap the Concierge button in the corner to message us.</p>`);
   }
   if(screen === 'circuit'){
-    /* The Circuit (Journey Remodel, 2026-12-04): the eighth
-       screen, present only for White Label clients. Tenants
-       without the track never see a route to it (no nav entry, no
-       world chip); a direct render for such a tenant gets the
-       screen's own not-on-your-package card from
-       circuitScreenHtml. */
-    return setFocus('White Label Circuit', 'White Label Bonus', 'Capital partner routes under your brand, worked at your pace.', circuitScreenHtml());
+    /* The Circuit (Journey Remodel, 2026-12-04; WLC flow,
+       2026-12-04): the eighth screen, present only for White
+       Label clients. Tenants without the track never see a route
+       to it (no nav entry, no world chip); a direct render for
+       such a tenant gets the screen's own not-on-your-package
+       card from circuitScreenHtml. For an open Circuit the
+       screen is the White Label Status page (or the sub-view in
+       circuitView), titled for the view on show, and the first
+       entry opens the intro window over it. */
+    const circuitTitle = !circuitIsOpen() ? 'White Label Circuit'
+      : circuitView === 'integration' ? 'My Integration List'
+      : circuitView === 'flow' && circuitFlowCategory ? `${CIRCUIT_CATEGORY_LABELS[circuitFlowCategory]} Circuit`
+      : 'White Label Status';
+    const rendered = setFocus(circuitTitle, 'White Label Bonus', 'Capital partner routes under your brand, worked at your pace.', circuitScreenHtml());
+    maybeOpenCircuitIntro();
+    return rendered;
   }
   if(screen === 'asset_bank'){
     /* Asset Bank (Hayden, 2026-12-04): the grouping place for
@@ -2322,21 +2347,26 @@ async function submitConceptPick(fetchFn){
 /* White Label Circuit client (Journey Remodel, 2026-12-04;
    plan/JOURNEY-REMODEL-DESIGN.md section 3, D1 ruled Option A,
    plus Hayden's second Circuit ruling of 2026-12-04: the
-   integration list and the Integration complete toggle).
+   integration list and the Integration complete toggle; the WLC
+   flow build of the same day, plan/WLC-FLOW-DESIGN.md, reworks
+   the screen into the intro window, the White Label Status
+   landing page, and the one-by-one apply flows).
    - The screen renders only for a tenant whose state carries a
      white_label record; the catalog is shared config
      (CONFIG.circuit.partners), the per-client pathway state and
      the integration list render ONLY from the served state (the
      backend projection of the tenant's circuit journal), never
      from a click or a local flag.
-   - The three acts (add a link, remove a link, flip Integration
-     complete) post through the Phase 4 write contract as
-     circuit.link.submit, circuit.link.remove, and
-     circuit.integration.set, with the concept pick client's
-     discipline: actions only for a client_operator (or above)
-     with the contract present, one idempotency key per composed
-     act reused across its retries, and a state reload after every
-     recorded act so what renders is the server's projection.
+   - The five acts (add a link, remove a link, flip Integration
+     complete, mark a pathway, record the intro seen) post
+     through the Phase 4 write contract as circuit.link.submit,
+     circuit.link.remove, circuit.integration.set,
+     circuit.pathway.mark, and circuit.intro.seen, with the
+     concept pick client's discipline: actions only for a
+     client_operator (or above) with the contract present, one
+     idempotency key per composed act reused across its retries,
+     and a state reload after every recorded act so what renders
+     is the server's projection.
    - Integration complete is the client's own gate for
      HaydenWorks: while it is off, HaydenWorks wires nothing. The
      toggle's rendered state comes from the served projection,
@@ -2347,6 +2377,23 @@ let circuitPending = false;
 let circuitDraftPartnerId = null;
 let circuitDraftKey = null;
 let circuitDraftText = null;
+/* WLC flow (plan/WLC-FLOW-DESIGN.md, Hayden 2026-12-04): the
+   Circuit screen is three views over the same served record: the
+   White Label Status landing page, the integration list as a
+   sub-view, and the one-by-one apply flow per circuit. The view
+   state is page memory only (like the journey view mode): the
+   resume point itself is never stored here, it is recomputed
+   from the served pathway marks on every render, so leaving
+   mid-flow and coming back lands exactly where the journal says
+   the client left off. The intro window opens once per tenant
+   (the served white_label.intro_seen is the durable fact; the
+   shown-tenant marker below only stops a session re-opening it
+   for a viewer who cannot record it, or after a failed record). */
+let circuitView = 'status';
+let circuitFlowCategory = null;
+let circuitFlowPartnerId = null;
+let circuitIntroIsOpen = false;
+let circuitIntroShownTenant = null;
 const CIRCUIT_STATE_MESSAGES = {
   'ready': 'Your Circuit changes are recorded in your hub, and the HaydenWorks team works from them.',
   'pending': 'Recording.',
@@ -2406,28 +2453,72 @@ function circuitGateLinesHtml(){
   if(unmet.includes('website')) lines.push('Website: there is no website for your links yet. HaydenWorks first obtains or connects your site (White Label Onboarding), and the Circuit starts once a site exists.');
   return lines.map(l => `<p>${esc(l)}</p>`).join('');
 }
-const CIRCUIT_PATHWAY_LABELS = { not_started: 'Not started', applied: 'Applied', approved: 'Approved', link_submitted: 'Link received', link_live: 'Live on your site', closed: 'Closed' };
-function circuitPartnerHtml(p){
-  const inst = circuitInstance(p.id);
-  const status = inst && inst.status ? inst.status : 'not_started';
-  const dates = [
-    inst && inst.applied_date ? `Applied ${inst.applied_date}` : '',
-    inst && inst.approved_date ? `Approved ${inst.approved_date}` : '',
-    inst && inst.link_submitted_date ? `Link received ${inst.link_submitted_date}` : '',
-    inst && inst.link_live_date ? `Live ${inst.link_live_date}` : '',
-  ].filter(Boolean).join(' · ');
-  const canAct = circuitCanAct();
-  const actions = [];
-  if(status !== 'closed' && status !== 'link_live'){
-    actions.push(`<a class="btn small" href="${esc(p.hw_referral_url || p.pathway_url)}" target="_blank" rel="noopener noreferrer">Apply</a>`);
-  }
-  if(canAct && (status === 'not_started' || status === 'applied' || status === 'approved')){
-    actions.push(`<button type="button" class="btn small ghost" data-circuit-add="${esc(p.id)}">Add your approval link</button>`);
-  }
-  if(canAct && status === 'link_submitted' && inst && inst.intake_ref === 'hub'){
-    actions.push(`<button type="button" class="btn small ghost" data-circuit-remove="${esc(p.id)}">Remove from integration list</button>`);
-  }
-  return `<article class="card circuit-partner"><h2>${esc(p.name)}</h2><p>${esc(p.description || '')}</p><div class="pills"><span class="pill">${esc(CIRCUIT_PATHWAY_LABELS[status] || status)}</span>${dates ? `<span class="pill">${esc(dates)}</span>` : ''}</div>${p.notes ? `<p class="quiet">Needs: ${esc(p.notes)}</p>` : ''}${actions.length ? `<div class="screen-actions">${actions.join('')}</div>` : ''}</article>`;
+const CIRCUIT_PATHWAY_LABELS = { not_started: 'Not started', applied: 'Applied', skipped: 'Skipped for now', approved: 'Approved', link_submitted: 'Link received', link_live: 'Live on your site', closed: 'Closed' };
+const CIRCUIT_CATEGORY_LABELS = { real_estate: 'Real Estate', business: 'Business' };
+/* Pathway statuses that end the flow's interest in a partner:
+   the partner is decided or beyond the client's own acts. A
+   skipped partner is worked for progress purposes but stays in
+   the flow queue, behind every unworked partner (the wrap). */
+const CIRCUIT_DECIDED_STATUSES = ['applied', 'approved', 'link_submitted', 'link_live', 'closed'];
+function circuitPartnerStatus(partnerId){
+  const inst = circuitInstance(partnerId);
+  return inst && inst.status ? inst.status : 'not_started';
+}
+function circuitCategoryPartners(category){
+  return circuitCatalogPartners().filter(p => p.category === category);
+}
+function circuitCategoryProgress(category){
+  const partners = circuitCategoryPartners(category);
+  const statuses = partners.map(p => circuitPartnerStatus(p.id));
+  const count = (s) => statuses.filter(x => x === s).length;
+  return {
+    total: partners.length,
+    worked: statuses.filter(s => CIRCUIT_DECIDED_STATUSES.includes(s) || s === 'skipped').length,
+    applied: count('applied'),
+    /* Approved counts every partner who reached approval,
+       including the ones whose link is already in or live. */
+    approved: count('approved') + count('link_submitted') + count('link_live'),
+    live: count('link_live'),
+    skipped: count('skipped'),
+  };
+}
+/* The flow queue for one circuit, in work order: every unworked
+   partner in catalog order, then every skipped partner in
+   catalog order (the wrap that revisits skips last). */
+function circuitFlowQueue(category){
+  const partners = circuitCategoryPartners(category);
+  const unworked = partners.filter(p => { const s = circuitPartnerStatus(p.id); return s !== 'skipped' && !CIRCUIT_DECIDED_STATUSES.includes(s); });
+  const skipped = partners.filter(p => circuitPartnerStatus(p.id) === 'skipped');
+  return [...unworked, ...skipped];
+}
+/* The partner the flow shows: the explicitly opened one while it
+   is still in the queue, otherwise the resume point (the head of
+   the queue). Null when the circuit is fully worked. */
+function circuitFlowCurrent(){
+  if(!circuitFlowCategory) return null;
+  const partners = circuitCategoryPartners(circuitFlowCategory);
+  if(!partners.length) return null;
+  const queue = circuitFlowQueue(circuitFlowCategory);
+  if(!queue.length) return null;
+  const partner = queue.find(p => p.id === circuitFlowPartnerId) || queue[0];
+  return { partner, index: partners.indexOf(partner), total: partners.length };
+}
+function getCircuitView(){ return circuitView; }
+function enterCircuitFlow(category){
+  if(category !== 'real_estate' && category !== 'business') return;
+  circuitFlowCategory = category;
+  circuitFlowPartnerId = null;
+  circuitView = 'flow';
+  renderFocus('circuit', activeSceneId());
+}
+function openCircuitIntegration(){
+  circuitView = 'integration';
+  renderFocus('circuit', activeSceneId());
+}
+function backToCircuitStatus(){
+  circuitView = 'status';
+  circuitFlowPartnerId = null;
+  renderFocus('circuit', activeSceneId());
 }
 function circuitIntegrationHtml(){
   const wl = DATA.white_label || {};
@@ -2436,16 +2527,126 @@ function circuitIntegrationHtml(){
   const complete = integration.complete === true;
   const canAct = circuitCanAct();
   const rows = entries.map(e => `<div class="circuit-entry"><span class="circuit-entry-name">${esc(circuitPartnerName(e.partner_id))}</span><span class="circuit-entry-link">${esc(e.link || '')}</span><span class="circuit-entry-meta">${e.submitted_date ? `Received ${esc(e.submitted_date)}` : ''}${e.intake_ref === 'hub' ? ' · Added in your hub' : ' · Added by the HaydenWorks team'}</span>${canAct && e.intake_ref === 'hub' ? `<button type="button" class="btn small ghost" data-circuit-remove="${esc(e.partner_id)}">Remove</button>` : ''}</div>`).join('');
+  /* The add control (WLC flow, 2026-12-04): approvals are added
+     from this list, as they were from the partner cards before
+     the flow rework, with the partner chosen from a dropdown
+     (Canonical UI Standard 2). Only partners whose standing can
+     still take a first link are offered: not started, applied,
+     or approved. */
+  const addable = canAct ? circuitCatalogPartners().filter(p => ['not_started', 'applied', 'approved'].includes(circuitPartnerStatus(p.id))) : [];
+  const addControl = addable.length
+    ? `<div class="concierge-form"><label class="quiet" for="circuitAddPartnerSelect">Add an approval link</label><select id="circuitAddPartnerSelect">${addable.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><div class="screen-actions"><button type="button" class="btn ghost" data-circuit-add-open="1">Add your approval link</button></div></div>` : '';
   const toggle = canAct
     ? `<div class="screen-actions"><button type="button" class="btn ${complete ? 'ghost' : 'primary'}" data-circuit-toggle="1">${complete ? 'Turn Integration complete off' : 'Mark Integration complete'}</button></div>` : '';
   return `<article class="card"><h2>Your integration list</h2><p>${complete
     ? 'Integration complete is ON. HaydenWorks is wiring the links below into your site. You can keep editing the list, and turning this off pauses any further wiring.'
-    : 'Integration complete is OFF. HaydenWorks holds and wires nothing until you turn it on. Add each approval link as it arrives, then mark Integration complete when your set is final.'}</p>${entries.length ? `<div class="circuit-entries">${rows}</div>` : '<p class="quiet">No links yet. When a partner approves you, add the link or code they give you from their card below.</p>'}${toggle}<p class="concierge-status" id="circuitIntroStatus" data-circuit-state="${esc(circuitStateName)}">${esc(circuitStatusMessage())}</p></article>`;
+    : 'Integration complete is OFF. HaydenWorks holds and wires nothing until you turn it on. Add each approval link as it arrives, then mark Integration complete when your set is final.'}</p>${entries.length ? `<div class="circuit-entries">${rows}</div>` : '<p class="quiet">No links yet. When a partner approves you, add the link or code they give you here.</p>'}${addControl}${toggle}<p class="concierge-status" id="circuitIntroStatus" data-circuit-state="${esc(circuitStateName)}">${esc(circuitStatusMessage())}</p></article>`;
 }
 function circuitFormHtml(){
   const p = circuitCatalogPartners().find(x => x.id === circuitDraftPartnerId);
   if(!p) return '';
   return `<article class="card"><h2>Add your ${esc(p.name)} approval link</h2><p>Paste the white label or referral link, or the partner code, from your ${esc(p.name)} approval. It joins your integration list right away. HaydenWorks wires it into your site once you mark Integration complete.</p><div class="concierge-form"><label class="quiet" for="circuitLink">Approval link or partner code</label><input id="circuitLink" type="text" placeholder="https://... or your partner code"><label class="quiet" for="circuitNote">Note (optional)</label><textarea id="circuitNote" rows="2" placeholder="Anything we should know about this approval"></textarea><div class="screen-actions"><button class="btn primary" type="button" id="circuitSubmitBtn" data-circuit-submit-confirm="1">Add to integration list</button><button class="btn ghost" type="button" data-circuit-submit-cancel="1">Cancel</button></div><p class="concierge-status" id="circuitStatus" data-circuit-state="${esc(circuitStateName)}">${esc(circuitStatusMessage())}</p></div></article>`;
+}
+/* The derived White Label track status the screen keys on: the
+   served white_label.status, with the journey track's copy as
+   the fallback, exactly as the pre-flow screen read it. */
+function circuitTrackStatus(){
+  const wl = DATA.white_label || {};
+  const trackEntry = (Array.isArray(DATA.journey && DATA.journey.tracks) ? DATA.journey.tracks : []).find(t => t && t.track === 'white_label');
+  return wl.status || (trackEntry && trackEntry.status) || null;
+}
+/* Whether the Circuit itself is open for this tenant (eligible,
+   no gate standing): the intro window and the flow are offered
+   only then; the gate views below keep their existing messaging
+   and offer neither (plan/WLC-FLOW-DESIGN.md). */
+function circuitIsOpen(){
+  const wl = DATA.white_label;
+  if(!wl || typeof wl !== 'object') return false;
+  const gates = wl.gates || {};
+  if(!(gates.bonus_in_package === true && gates.approved === true)) return false;
+  const status = circuitTrackStatus();
+  return status !== 'gates_unmet' && status !== 'gathering_site' && status !== 'not_eligible';
+}
+function circuitStandingHtml(){
+  const wl = DATA.white_label || {};
+  const pathways = wl.pathways && typeof wl.pathways === 'object' ? Object.values(wl.pathways) : [];
+  const count = (s) => pathways.filter(x => x && x.status === s).length;
+  const next = circuitNextSuggested();
+  const est = DATA.circuit_estimate;
+  const estLine = est && Number.isFinite(est.estimated_total)
+    ? `<p>About ${est.estimated_total} white label accounts are active across HaydenWorks clients (estimated).</p>` : '';
+  return `<article class="card"><h2>Where your Circuit stands</h2><p>${count('applied')} applied · ${count('approved')} approved · ${count('link_submitted')} links received · ${count('link_live')} live on your site.</p>${next ? `<p>Next suggested partner: <strong>${esc(next.name)}</strong>. Work one partner at a time, at your own pace.</p>` : '<p>Every partner in the catalog is underway or decided.</p>'}${estLine}</article>`;
+}
+function circuitCircuitCardHtml(category){
+  const label = CIRCUIT_CATEGORY_LABELS[category] || category;
+  const prog = circuitCategoryProgress(category);
+  const btnLabel = prog.worked === 0 ? `Start the ${label} Circuit` : prog.worked >= prog.total ? 'Review' : 'Resume';
+  return `<article class="card circuit-circuit-card"><h2>${esc(label)} Circuit</h2><p>${prog.worked} of ${prog.total} partners worked · ${prog.applied} applied · ${prog.approved} approved · ${prog.live} live on your site${prog.skipped ? ` · ${prog.skipped} skipped for now` : ''}.</p><div class="screen-actions"><button type="button" class="btn primary" data-circuit-enter="${esc(category)}">${esc(btnLabel)}</button></div></article>`;
+}
+/* The White Label Status page (WLC flow, 2026-12-04): the main
+   landing page for the in-hub Circuit. Standing first, then one
+   card per circuit with its own progress and its one Start,
+   Resume, or Review button, then the doors to the integration
+   list and the intro window. */
+function circuitStatusHtml(){
+  return `${circuitStandingHtml()}
+    <div class="screen-grid">${circuitCircuitCardHtml('real_estate')}${circuitCircuitCardHtml('business')}</div>
+    <article class="card"><h2>Your approvals and wiring</h2><p>Approvals come back to you from each partner. Add every approval link or partner code to your integration list, and mark Integration complete there when your set is final. HaydenWorks wires nothing until you do.</p><div class="screen-actions"><button type="button" class="btn primary" data-circuit-integration="1">My Integration List</button><button type="button" class="btn ghost" data-circuit-intro="1">How the Circuit works</button></div><p class="concierge-status" id="circuitStatus" data-circuit-state="${esc(circuitStateName)}">${esc(circuitStatusMessage())}</p></article>`;
+}
+function circuitIntegrationViewHtml(){
+  return `<div class="screen-actions circuit-back-row"><button type="button" class="btn ghost" data-circuit-status="1">Back to White Label Status</button></div>
+    ${circuitFormHtml()}
+    ${circuitIntegrationHtml()}`;
+}
+/* One partner, full screen (the OppHQ saved-list pattern): the
+   partner's facts, its standing, and the acts that belong to
+   that standing. The Apply door opens the partner's own site;
+   the hub records only the client's word for what happened
+   there (I applied, Skip for now), never a submission. */
+function circuitFlowPartnerHtml(p, cur){
+  const inst = circuitInstance(p.id);
+  const status = circuitPartnerStatus(p.id);
+  const canAct = circuitCanAct();
+  const dates = [
+    inst && inst.applied_date ? `Applied ${inst.applied_date}` : '',
+    inst && inst.approved_date ? `Approved ${inst.approved_date}` : '',
+    inst && inst.link_submitted_date ? `Link received ${inst.link_submitted_date}` : '',
+    inst && inst.link_live_date ? `Live ${inst.link_live_date}` : '',
+  ].filter(Boolean).join(' · ');
+  const actions = [];
+  if(status !== 'closed' && status !== 'link_live'){
+    actions.push(`<a class="btn small" href="${esc(p.hw_referral_url || p.pathway_url)}" target="_blank" rel="noopener noreferrer">Apply</a>`);
+  }
+  if(canAct && status === 'not_started'){
+    actions.push(`<button type="button" class="btn small primary" data-circuit-mark="applied" data-circuit-partner="${esc(p.id)}">I applied</button>`);
+    actions.push(`<button type="button" class="btn small ghost" data-circuit-mark="skipped" data-circuit-partner="${esc(p.id)}">Skip for now</button>`);
+  }
+  if(canAct && status === 'skipped'){
+    actions.push(`<button type="button" class="btn small primary" data-circuit-mark="applied" data-circuit-partner="${esc(p.id)}">I applied</button>`);
+  }
+  if(canAct && (status === 'applied' || status === 'approved')){
+    actions.push(`<button type="button" class="btn small ghost" data-circuit-add="${esc(p.id)}">Add your approval link</button>`);
+  }
+  if(status === 'link_submitted'){
+    actions.push(`<button type="button" class="btn small ghost" data-circuit-integration="1">Open my integration list</button>`);
+  }
+  const standing = status === 'skipped' ? '<p>You skipped this one for now. It stays in your circuit, behind the partners you have not worked yet, whenever you are ready.</p>'
+    : status === 'applied' ? `<p>You marked this one applied${inst && inst.marked_date ? ` on ${esc(inst.marked_date)}` : ''}. When the approval comes back to you, add its link or code here.</p>`
+    : status === 'link_submitted' ? '<p>Your approval link for this partner is on your integration list.</p>'
+    : status === 'link_live' ? '<p>This route is live on your site under your brand.</p>'
+    : status === 'closed' ? '<p>This pathway is closed.</p>' : '';
+  const form = circuitDraftPartnerId === p.id ? circuitFormHtml() : '';
+  return `<article class="card circuit-partner"><p class="quiet">Partner ${cur.index + 1} of ${cur.total} · ${esc(CIRCUIT_CATEGORY_LABELS[p.category] || p.category)} Circuit</p><h2>${esc(p.name)}</h2><p>${esc(p.description || '')}</p><div class="pills"><span class="pill">${esc(CIRCUIT_PATHWAY_LABELS[status] || status)}</span>${dates ? `<span class="pill">${esc(dates)}</span>` : ''}</div>${p.notes ? `<p class="quiet">Needs: ${esc(p.notes)}</p>` : ''}${standing}${actions.length ? `<div class="screen-actions">${actions.join('')}</div>` : ''}<p class="concierge-status" id="circuitStatus" data-circuit-state="${esc(circuitStateName)}">${esc(circuitStatusMessage())}</p></article>${form}`;
+}
+function circuitFlowHtml(){
+  const label = CIRCUIT_CATEGORY_LABELS[circuitFlowCategory] || '';
+  const back = `<div class="screen-actions circuit-back-row"><button type="button" class="btn ghost" data-circuit-status="1">Back to White Label Status</button></div>`;
+  const cur = circuitFlowCurrent();
+  if(!cur){
+    const prog = circuitCategoryProgress(circuitFlowCategory);
+    return `${back}<article class="card"><h2>${esc(label)} Circuit complete</h2><p>You have worked every partner in this circuit: ${prog.applied} applied · ${prog.approved} approved · ${prog.live} live on your site. Approvals and links live on your integration list, and HaydenWorks wires them into your site once you mark Integration complete there.</p><div class="screen-actions"><button type="button" class="btn primary" data-circuit-integration="1">My Integration List</button></div></article>`;
+  }
+  return `${back}${circuitFlowPartnerHtml(cur.partner, cur)}`;
 }
 function circuitScreenHtml(){
   const wl = DATA.white_label;
@@ -2456,24 +2657,15 @@ function circuitScreenHtml(){
   const gates = wl.gates || {};
   const eligible = gates.bonus_in_package === true && gates.approved === true;
   if(!eligible){
-    return `${landing}<article class="card"><h2>The Circuit is not open yet</h2><p>Your White Label Bonus has not been approved yet, so the Circuit stays closed. When HaydenWorks approves the bonus, this screen opens with the full partner catalog.</p></article>`;
+    return `${landing}<article class="card"><h2>The Circuit is not open yet</h2><p>Your White Label Bonus has not been approved yet, so the Circuit stays closed. When HaydenWorks approves the bonus, this screen opens with your White Label Status page.</p></article>`;
   }
-  const trackEntry = (Array.isArray(DATA.journey && DATA.journey.tracks) ? DATA.journey.tracks : []).find(t => t && t.track === 'white_label');
-  const status = wl.status || (trackEntry && trackEntry.status) || null;
+  const status = circuitTrackStatus();
   if(status === 'gates_unmet' || status === 'gathering_site'){
-    return `${landing}<article class="card"><h2>Almost there: one gate is still open</h2>${circuitGateLinesHtml()}<p>When the gate clears, this screen opens with the full partner catalog and your integration list.</p></article>`;
+    return `${landing}<article class="card"><h2>Almost there: one gate is still open</h2>${circuitGateLinesHtml()}<p>When the gate clears, this screen opens with your White Label Status page and your integration list.</p></article>`;
   }
-  const pathways = wl.pathways && typeof wl.pathways === 'object' ? Object.values(wl.pathways) : [];
-  const count = (s) => pathways.filter(x => x && x.status === s).length;
-  const next = circuitNextSuggested();
-  const partners = circuitCatalogPartners();
-  const byCategory = (cat) => partners.filter(p => p.category === cat).map(circuitPartnerHtml).join('');
-  return `${landing}
-    <article class="card"><h2>Where your Circuit stands</h2><p>${count('applied')} applied · ${count('approved')} approved · ${count('link_submitted')} links received · ${count('link_live')} live on your site.</p>${next ? `<p>Next suggested partner: <strong>${esc(next.name)}</strong>. Work one partner at a time, at your own pace.</p>` : '<p>Every partner in the catalog is underway or decided.</p>'}</article>
-    ${circuitFormHtml()}
-    ${circuitIntegrationHtml()}
-    <h2 class="circuit-cat">Real estate lending</h2><div class="screen-grid">${byCategory('real_estate')}</div>
-    <h2 class="circuit-cat">Business lending</h2><div class="screen-grid">${byCategory('business')}</div>`;
+  if(circuitView === 'integration') return circuitIntegrationViewHtml();
+  if(circuitView === 'flow' && circuitFlowCategory) return circuitFlowHtml();
+  return circuitStatusHtml();
 }
 /* Asset Bank (Hayden, 2026-12-04; plan/ASSET-BANK-DESIGN.md):
    the phases are the journey's phases in journey order, keyed by
@@ -2523,7 +2715,7 @@ function cancelCircuitAdd(){
   circuitDraftPartnerId = null;
   renderFocus('circuit', activeSceneId());
 }
-async function circuitWrite(fetchFn, action, data, draftText){
+async function circuitWrite(fetchFn, action, data, draftText, opts){
   if(!circuitCanAct()){ setCircuitState('unauthorized'); return circuitStateName; }
   if(circuitPending) return circuitStateName;
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
@@ -2550,9 +2742,13 @@ async function circuitWrite(fetchFn, action, data, draftText){
          list, and the toggle all read from the server's
          projection of the journal. A failed reload leaves the
          recorded status standing; the screen catches up on the
-         next load. */
+         next load. The intro seen record is the one exception to
+         the re-render (opts.stay): the Status page is already on
+         screen under the closing window, and a close that
+         happened because the user navigated away must never pull
+         them back to this screen. */
       await loadHubState(activeTenantSlug(), doFetch);
-      renderFocus('circuit', activeSceneId());
+      if(!opts || opts.stay !== true) renderFocus('circuit', activeSceneId());
     } else if(res.status === 401 || res.status === 403){
       setCircuitState('unauthorized');
     } else {
@@ -2585,6 +2781,82 @@ async function submitCircuitToggle(fetchFn){
   const integration = (DATA.white_label && DATA.white_label.integration) || {};
   const next = integration.complete !== true;
   return circuitWrite(fetchFn, 'circuit.integration.set', { complete: next }, `toggle:${next}`);
+}
+async function submitCircuitMark(fetchFn, partnerId, mark){
+  if(!partnerId || !['applied', 'skipped', 'unmark'].includes(mark)) return circuitStateName;
+  /* Advancing is a projection question, not a pointer question:
+     the write reloads the served state and the re-rendered flow
+     recomputes its current partner from the queue, so the next
+     partner shown is exactly the server's resume point. */
+  return circuitWrite(fetchFn, 'circuit.pathway.mark', { partnerId, mark }, `mark:${partnerId}:${mark}`);
+}
+async function submitCircuitIntroSeen(fetchFn){
+  return circuitWrite(fetchFn, 'circuit.intro.seen', {}, 'intro:seen', { stay: true });
+}
+
+/* The Circuit intro window (WLC flow, 2026-12-04): the first
+   thing a client sees on their first Circuit entry, and one
+   link away forever after ("How the Circuit works" on the
+   Status page). Short and plain by design: what the Circuit is,
+   the two circuits, one partner at a time, approvals come back
+   to the client, the integration list, and the Integration
+   complete gate for HaydenWorks wiring. Closing the window is
+   the seen record (circuit.intro.seen); the durable fact is the
+   served white_label.intro_seen, and the session marker only
+   keeps the window from re-opening for someone who cannot
+   record it. Gate-closed tenants never see it (circuitIsOpen). */
+function circuitIntroHtml(){
+  return `<p>The White Label Circuit is a set of capital partners whose funding routes can run under your own brand, on your own website.</p>
+    <p>There are two circuits, Real Estate and Business, with ten partners each. You work through one circuit at a time, one partner at a time, and apply on each partner's own site. Your hub keeps your place, so you can leave and pick right back up where you left off.</p>
+    <p>When a partner approves you, the approval comes back to you. Add the white label link or partner code they give you to your integration list here.</p>
+    <p>When your set is final, mark Integration complete on your integration list. Only then does HaydenWorks wire your approved routes into your website.</p>`;
+}
+function bindCircuitIntroActions(){
+  document.querySelectorAll('[data-circuit-intro-close]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeCircuitIntro(); }); });
+  document.querySelectorAll('[data-circuit-intro-done]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeCircuitIntro(); }); });
+}
+function openCircuitIntro(){
+  const popup = $('circuitIntroPopup');
+  if(!popup) return { opened: false, reason: 'missing-popup' };
+  popup.innerHTML = `<div class="circuit-intro-card"><div class="concierge-popup-head"><h2 id="circuitIntroTitle" tabindex="-1">Welcome to the White Label Circuit</h2><div class="concierge-popup-actions"><button class="btn small ghost" type="button" data-circuit-intro-close="1" aria-label="Close the Circuit introduction">Close</button></div></div><div class="circuit-intro-body">${circuitIntroHtml()}<div class="screen-actions"><button class="btn primary" type="button" data-circuit-intro-done="1">Go to my White Label Status</button></div></div></div>`;
+  popup.classList.remove('hidden');
+  circuitIntroIsOpen = true;
+  bindCircuitIntroActions();
+  focusEl($('circuitIntroTitle'));
+  return { opened: true };
+}
+function isCircuitIntroOpen(){ return circuitIntroIsOpen; }
+function closeCircuitIntro(opts){
+  const popup = $('circuitIntroPopup');
+  const wasOpen = circuitIntroIsOpen;
+  if(popup) popup.classList.add('hidden');
+  circuitIntroIsOpen = false;
+  circuitIntroShownTenant = hubActiveTenant;
+  /* Closing records the seen fact when the caller can write and
+     the served record does not already carry it. The record is
+     fire-and-forget from here: the Status page is already on
+     screen underneath, and the write's own reload refreshes the
+     served flag for the next entry. */
+  const wl = DATA.white_label;
+  if(wasOpen && circuitCanAct() && !(wl && wl.intro_seen === true)){
+    submitCircuitIntroSeen(null);
+  }
+  if(!opts || opts.restoreFocus !== false) focusEl($('focusTitle'));
+  return { closed: wasOpen };
+}
+function handleCircuitIntroKeydown(event){
+  if(event && event.key === 'Escape' && circuitIntroIsOpen){
+    if(typeof event.preventDefault === 'function') event.preventDefault();
+    closeCircuitIntro();
+  }
+}
+function maybeOpenCircuitIntro(){
+  if(circuitIntroIsOpen) return;
+  if(!circuitIsOpen()) return;
+  const wl = DATA.white_label;
+  if(wl.intro_seen === true) return;
+  if(circuitIntroShownTenant !== null && circuitIntroShownTenant === hubActiveTenant) return;
+  openCircuitIntro();
 }
 
 /* Follow-up release (2026-11-20, plan/FOLLOWUP-DESIGN.md): the
@@ -3192,6 +3464,21 @@ function boot(){
   document.body.appendChild(conciergePopup);
   if(typeof document.addEventListener === 'function'){ document.addEventListener('keydown', handleConciergePopupKeydown); }
   bindConciergePopupActions();
+  /* Circuit intro window (WLC flow, 2026-12-04): a centered
+     overlay in the Concierge popup's idiom, created empty and
+     filled by openCircuitIntro each time it opens, so its copy
+     lives in exactly one place (circuitIntroHtml). It starts
+     hidden and opens only from a Circuit entry or the Status
+     page's How the Circuit works link. */
+  const circuitIntroPopup = document.createElement('div');
+  circuitIntroPopup.id = 'circuitIntroPopup';
+  circuitIntroPopup.className = 'circuit-intro hidden';
+  circuitIntroPopup.setAttribute('role', 'dialog');
+  circuitIntroPopup.setAttribute('aria-modal', 'true');
+  circuitIntroPopup.setAttribute('aria-labelledby', 'circuitIntroTitle');
+  circuitIntroPopup.addEventListener('keydown', handleCircuitIntroKeydown);
+  document.body.appendChild(circuitIntroPopup);
+  if(typeof document.addEventListener === 'function'){ document.addEventListener('keydown', handleCircuitIntroKeydown); }
   updateConciergeVisibility(activeSceneId());
   /* Picker release: the Switch brand button lives on the menu scene
      and is visible only for a signed-in user with more than one
