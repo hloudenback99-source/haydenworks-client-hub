@@ -20,10 +20,9 @@
       <div class="access-card">
         <p class="kicker">Protected client workspace</p>
         <h1 class="title">Login</h1>
-        <p class="subtitle">A focused, screen-based workspace for HaydenWorks clients. Sign in to load your own project tracker.</p>
+        <p class="subtitle">Sign in to load your own project tracker, documents, and support.</p>
       </div>
     </section>
-    <section id="scene-welcome" class="scene"><div><h1 class="hello">Welcome.</h1></div></section>
     <section id="scene-menu" class="scene scrollable">
       <div class="menu-layout">
         <div class="menu-card">
@@ -367,7 +366,7 @@ window.CLIENT_HUB_STATE = {
   },
   "navigation": [
     {
-      "description": "Status and links",
+      "description": "Open your HQ",
       "key": "opportunity_hq",
       "label": "Opportunity HQ",
       "screen": "opportunity_hq"
@@ -403,22 +402,10 @@ window.CLIENT_HUB_STATE = {
       "screen": "documents"
     },
     {
-      "description": "Book a session or message us",
+      "description": "Book a session",
       "key": "helpdesk",
       "label": "Help Desk",
       "screen": "helpdesk"
-    },
-    {
-      "description": "Launch links and files",
-      "key": "handoff",
-      "label": "Final Hand-Off",
-      "screen": "handoff"
-    },
-    {
-      "description": "How your access works",
-      "key": "security",
-      "label": "Access + Security",
-      "screen": "security"
     }
   ],
   "schema_version": "1.2.2",
@@ -435,71 +422,6 @@ window.CLIENT_HUB_STATE = {
     "opportunity_hq_status": "Your Opportunity HQ summary loads with your workspace after sign-in.",
     "provider_pathways": [],
     "unresolved_external_release_items": []
-  }
-};
-window.CLIENT_HUB_RULES = {
-  "version": "1.2.2",
-  "rules": {
-    "open_hq": {
-      "label": "Open Opportunity HQ",
-      "description": "Open the full Notion Opportunity HQ Lite workspace.",
-      "link_key": "opportunity_hq_lite"
-    },
-    "dashboard": {
-      "label": "Opportunity Dashboard",
-      "description": "Open the full Opportunity Dashboard in Notion.",
-      "link_key": "opportunity_dashboard"
-    },
-    "insights": {
-      "label": "Insights",
-      "description": "Open the full Insights view in Notion.",
-      "link_key": "insights"
-    },
-    "provider": {
-      "label": "Provider & Funding Insights",
-      "description": "Open provider/funding insights in Notion.",
-      "link_key": "provider_funding_insights"
-    },
-    "targeting": {
-      "label": "Targeting & Scanner Status",
-      "description": "Open targeting/scanner status in Notion.",
-      "link_key": "targeting_scanner_status"
-    },
-    "board": {
-      "label": "Opportunity Board",
-      "description": "Open the full opportunity board database.",
-      "link_key": "opportunity_board"
-    },
-    "client_folder": {
-      "label": "Client Drive Folder",
-      "description": "Open the client Drive folder.",
-      "link_key": "client_drive_folder"
-    },
-    "assets": {
-      "label": "Brand Assets",
-      "description": "Open Drive asset folder.",
-      "link_key": "assets_folder"
-    },
-    "concepts": {
-      "label": "Concepts",
-      "description": "Open Drive concepts folder.",
-      "link_key": "concepts_folder"
-    },
-    "site": {
-      "label": "Google Sites Build",
-      "description": "Open the editable Google Sites asset.",
-      "link_key": "site_edit"
-    },
-    "brand_pdf": {
-      "label": "Brand Breakdown",
-      "description": "Open the brand breakdown PDF.",
-      "link_key": "brand_breakdown_pdf"
-    },
-    "blueprint": {
-      "label": "SM Pro Blueprint Preview",
-      "description": "Open the SM Pro Blueprint preview PDF.",
-      "link_key": "sm_pro_blueprint_pdf"
-    }
   }
 };
 window.CLIENT_HUB_CONFIG = {
