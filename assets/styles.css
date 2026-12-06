@@ -104,6 +104,29 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .overview-card h2{margin-top:0}
 .overview-note{color:var(--muted);max-width:640px}
 
+/* Admin Board View (2026-12-06): the overview's second view. One
+   column per administered brand in a horizontally scrolling row;
+   columns keep a readable minimum width at every screen size and
+   never stack. The toolbar's sort and filter controls are
+   dropdowns in the notifications select idiom. */
+.board-toolbar{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:12px;align-items:center}
+.board-control{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;font-weight:800;letter-spacing:.04em}
+.board-select{appearance:none;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.06);color:var(--text);padding:9px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:40px}
+.board-select:focus{border-color:rgba(54,204,255,.55)}
+.board-select option{color:#061018;background:#fff}
+.board-scroll{overflow-x:auto;padding-bottom:10px}
+.board-row{display:flex;gap:12px;align-items:flex-start}
+.board-col{flex:0 0 264px;min-width:264px;border:1px solid var(--line);border-radius:18px;padding:16px;background:rgba(255,255,255,.03);--acc:#e7c76d}
+.board-col h3{margin:0 0 6px;font-size:16px}
+.board-head p{margin:4px 0}
+.board-owner{color:var(--muted)}
+.board-hd{color:#e7c76d;font-weight:700}
+.board-toggle{margin:10px 0 4px}
+.board-timeline{display:grid;gap:7px;margin-top:10px}
+.board-step-tag{font-size:10.5px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;color:#36ccff}
+.board-history-label{margin-top:8px;color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+.board-all-done{color:var(--muted);margin:2px 0}
+
 /* Notifications (2026-12-01): the bell stacks above the Concierge
    button in the same corner (its bottom offset clears the
    Concierge button's height plus a gap, in both the desktop and

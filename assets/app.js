@@ -797,6 +797,11 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-notif-read-all]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { markAllNotificationsRead(null); }); });
   document.querySelectorAll('[data-notif-action]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { setNotificationState(btn.dataset.notifId || '', btn.dataset.notifAction || '', null); }); });
   document.querySelectorAll('[data-overview-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.overviewTenant); }); });
+  document.querySelectorAll('[data-board-view]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setOverviewViewMode(sel.value); }); });
+  document.querySelectorAll('[data-board-sort]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setBoardSort(sel.value); }); });
+  document.querySelectorAll('[data-board-phase]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setBoardPhaseFilter(sel.value); }); });
+  document.querySelectorAll('[data-board-attention]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setBoardAttentionFilter(sel.value); }); });
+  document.querySelectorAll('[data-board-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleBoardColumn(btn.dataset.boardToggle); }); });
   document.querySelectorAll('[data-gallery-img]').forEach(img => { if(img.dataset.hubBound) return; img.dataset.hubBound = '1'; img.addEventListener('error', () => { const note = document.createElement('div'); note.className = 'img-fallback'; note.textContent = 'Preview unavailable. The source image could not be loaded.'; img.replaceWith(note); setStatus('A preview image could not be loaded. The source may need checking.'); }); img.addEventListener('load', () => { img.classList.add('loaded'); }); if(img.complete && img.naturalWidth){ img.classList.add('loaded'); } });
   /* Screen buttons also appear inside focused-screen bodies (the
      Documents folder cards point at in-app review screens since the
@@ -851,10 +856,11 @@ function renderFocus(screen, origin){
   if(screen === 'brand_concepts'){
     /* Concept approval surface v1 (2026-12-04,
        plan/CONCEPT-APPROVAL-SURFACE.md): the gallery plus, for a
-       client_operator with the write contract present, the pick
-       actions and the confirm form (conceptScreenHtml and the
-       concept pick client below). Viewers and tenants without
-       concept assets see the gallery exactly as before. */
+       write role (client_operator, scanner_owner, or admin) with
+       the write contract present, the pick actions and the confirm
+       form (conceptScreenHtml and the concept pick client below).
+       Viewers and tenants without concept assets see the gallery
+       exactly as before. */
     return setFocus('Brand Concepts', 'Concept review archive', '', conceptScreenHtml());
   }
   if(screen === 'website'){
@@ -1312,7 +1318,9 @@ function overviewHtml(){
     if(!hubOverviewEntries.length){
       return `<article class="card"><h2>No brands to administer</h2><p>This account does not administer any Client Hub brand yet.</p></article>`;
     }
-    return `<div class="overview-list">${hubOverviewEntries.map(overviewCardHtml).join('')}</div>`;
+    return overviewToolbarHtml() + (overviewViewMode === 'board'
+      ? boardHtml()
+      : `<div class="overview-list">${hubOverviewEntries.map(overviewCardHtml).join('')}</div>`);
   }
   /* Unavailable: name the administered brands from the picker
      entries (data the shell already holds truthfully) and say the
@@ -1321,6 +1329,157 @@ function overviewHtml(){
   const named = hubPickerEntries.filter(e => e.role === 'admin');
   const cards = named.map(e => `<article class="card overview-card"><h2>${esc(e.name || e.tenant)}</h2><p class="quiet">Counts unavailable. Open this brand from the picker to see its hub.</p></article>`).join('');
   return `<p class="overview-note">Overview unavailable. The live read did not complete, so no counts are shown.</p><div class="overview-list">${cards}</div>`;
+}
+/* Admin Board View (2026-12-06, plan/ADMIN-BOARD-VIEW-DESIGN.md):
+   a second view on the admin overview beside the cards: one
+   column per administered brand in a horizontally scrolling row,
+   each column headed by the brand's facts and carrying a
+   vertical journey timeline. Collapsed, a timeline reads now,
+   next, then the completed history most recent first; the
+   column's expand control inserts the full remaining sequence
+   between next and history, and collapsing restores the short
+   form. Sort and filters are dropdowns (Canonical UI Standard
+   2). Everything derives from the overview payload's board
+   projection, whose current and next steps are the server-side
+   mirror of the client hub's own hero computation, so a column
+   can never disagree with the client's hub. View state (mode,
+   sort, filters, expanded columns) lives in page memory only:
+   the session, never persisted. */
+let overviewViewMode = 'cards';
+let boardSortMode = 'newest';
+let boardPhaseFilter = 'all';
+let boardAttentionFilter = 'all';
+const boardExpandedTenants = new Set();
+const BOARD_PHASE_OPTIONS = [
+  ['all', 'All phases'], ['onboarding', 'Onboarding'], ['branding', 'Branding'], ['webdev', 'Web Dev'],
+  ['hqbuild', 'HQ Build'], ['aiengine', 'AI Engine'], ['smbuild', 'SM Build'], ['white_label', 'White Label'],
+];
+const BOARD_STUCK_MS = 14 * 24 * 3600 * 1000;
+function getOverviewViewMode(){ return overviewViewMode; }
+function setOverviewViewMode(mode){
+  overviewViewMode = mode === 'board' ? 'board' : 'cards';
+  renderFocus('admin-overview', activeSceneId());
+}
+function getBoardState(){ return { sort: boardSortMode, phase: boardPhaseFilter, attention: boardAttentionFilter, expanded: [...boardExpandedTenants] }; }
+function setBoardSort(value){
+  boardSortMode = ['newest', 'oldest', 'progress-desc', 'progress-asc', 'name'].includes(value) ? value : 'newest';
+  renderFocus('admin-overview', activeSceneId());
+}
+function setBoardPhaseFilter(value){
+  boardPhaseFilter = value || 'all';
+  renderFocus('admin-overview', activeSceneId());
+}
+function setBoardAttentionFilter(value){
+  boardAttentionFilter = value || 'all';
+  renderFocus('admin-overview', activeSceneId());
+}
+function toggleBoardColumn(tenant){
+  if(boardExpandedTenants.has(tenant)) boardExpandedTenants.delete(tenant);
+  else boardExpandedTenants.add(tenant);
+  renderFocus('admin-overview', activeSceneId());
+}
+function overviewToolbarHtml(){
+  const view = `<label class="board-control">View <select class="board-select" data-board-view aria-label="Overview view"><option value="cards"${overviewViewMode === 'cards' ? ' selected' : ''}>Cards</option><option value="board"${overviewViewMode === 'board' ? ' selected' : ''}>Board</option></select></label>`;
+  if(overviewViewMode !== 'board') return `<div class="board-toolbar">${view}</div>`;
+  const sortOptions = [['newest', 'Newest clients'], ['oldest', 'Oldest clients'], ['progress-desc', 'Progress, high to low'], ['progress-asc', 'Progress, low to high'], ['name', 'Brand name A to Z']]
+    .map(([v, l]) => `<option value="${v}"${boardSortMode === v ? ' selected' : ''}>${l}</option>`).join('');
+  const phaseOptions = BOARD_PHASE_OPTIONS
+    .map(([v, l]) => `<option value="${v}"${boardPhaseFilter === v ? ' selected' : ''}>${l}</option>`).join('');
+  const attentionOptions = [['all', 'All clients'], ['stuck', 'Stuck'], ['helpdesk', 'Help Desk appointment upcoming']]
+    .map(([v, l]) => `<option value="${v}"${boardAttentionFilter === v ? ' selected' : ''}>${l}</option>`).join('');
+  return `<div class="board-toolbar">${view}<label class="board-control">Sort <select class="board-select" data-board-sort aria-label="Sort brands">${sortOptions}</select></label><label class="board-control">Phase <select class="board-select" data-board-phase aria-label="Filter by phase">${phaseOptions}</select></label><label class="board-control">Attention <select class="board-select" data-board-attention aria-label="Filter by attention">${attentionOptions}</select></label></div>`;
+}
+function boardIsStuck(entry){
+  const b = entry && entry.board;
+  if(!b) return false;
+  const ref = b.lastProgressAt || b.provisionedAt;
+  if(!ref) return false;
+  const t = Date.parse(ref);
+  return !Number.isNaN(t) && (Date.now() - t) >= BOARD_STUCK_MS;
+}
+function boardVisibleEntries(){
+  let list = (Array.isArray(hubOverviewEntries) ? hubOverviewEntries : []).slice();
+  if(boardPhaseFilter !== 'all') list = list.filter(e => !!(e.board && e.board.currentPhase && e.board.currentPhase.key === boardPhaseFilter));
+  if(boardAttentionFilter === 'stuck') list = list.filter(boardIsStuck);
+  if(boardAttentionFilter === 'helpdesk') list = list.filter(e => !!(e.board && e.board.helpDeskUpcoming));
+  const byName = (a, b) => String(a.name || a.tenant).localeCompare(String(b.name || b.tenant));
+  const since = (e) => { const t = e.board && e.board.clientSince ? Date.parse(e.board.clientSince) : NaN; return Number.isNaN(t) ? null : t; };
+  const pct = (e) => (e.board ? e.board.progress.percent : -1);
+  if(boardSortMode === 'oldest') list.sort((a, b) => ((since(a) ?? Number.POSITIVE_INFINITY) - (since(b) ?? Number.POSITIVE_INFINITY)) || byName(a, b));
+  else if(boardSortMode === 'progress-desc') list.sort((a, b) => (pct(b) - pct(a)) || byName(a, b));
+  else if(boardSortMode === 'progress-asc') list.sort((a, b) => (pct(a) - pct(b)) || byName(a, b));
+  else if(boardSortMode === 'name') list.sort(byName);
+  else list.sort((a, b) => ((since(b) ?? Number.NEGATIVE_INFINITY) - (since(a) ?? Number.NEGATIVE_INFINITY)) || byName(a, b));
+  return list;
+}
+function boardStepWhen(step){
+  if(step.held) return 'On hold';
+  if(step.date) return String(step.date) + (step.dateEstimated ? ' est.' : '');
+  return '';
+}
+function boardStepHtml(step, kind){
+  const cls = kind === 'done' ? 'done' : kind === 'now' ? 'now' : 'todo';
+  const tag = kind === 'now' ? '<span class="board-step-tag">Now</span>' : kind === 'next' ? '<span class="board-step-tag">Next</span>' : '';
+  const when = boardStepWhen(step);
+  return `<div class="journey-mile ${cls} board-mile"><span class="journey-mile-title"><span class="journey-dot"></span>${esc(step.title || '')}</span>${tag}${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>`;
+}
+function boardHistorySteps(entry){
+  /* Completed history, most recent first: dated steps by date
+     descending, then dateless completions in journey order. */
+  const steps = entry.board && Array.isArray(entry.board.steps) ? entry.board.steps : [];
+  const done = steps.filter(s => s.status === 'done');
+  const dated = done.filter(s => s.date && !Number.isNaN(Date.parse(s.date)))
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  const dateless = done.filter(s => !(s.date && !Number.isNaN(Date.parse(s.date))));
+  return [...dated, ...dateless];
+}
+function boardRemainingSteps(entry){
+  /* The full remaining sequence after the next step, in journey
+     order: every open step past the current one, minus the next
+     step itself (the collapsed form already shows it). */
+  const steps = entry.board && Array.isArray(entry.board.steps) ? entry.board.steps : [];
+  const curIdx = steps.findIndex(s => s.status === 'current');
+  if(curIdx < 0) return [];
+  return steps.slice(curIdx + 1).filter(s => s.status !== 'done').slice(1);
+}
+function boardTimelineHtml(entry){
+  const b = entry.board;
+  const parts = [];
+  if(b.currentStep) parts.push(boardStepHtml(b.currentStep, 'now'));
+  if(b.nextStep) parts.push(boardStepHtml(b.nextStep, 'next'));
+  if(!b.currentStep && !b.nextStep && b.progress.total > 0 && b.progress.done === b.progress.total){
+    parts.push('<p class="board-all-done">Every step complete</p>');
+  }
+  if(boardExpandedTenants.has(entry.tenant)){
+    for(const s of boardRemainingSteps(entry)) parts.push(boardStepHtml(s, 'todo'));
+  }
+  const history = boardHistorySteps(entry);
+  if(history.length){
+    parts.push('<div class="board-history-label">Completed</div>');
+    for(const s of history) parts.push(boardStepHtml(s, 'done'));
+  }
+  return parts.join('');
+}
+function boardColumnHtml(entry){
+  const name = esc(entry.name || entry.tenant);
+  const open = `<div class="screen-actions"><button class="btn primary" type="button" data-overview-tenant="${esc(entry.tenant)}">Open hub</button></div>`;
+  if(!entry.stateAvailable || !entry.board){
+    return `<article class="board-col"><h3>${name}</h3><p class="quiet">State not wired yet</p>${open}</article>`;
+  }
+  const b = entry.board;
+  const phaseLabel = b.currentPhase ? b.currentPhase.label : (b.progress.total > 0 && b.progress.done === b.progress.total ? 'Complete' : null);
+  const expanded = boardExpandedTenants.has(entry.tenant);
+  const hasMore = boardRemainingSteps(entry).length > 0;
+  return `<article class="board-col"><header class="board-head"><h3>${name}</h3>${b.owner ? `<p class="board-owner">${esc(b.owner)}</p>` : ''}${phaseLabel ? `<p class="quiet">Phase: ${esc(phaseLabel)}</p>` : ''}<p>Progress ${b.progress.percent}%</p><p>Milestones ${b.progress.done} of ${b.progress.total}</p><p>Badges ${b.badges.earned} of ${b.badges.total}</p>${b.helpDeskUpcoming ? '<p class="board-hd">Help Desk appointment upcoming</p>' : ''}${open}</header>${hasMore ? `<button type="button" class="btn small ghost board-toggle" data-board-toggle="${esc(entry.tenant)}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? 'Show less' : 'Show full timeline'}</button>` : ''}<div class="board-timeline">${boardTimelineHtml(entry)}</div></article>`;
+}
+function boardHtml(){
+  const visible = boardVisibleEntries();
+  const filtered = boardPhaseFilter !== 'all' || boardAttentionFilter !== 'all';
+  const count = filtered ? `<p class="overview-note">Showing ${visible.length} of ${hubOverviewEntries.length} brands</p>` : '';
+  if(!visible.length){
+    return `${count}<article class="card"><h2>No brands match</h2><p>No administered brand fits the current filters.</p></article>`;
+  }
+  return `${count}<div class="board-scroll"><div class="board-row">${visible.map(boardColumnHtml).join('')}</div></div>`;
 }
 /* Notifications (2026-12-01,
    plan/ADMIN-OVERVIEW-AND-NOTIFICATIONS-PLAN.md section 2.7;
@@ -2163,17 +2322,20 @@ async function submitConciergeInquiry(fetchFn, message, options){
 
 /* Concept approval surface v1 (2026-12-04,
    plan/CONCEPT-APPROVAL-SURFACE.md; DEC-0165): the concept pick
-   client. A signed-in client_operator picks a concept on the Brand
-   Concepts screen; the pick records through the same Phase 4 write
-   contract as everything else in this file (POST /api/hub/writes,
-   action concept.pick.record, source 'hub'), and the server
-   projects the journal's latest pick back onto the tenant state,
-   which is what lights up the gallery's Chosen label. Rules it
-   cannot break, mirroring the concierge client above:
+   client. A signed-in user with a write role picks a concept on
+   the Brand Concepts screen; the pick records through the same
+   Phase 4 write contract as everything else in this file
+   (POST /api/hub/writes, action concept.pick.record, source
+   'hub'), and the server projects the journal's latest pick back
+   onto the tenant state, which is what lights up the gallery's
+   Chosen label. Rules it cannot break, mirroring the concierge
+   client above:
    - The actions render only when the write contract is present
      (API base plus the in-memory session token) AND the caller's
-     membership on the active tenant is client_operator. Viewers
-     see the concepts and the recorded pick, no actions.
+     membership on the active tenant is a write role for the
+     action (client_operator, scanner_owner, or admin, matching
+     the server role matrix). Viewers see the concepts and the
+     recorded pick, no actions.
    - A recorded state is rendered ONLY from a real backend
      response carrying a receipt (201, or 200 with duplicate:
      true), and the Chosen label renders only from the reloaded
@@ -2210,7 +2372,14 @@ function conceptPickCanAct(){
   const cfg = authConfig();
   if(!cfg || !cfg.client_hub_api_base) return false;
   const entry = hubPickerEntries.find(e => e.tenant === hubActiveTenant) || null;
-  return Boolean(entry && entry.role === 'client_operator');
+  /* The gate matches the server's role matrix for
+     concept.pick.record (writes.mjs): client_operator,
+     scanner_owner, and admin may record a pick. v1 shipped this
+     shell gate narrowed to client_operator only, which hid the
+     pick actions from the operator roles the record type exists
+     for (an admin logging an email pick, per DEC-0165); widened
+     2026-12-06 after a live admin attempt found no controls. */
+  return Boolean(entry && (entry.role === 'client_operator' || entry.role === 'scanner_owner' || entry.role === 'admin'));
 }
 function conceptAssetByLabel(label){
   const items = (DATA.native_display && DATA.native_display.concept_assets) || [];
