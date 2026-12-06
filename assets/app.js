@@ -1285,33 +1285,79 @@ async function openAdminOverview(fetchFn){
   await loadHubOverview(fetchFn || null);
   return renderFocus('admin-overview', activeSceneId());
 }
-/* The overview entry's phase arrives in the served state's own
-   spelling (the same vocabulary defaultHubPhase reads: ONBOARDING
-   in the starter template, HAND-OFF and friends in built packages).
-   The card's status line keeps that raw spelling beside the status
-   label, as it always has; this helper resolves the value to the
-   canonical phase name the rest of the hub uses (HAND-OFF reads as
-   Launch) so the card can name the phase plainly. A missing value,
-   or one the alias table does not know, yields an empty string and
-   the card renders no phase line at all. */
+/* The overview entry's legacy phase arrives in the served state's
+   own spelling (the same vocabulary defaultHubPhase reads:
+   ONBOARDING in the starter template, HAND-OFF and friends in
+   built packages). Since the 2026-12-06 single-source fix the
+   card names the board projection's phase; this helper serves
+   only the board-less fallback path, resolving the legacy value
+   to the canonical phase name the rest of the hub uses (HAND-OFF
+   reads as Launch) so the card can name the phase plainly. A
+   missing value, or one the alias table does not know, yields an
+   empty string and the card renders no phase line at all. */
 function overviewPhaseName(raw){
   const aliases = { 'ONBOARDING': 'onboarding', 'BRAND': 'brand', 'BRANDING': 'brand', 'WEBSITE': 'website', 'WEB DEV': 'website', 'WEBDEV': 'website', 'WEB DEVELOPMENT': 'website', 'LAUNCH': 'launch', 'HAND-OFF': 'launch', 'HANDOFF': 'launch', 'HAND OFF': 'launch', 'GROWTH': 'growth', 'SUPPORT': 'support' };
   const key = aliases[String(raw || '').trim().toUpperCase()];
   const phase = key ? HUB_PHASES.find(p => p.key === key) : null;
   return phase ? phase.label : '';
 }
+/* Cards and Board read ONE source (fix pass, 2026-12-06): the
+   card's phase, progress, milestone counts, badge counts, and
+   current step all come from the overview payload's board
+   projection (entry.board), the same figures the Board column
+   renders, so the two views can never disagree. The legacy entry
+   fields (phase, overallProgress, journey, achievements) are a
+   state's authored leftovers: one served state's current_state
+   still carries phase HAND-OFF and overall_progress 96 while its
+   computed journey truth is HQ Build at 78%, and the card read
+   the leftovers until this pass. The status label is an authored
+   state field with no board counterpart and still rides the
+   status line, whose phase segment now names the board phase.
+   A payload without a board projection (none the current
+   function serves) falls back to the legacy fields exactly as
+   the card read them before. */
 function overviewCardHtml(entry){
   const name = esc(entry.name || entry.tenant);
   if(!entry.stateAvailable){
     return `<article class="card overview-card"><h2>${name}</h2><p class="quiet">State not wired yet</p></article>`;
   }
-  const phaseLabel = entry.phase ? esc(String(entry.phase).replace('-', ' ')) : '';
+  const board = entry.board && typeof entry.board === 'object' ? entry.board : null;
+  let phaseLabel = '';
+  let phaseName = '';
+  let progress = 0;
+  let milestonesDone = 0;
+  let milestonesTotal = 0;
+  let badgesEarned = 0;
+  let badgesTotal = 0;
+  let currentTitle = null;
+  if(board){
+    const bProgress = board.progress || { done: 0, total: 0, percent: 0 };
+    const bBadges = board.badges || { earned: 0, total: 0 };
+    const boardPhase = board.currentPhase ? board.currentPhase.label
+      : (bProgress.total > 0 && bProgress.done === bProgress.total ? 'Complete' : '');
+    phaseLabel = boardPhase ? esc(String(boardPhase)) : '';
+    phaseName = boardPhase;
+    progress = bProgress.percent ?? 0;
+    milestonesDone = bProgress.done ?? 0;
+    milestonesTotal = bProgress.total ?? 0;
+    badgesEarned = bBadges.earned ?? 0;
+    badgesTotal = bBadges.total ?? 0;
+    currentTitle = board.currentStep ? board.currentStep.title : null;
+  }else{
+    phaseLabel = entry.phase ? esc(String(entry.phase).replace('-', ' ')) : '';
+    phaseName = overviewPhaseName(entry.phase);
+    progress = entry.overallProgress ?? 0;
+    const journey = entry.journey || { milestonesDone: 0, milestonesTotal: 0, currentMilestone: null };
+    const achievements = entry.achievements || { earned: 0, total: 0 };
+    milestonesDone = journey.milestonesDone;
+    milestonesTotal = journey.milestonesTotal;
+    badgesEarned = achievements.earned;
+    badgesTotal = achievements.total;
+    currentTitle = journey.currentMilestone;
+  }
   const statusLine = [phaseLabel, entry.statusLabel ? esc(entry.statusLabel) : ''].filter(Boolean).join(' · ');
-  const phaseName = overviewPhaseName(entry.phase);
-  const journey = entry.journey || { milestonesDone: 0, milestonesTotal: 0, currentMilestone: null };
-  const achievements = entry.achievements || { earned: 0, total: 0 };
-  const current = journey.currentMilestone ? ` · Current: ${esc(journey.currentMilestone)}` : '';
-  return `<article class="card overview-card"><h2>${name}</h2>${statusLine ? `<p>${statusLine}</p>` : ''}${phaseName ? `<p class="quiet">Phase: ${esc(phaseName)}</p>` : ''}<p>Progress ${entry.overallProgress ?? 0}%</p><p>Milestones ${journey.milestonesDone} of ${journey.milestonesTotal}${current}</p><p>Badges ${achievements.earned} of ${achievements.total}</p><div class="screen-actions"><button class="btn primary" type="button" data-overview-tenant="${esc(entry.tenant)}">Open hub</button></div></article>`;
+  const current = currentTitle ? ` · Current: ${esc(currentTitle)}` : '';
+  return `<article class="card overview-card"><h2>${name}</h2>${statusLine ? `<p>${statusLine}</p>` : ''}${phaseName ? `<p class="quiet">Phase: ${esc(phaseName)}</p>` : ''}<p>Progress ${progress}%</p><p>Milestones ${milestonesDone} of ${milestonesTotal}${current}</p><p>Badges ${badgesEarned} of ${badgesTotal}</p><div class="screen-actions"><button class="btn primary" type="button" data-overview-tenant="${esc(entry.tenant)}">Open hub</button></div></article>`;
 }
 function overviewHtml(){
   if(Array.isArray(hubOverviewEntries)){
