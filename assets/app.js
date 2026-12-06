@@ -450,7 +450,15 @@ function journeyStepActionHtml(step, trackKey){
 function journeyStepHtml(step, entry){
   const status = step && step.status === 'done' ? 'done' : step && step.status === 'current' ? 'now' : 'todo';
   const when = step && step.held ? 'On hold' : step && step.date ? String(step.date) + (step.date_estimated ? ' est.' : '') : status === 'done' ? '' : status === 'now' ? 'In progress' : entry.state === 'current' ? 'Up next' : 'Ahead';
-  return `<div class="journey-mile ${status}"><span class="journey-mile-title"><span class="journey-dot"></span>${esc(step ? step.title : '')}</span>${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>${journeyStepVideoHtml(step)}${journeyStepActionHtml(step, entry.track.key)}`;
+  /* Admin per-step widget (2026-12-06, plan/ADMIN-JOURNEY-EDIT-
+     DESIGN.md Parts A/B/C): in the Full journey view only (the
+     Limited hero carries no admin actions in v1, D-A3), an admin
+     sees the step's admin markers, its Guide toggle, and the
+     expanded guide widget with the step actions. Clients never
+     see any of it: their served state carries no annotations and
+     the gate below is admin-only. */
+  const admin = journeyViewMode === 'full' ? stepAdminStepHtml(`hub:${entry.track.key}`, hubActiveTenant, step, entry.track.key) : '';
+  return `<div class="journey-mile ${status}"><span class="journey-mile-title"><span class="journey-dot"></span>${esc(step ? step.title : '')}</span>${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>${journeyStepVideoHtml(step)}${journeyStepActionHtml(step, entry.track.key)}${admin}`;
 }
 function journeyAdjunctHtml(){
   const adj = DATA.journey && DATA.journey.helpdesk_adjunct;
@@ -509,7 +517,21 @@ function journeyWhiteLabelBodyHtml(entry){
   const next = ['circuit_active', 'awaiting_links'].includes(entry.trackStatus) ? circuitNextSuggested() : null;
   const chip = eligible && entry.trackStatus !== 'not_eligible'
     ? `<div class="journey-chips"><button type="button" class="journey-chip" data-screen="circuit">Open the Circuit</button></div>` : '';
-  return `<p class="journey-expect">${esc(line)}</p>${next ? `<p class="journey-expect">Next suggested partner: ${esc(next.name)}</p>` : ''}${chip}`;
+  /* The White Label track-level guide (design C5): no steps, so
+     no Part A/B actions; the Guide toggle expands the track's
+     SOP and gate checks for an admin. */
+  const guide = journeyViewMode === 'full' ? whiteLabelGuideHtml() : '';
+  return `<p class="journey-expect">${esc(line)}</p>${next ? `<p class="journey-expect">Next suggested partner: ${esc(next.name)}</p>` : ''}${chip}${guide}`;
+}
+function whiteLabelGuideHtml(){
+  if(!journeyStepCanAct(hubActiveTenant)) return '';
+  const g = hubStepGuide && hubStepGuide.whiteLabel;
+  if(!g) return '';
+  const container = 'hub:white_label';
+  const open = stepGuideExpanded.get(container) === 'white_label';
+  const toggle = `<div class="step-guide-row"><button type="button" class="btn small ghost step-guide-toggle" data-step-guide="1" data-guide-container="${esc(container)}" data-guide-step="white_label" aria-expanded="${open ? 'true' : 'false'}">Guide</button></div>`;
+  if(!open) return toggle;
+  return `${toggle}<div class="step-guide"><div class="step-guide-block"><h4>Our SOP</h4><p>${esc(g.sop)}</p></div><div class="step-guide-block"><h4>What the hub checks</h4><p>${esc(g.checks)}</p></div></div>`;
 }
 function journeyTrackWorldHtml(entry, index){
   const def = entry.track;
@@ -653,6 +675,7 @@ function renderJourney(){
   }
   bindScreenButtons();
   bindJourneyViewSelect();
+  bindDynamicActions();
   drawJourneyRoad();
 }
 /* The generated road: a smooth path through the world medallions
@@ -802,6 +825,20 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-board-phase]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setBoardPhaseFilter(sel.value); }); });
   document.querySelectorAll('[data-board-attention]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setBoardAttentionFilter(sel.value); }); });
   document.querySelectorAll('[data-board-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleBoardColumn(btn.dataset.boardToggle); }); });
+  document.querySelectorAll('[data-step-guide]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1';
+    /* Drag discrimination (Hayden's standing swipe-plus-drag
+       rule): a press that travels is a scroll or drag, not a
+       tap, and must not toggle the guide. Keyboard activation
+       carries no pointer travel and always toggles. */
+    btn.addEventListener('pointerdown', (ev) => { btn.dataset.px = String(ev.clientX ?? ''); btn.dataset.py = String(ev.clientY ?? ''); });
+    btn.addEventListener('click', (ev) => {
+      const px = Number(btn.dataset.px), py = Number(btn.dataset.py);
+      if(Number.isFinite(px) && ev && Number.isFinite(ev.clientX) && (Math.abs(ev.clientX - px) > 6 || Math.abs(ev.clientY - py) > 6)) return;
+      toggleStepGuide(btn.dataset.guideContainer || '', btn.dataset.guideStep || '');
+    }); });
+  document.querySelectorAll('[data-step-act]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openStepAdminForm(btn.dataset.stepAct || '', btn.dataset.actContainer || '', btn.dataset.actTenant || '', btn.dataset.actTrack || '', btn.dataset.actStep || ''); }); });
+  document.querySelectorAll('[data-step-act-confirm]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitStepAdminAction(null); }); });
+  document.querySelectorAll('[data-step-act-cancel]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { cancelStepAdminForm(); }); });
   document.querySelectorAll('[data-gallery-img]').forEach(img => { if(img.dataset.hubBound) return; img.dataset.hubBound = '1'; img.addEventListener('error', () => { const note = document.createElement('div'); note.className = 'img-fallback'; note.textContent = 'Preview unavailable. The source image could not be loaded.'; img.replaceWith(note); setStatus('A preview image could not be loaded. The source may need checking.'); }); img.addEventListener('load', () => { img.classList.add('loaded'); }); if(img.complete && img.naturalWidth){ img.classList.add('loaded'); } });
   /* Screen buttons also appear inside focused-screen bodies (the
      Documents folder cards point at in-app review screens since the
@@ -1260,7 +1297,11 @@ function pickerAdminEntryHtml(){
   return `<button type="button" class="picker-entry picker-admin" data-admin-overview="1"><strong>Admin overview</strong><span class="picker-admin-sub">All brands you administer</span></button>`;
 }
 let hubOverviewEntries = null;
+let hubStepGuide = null;
+let hubJourneyProblems = [];
 function getHubOverviewEntries(){ return hubOverviewEntries; }
+function getHubStepGuide(){ return hubStepGuide; }
+function getHubJourneyProblems(){ return hubJourneyProblems; }
 /* Overview read, the loadPickerBadges posture: a failed or
    unconfigured read leaves hubOverviewEntries null and the screen
    renders the brands it can name from the picker entries with an
@@ -1277,6 +1318,8 @@ async function loadHubOverview(fetchFn){
     if(res.status === 200){
       const body = await res.json();
       if(body && Array.isArray(body.tenants)) hubOverviewEntries = body.tenants;
+      if(body && body.stepGuide) hubStepGuide = body.stepGuide;
+      hubJourneyProblems = body && Array.isArray(body.journeyProblems) ? body.journeyProblems : [];
     }
   }catch(e){ /* the unavailable render is the truthful fallback */ }
   return hubOverviewEntries;
@@ -1364,7 +1407,7 @@ function overviewHtml(){
     if(!hubOverviewEntries.length){
       return `<article class="card"><h2>No brands to administer</h2><p>This account does not administer any Client Hub brand yet.</p></article>`;
     }
-    return overviewToolbarHtml() + (overviewViewMode === 'board'
+    return journeyProblemsHtml() + overviewToolbarHtml() + (overviewViewMode === 'board'
       ? boardHtml()
       : `<div class="overview-list">${hubOverviewEntries.map(overviewCardHtml).join('')}</div>`);
   }
@@ -1478,11 +1521,12 @@ function boardStepWhen(step){
   if(step.date) return String(step.date) + (step.dateEstimated ? ' est.' : '');
   return '';
 }
-function boardStepHtml(step, kind){
+function boardStepHtml(step, kind, tenant){
   const cls = kind === 'done' ? 'done' : kind === 'now' ? 'now' : 'todo';
   const tag = kind === 'now' ? '<span class="board-step-tag">Now</span>' : kind === 'next' ? '<span class="board-step-tag">Next</span>' : '';
   const when = boardStepWhen(step);
-  return `<div class="journey-mile ${cls} board-mile"><span class="journey-mile-title"><span class="journey-dot"></span>${esc(step.title || '')}</span>${tag}${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>`;
+  const admin = tenant ? stepAdminStepHtml(`board:${tenant}`, tenant, step, step.track) : '';
+  return `<div class="journey-mile ${cls} board-mile"><span class="journey-mile-title"><span class="journey-dot"></span>${esc(step.title || '')}</span>${tag}${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>${admin}`;
 }
 function boardHistorySteps(entry){
   /* Completed history, most recent first: dated steps by date
@@ -1506,18 +1550,18 @@ function boardRemainingSteps(entry){
 function boardTimelineHtml(entry){
   const b = entry.board;
   const parts = [];
-  if(b.currentStep) parts.push(boardStepHtml(b.currentStep, 'now'));
-  if(b.nextStep) parts.push(boardStepHtml(b.nextStep, 'next'));
+  if(b.currentStep) parts.push(boardStepHtml(b.currentStep, 'now', entry.tenant));
+  if(b.nextStep) parts.push(boardStepHtml(b.nextStep, 'next', entry.tenant));
   if(!b.currentStep && !b.nextStep && b.progress.total > 0 && b.progress.done === b.progress.total){
     parts.push('<p class="board-all-done">Every step complete</p>');
   }
   if(boardExpandedTenants.has(entry.tenant)){
-    for(const s of boardRemainingSteps(entry)) parts.push(boardStepHtml(s, 'todo'));
+    for(const s of boardRemainingSteps(entry)) parts.push(boardStepHtml(s, 'todo', entry.tenant));
   }
   const history = boardHistorySteps(entry);
   if(history.length){
     parts.push('<div class="board-history-label">Completed</div>');
-    for(const s of history) parts.push(boardStepHtml(s, 'done'));
+    for(const s of history) parts.push(boardStepHtml(s, 'done', entry.tenant));
   }
   return parts.join('');
 }
@@ -1858,6 +1902,7 @@ async function loadHubState(slug, fetchFn){
     }
     hubStateTenant = tenant;
     hubStateLoadStatus = 'loaded';
+    if(body.stepGuide) hubStepGuide = body.stepGuide;
     if(hubAuthNotice){ hubAuthNotice = null; }
     applyHubState(body.state);
     renderAuthPanel();
@@ -2379,6 +2424,233 @@ async function submitConciergeInquiry(fetchFn, message, options){
   conciergePending = false;
   renderConciergeStatus();
   return conciergeStateName;
+}
+
+/* Admin per-step widget (2026-12-06, plan/ADMIN-JOURNEY-EDIT-
+   DESIGN.md Parts A, B, and C): the Guide toggle on journey step
+   rows in the admin surfaces (Board timeline steps, and the
+   opened hub's Full journey view), the expanded guide (our SOP,
+   what the hub checks), and inside it the admin actions: Mark
+   done / Reopen (journey.step.set) and Send to Delivery Engine
+   (delivery.bump). Rules it cannot break, mirroring the concept
+   pick client:
+   - Everything renders only for an admin membership on the
+     tenant, with the write contract present; the guide content
+     itself arrives only on admin responses (the server sends no
+     stepGuide field to anyone else), and the server strips the
+     admin_set / delivery annotations from non-admin state reads,
+     so no marker can leak to a client.
+   - A recorded state renders ONLY from a real backend response
+     carrying a receipt; the step's new status, markers, and
+     counts render from the reloaded server state or overview
+     after that response. No click or local flag produces them.
+   - One idempotency key per opened form, minted when the form
+     opens and reused across its retries.
+   - Accordion: one expanded step per container (a Board column,
+     a journey track world); expansion is page memory only. */
+const stepGuideExpanded = new Map();
+let stepGuideForm = null;
+let stepAdminStateName = 'ready';
+let stepAdminPending = false;
+let stepAdminLastResult = null;
+const STEP_ADMIN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function journeyStepCanAct(tenant){
+  if(!hubSessionToken) return false;
+  const cfg = authConfig();
+  if(!cfg || !cfg.client_hub_api_base) return false;
+  const entry = hubPickerEntries.find(e => e.tenant === (tenant || hubActiveTenant)) || null;
+  return Boolean(entry && entry.role === 'admin');
+}
+function getStepAdminState(){ return stepAdminStateName; }
+function stepGuideEntry(stepKey){
+  return hubStepGuide && hubStepGuide.steps ? hubStepGuide.steps[stepKey] || null : null;
+}
+function stepDisplayToIso(display){
+  const m = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{4})$/.exec(String(display || '').trim());
+  if(!m) return null;
+  const mo = STEP_ADMIN_MONTHS.indexOf(m[1]);
+  if(mo === -1) return null;
+  return `${m[3]}-${String(mo + 1).padStart(2, '0')}-${String(+m[2]).padStart(2, '0')}`;
+}
+function stepIsoToDisplay(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  if(!m) return null;
+  return `${STEP_ADMIN_MONTHS[+m[2] - 1]} ${+m[3]}, ${m[1]}`;
+}
+function stepMarkerLinesHtml(step){
+  const adminSet = step.admin_set || step.adminSet || null;
+  const delivery = step.delivery || null;
+  const lines = [];
+  if(adminSet){
+    const when = stepIsoToDisplay(adminSet.at) || '';
+    const tracker = adminSet.tracker === 'failed' ? ' · Tracker sync failed'
+      : adminSet.tracker === 'synced' ? ' · Tracker synced' : ' · Tracker pending';
+    lines.push(`Set by admin${when ? ` · ${when}` : ''}${tracker}`);
+  }
+  if(delivery){
+    if(delivery.status === 'sent') lines.push(`Sent to Delivery Engine${delivery.delId ? ` · ${delivery.delId}` : ''}${delivery.at ? ` · ${stepIsoToDisplay(delivery.at) || ''}` : ''}`);
+    else if(delivery.status === 'bumped') lines.push(`Bumped ${delivery.delId || 'Delivery Engine entry'}${delivery.at ? ` · ${stepIsoToDisplay(delivery.at) || ''}` : ''}`);
+    else if(delivery.status === 'failed') lines.push('Delivery failed');
+    else lines.push('Delivery pending');
+  }
+  return lines.map(l => `<p class="step-marker">${esc(l)}</p>`).join('');
+}
+function stepAdminStepHtml(container, tenant, step, trackKey){
+  if(!step || !step.key) return '';
+  if(!journeyStepCanAct(tenant)) return '';
+  const markers = stepMarkerLinesHtml(step);
+  const last = stepAdminLastResult && stepAdminLastResult.step === step.key && stepAdminLastResult.container === container
+    ? `<p class="concierge-status step-admin-status">${esc(stepAdminLastResult.text)}</p>` : '';
+  const guide = stepGuideEntry(step.key);
+  if(!guide) return markers + last;
+  const open = stepGuideExpanded.get(container) === step.key;
+  const toggle = `<div class="step-guide-row"><button type="button" class="btn small ghost step-guide-toggle" data-step-guide="1" data-guide-container="${esc(container)}" data-guide-step="${esc(step.key)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="Step guide: ${esc(step.title || '')}">Guide</button></div>`;
+  if(!open) return markers + toggle + last;
+  return markers + toggle + stepGuideWidgetHtml(container, tenant, step, trackKey, guide) + last;
+}
+function stepGuideWidgetHtml(container, tenant, step, trackKey, guide){
+  const checks = `${guide.checks}${hubStepGuide && hubStepGuide.overrideCheckLine ? ` ${hubStepGuide.overrideCheckLine}` : ''}`;
+  return `<div class="step-guide"><div class="step-guide-block"><h4>Our SOP</h4><p>${esc(guide.sop)}</p></div><div class="step-guide-block"><h4>What the hub checks</h4><p>${esc(checks)}</p></div>${stepAdminActionsHtml(container, tenant, step, trackKey)}</div>`;
+}
+function stepAdminStatusMessage(){
+  if(stepAdminStateName === 'recorded' && stepAdminLastResult) return stepAdminLastResult.text;
+  return {
+    'ready': '',
+    'pending': 'Recording.',
+    'unauthorized': 'Secure access is not active, so this cannot be recorded yet.',
+    'failure': 'That could not be recorded. You can try again.',
+    'conflict': 'That step is already in that state.',
+  }[stepAdminStateName] || '';
+}
+function stepAdminActionsHtml(container, tenant, step, trackKey){
+  const form = stepGuideForm && stepGuideForm.container === container && stepGuideForm.step === step.key ? stepGuideForm : null;
+  if(form) return stepAdminFormHtml(form, step);
+  const doneBtn = step.status === 'done'
+    ? `<button type="button" class="btn small" data-step-act="reopen" data-act-container="${esc(container)}" data-act-tenant="${esc(tenant || '')}" data-act-track="${esc(trackKey || step.track || '')}" data-act-step="${esc(step.key)}">Reopen</button>`
+    : `<button type="button" class="btn small" data-step-act="done" data-act-container="${esc(container)}" data-act-tenant="${esc(tenant || '')}" data-act-track="${esc(trackKey || step.track || '')}" data-act-step="${esc(step.key)}">Mark done</button>`;
+  return `<div class="screen-actions step-admin-actions">${doneBtn}<button type="button" class="btn small ghost" data-step-act="bump" data-act-container="${esc(container)}" data-act-tenant="${esc(tenant || '')}" data-act-track="${esc(trackKey || step.track || '')}" data-act-step="${esc(step.key)}">Send to Delivery Engine</button></div>`;
+}
+function stepAdminFormHtml(form, step){
+  const status = `<p class="concierge-status step-admin-status" data-step-admin-state="${esc(stepAdminStateName)}">${esc(stepAdminStatusMessage())}</p>`;
+  const noteField = `<label class="quiet" for="stepAdminNote">Note (optional)</label><textarea id="stepAdminNote" rows="2"></textarea>`;
+  if(form.kind === 'done'){
+    const derivedDate = step.derived && step.date ? stepDisplayToIso(step.date) : null;
+    const today = new Date().toISOString().slice(0, 10);
+    return `<div class="concierge-form step-admin-form"><label class="quiet" for="stepAdminDate">Completion date</label><input type="date" id="stepAdminDate" value="${esc(derivedDate || today)}">${noteField}<div class="screen-actions"><button type="button" class="btn primary" data-step-act-confirm="1" ${stepAdminPending ? 'disabled' : ''}>Confirm</button><button type="button" class="btn ghost" data-step-act-cancel="1">Cancel</button></div>${status}</div>`;
+  }
+  if(form.kind === 'reopen'){
+    const denom = step.key === 'hqbuild.hq_live'
+      ? `<p>This step also carries the post-launch steps: reopening it removes First lead in, First lead worked, 25 leads reviewed, and Weekly board rhythm from the counted set until HQ is live again.</p>` : '';
+    return `<div class="concierge-form step-admin-form"><p>Reopen "${esc(step.title || '')}"? Its progress stops counting until it is completed again, and steps that were completed only because of it may revert.</p>${denom}${noteField}<div class="screen-actions"><button type="button" class="btn primary" data-step-act-confirm="1" ${stepAdminPending ? 'disabled' : ''}>Confirm reopen</button><button type="button" class="btn ghost" data-step-act-cancel="1">Cancel</button></div>${status}</div>`;
+  }
+  const delivery = step.delivery || null;
+  const openLine = delivery && delivery.delId && (delivery.status === 'sent' || delivery.status === 'bumped')
+    ? `<p>${esc(delivery.delId)} is already open for this step; sending again bumps it.</p>` : '';
+  return `<div class="concierge-form step-admin-form"><p>Send "${esc(step.title || '')}" to the Delivery Engine for a status check?</p>${openLine}${noteField}<div class="screen-actions"><button type="button" class="btn primary" data-step-act-confirm="1" ${stepAdminPending ? 'disabled' : ''}>Send</button><button type="button" class="btn ghost" data-step-act-cancel="1">Cancel</button></div>${status}</div>`;
+}
+function rerenderStepAdminSurface(container){
+  if(String(container || '').startsWith('board:')) renderFocus('admin-overview', activeSceneId());
+  else renderJourney();
+}
+function toggleStepGuide(container, stepKey){
+  if(stepGuideExpanded.get(container) === stepKey) stepGuideExpanded.delete(container);
+  else stepGuideExpanded.set(container, stepKey);
+  rerenderStepAdminSurface(container);
+}
+function openStepAdminForm(kind, container, tenant, track, stepKey){
+  stepGuideForm = { kind, container, tenant, track, step: stepKey, draftKey: newConciergeKey() };
+  stepAdminStateName = 'ready';
+  rerenderStepAdminSurface(container);
+}
+function cancelStepAdminForm(){
+  const container = stepGuideForm ? stepGuideForm.container : null;
+  stepGuideForm = null;
+  stepAdminStateName = 'ready';
+  if(container) rerenderStepAdminSurface(container);
+}
+async function submitStepAdminAction(fetchFn){
+  const form = stepGuideForm;
+  if(!form || stepAdminPending) return stepAdminStateName;
+  if(!journeyStepCanAct(form.tenant)){ stepAdminStateName = 'unauthorized'; rerenderStepAdminSurface(form.container); return stepAdminStateName; }
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch){ stepAdminStateName = 'failure'; rerenderStepAdminSurface(form.container); return stepAdminStateName; }
+  const noteField = $('stepAdminNote');
+  const note = noteField ? String(noteField.value || '').trim() : '';
+  let action;
+  let data;
+  if(form.kind === 'done'){
+    const dateField = $('stepAdminDate');
+    data = { track: form.track, step: form.step, done: true, date: dateField ? String(dateField.value || '') : '' };
+    action = 'journey.step.set';
+  } else if(form.kind === 'reopen'){
+    data = { track: form.track, step: form.step, done: false };
+    action = 'journey.step.set';
+  } else {
+    data = { track: form.track, step: form.step };
+    action = 'delivery.bump';
+  }
+  if(note) data.note = note;
+  stepAdminPending = true;
+  stepAdminStateName = 'pending';
+  rerenderStepAdminSurface(form.container);
+  try{
+    const cfg = authConfig();
+    const tenant = form.tenant || activeTenantSlug();
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/hub/writes`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${hubSessionToken}`, 'Content-Type': 'application/json', 'Idempotency-Key': form.draftKey },
+      body: JSON.stringify({ tenant, action, data })
+    });
+    let body = {};
+    try{ body = await res.json(); }catch(e){ body = {}; }
+    if(res.status === 201 || res.status === 200){
+      const receiptId = body.receipt && body.receipt.id ? body.receipt.id : '';
+      let text;
+      if(action === 'delivery.bump'){
+        const d = body.delivery || {};
+        if(d.status === 'sent') text = `Sent to Delivery Engine${d.delId ? ` · ${d.delId}` : ''}. Receipt ${receiptId}.`;
+        else if(d.status === 'bumped') text = `Bumped ${d.delId || 'the open Delivery Engine entry'}. Receipt ${receiptId}.`;
+        else text = `Recorded in the hub. Delivery to the queue is pending; the hourly pass retries it. Receipt ${receiptId}.`;
+      } else {
+        text = body.duplicate
+          ? `That was already recorded. Receipt ${receiptId}.`
+          : `Recorded. Receipt ${receiptId}.${body.tracker === 'pending' ? ' Tracker sync pending.' : ''}`;
+      }
+      stepAdminLastResult = { container: form.container, step: form.step, text };
+      stepAdminStateName = 'recorded';
+      stepGuideForm = null;
+      /* Rendered truth comes from the reload: the Board refetches
+         the overview, the hub refetches the tenant state, exactly
+         like the concept pick and circuit clients. */
+      if(form.container.startsWith('board:')){
+        await loadHubOverview(doFetch);
+        renderFocus('admin-overview', activeSceneId());
+      } else {
+        await loadHubState(activeTenantSlug(), doFetch);
+        renderJourney();
+      }
+    } else if(res.status === 401 || res.status === 403){
+      stepAdminStateName = 'unauthorized';
+      rerenderStepAdminSurface(form.container);
+    } else if(res.status === 409){
+      stepAdminStateName = 'conflict';
+      rerenderStepAdminSurface(form.container);
+    } else {
+      stepAdminStateName = 'failure';
+      rerenderStepAdminSurface(form.container);
+    }
+  }catch(e){
+    stepAdminStateName = 'failure';
+    rerenderStepAdminSurface(form.container);
+  }
+  stepAdminPending = false;
+  return stepAdminStateName;
+}
+function journeyProblemsHtml(){
+  if(!Array.isArray(hubJourneyProblems) || !hubJourneyProblems.length) return '';
+  const labels = { tracker_sync_failed: 'Tracker sync failed', tracker_row_ambiguous: 'Tracker row ambiguous', delivery_failed: 'Delivery failed' };
+  const rows = hubJourneyProblems.map(pr => `<p class="journey-problem"><strong>${esc(pr.tenant || '')}</strong> · ${esc(pr.step || '')} · ${esc(labels[pr.problem] || pr.problem || '')}</p>`).join('');
+  return `<article class="card journey-problems"><h2>Journey problems</h2>${rows}</article>`;
 }
 
 /* Concept approval surface v1 (2026-12-04,

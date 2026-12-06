@@ -367,3 +367,24 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .asset-phase[open] summary:after{transform:rotate(180deg)}
 .asset-phase-count{color:var(--muted);font-size:12px;font-weight:800;margin-left:auto}
 .asset-phase-body{padding:0 16px 16px}
+
+/* Admin per-step widget (2026-12-06, plan/ADMIN-JOURNEY-EDIT-
+   DESIGN.md Parts A/B/C): the Guide toggle row under a step, the
+   expanded guide card (SOP + what the hub checks + the admin
+   actions), the admin marker lines, and the overview's journey
+   problems card. Admin-only surfaces; the markup never renders
+   for a client role. Phone width: the widget is full-width inside
+   its column or world and the actions stack. */
+.step-marker{font-size:12px;color:var(--muted,#9fb2cc);margin:2px 0 0}
+.step-guide-row{margin:6px 0 2px}
+.step-guide{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:8px 0;background:rgba(255,255,255,.04)}
+.step-guide-block h4{margin:0 0 4px;font-size:13px;letter-spacing:.02em}
+.step-guide-block p{margin:0 0 10px;font-size:14px}
+.step-guide-block:last-of-type p{margin-bottom:6px}
+.step-admin-actions{margin-top:8px;flex-wrap:wrap}
+.step-admin-form{margin-top:8px}
+.step-admin-form input[type="date"]{width:100%;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.05);color:var(--text);padding:12px 14px;font:inherit}
+.step-admin-status{margin-top:8px}
+.journey-problems{margin-bottom:12px}
+.journey-problem{margin:4px 0;font-size:14px}
+@media(max-width:560px){.step-admin-actions .btn{flex:1 1 auto}}
