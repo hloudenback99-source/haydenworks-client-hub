@@ -1451,11 +1451,26 @@ function boardVisibleEntries(){
   const byName = (a, b) => String(a.name || a.tenant).localeCompare(String(b.name || b.tenant));
   const since = (e) => { const t = e.board && e.board.clientSince ? Date.parse(e.board.clientSince) : NaN; return Number.isNaN(t) ? null : t; };
   const pct = (e) => (e.board ? e.board.progress.percent : -1);
-  if(boardSortMode === 'oldest') list.sort((a, b) => ((since(a) ?? Number.POSITIVE_INFINITY) - (since(b) ?? Number.POSITIVE_INFINITY)) || byName(a, b));
-  else if(boardSortMode === 'progress-desc') list.sort((a, b) => (pct(b) - pct(a)) || byName(a, b));
+  if(boardSortMode === 'progress-desc') list.sort((a, b) => (pct(b) - pct(a)) || byName(a, b));
   else if(boardSortMode === 'progress-asc') list.sort((a, b) => (pct(a) - pct(b)) || byName(a, b));
   else if(boardSortMode === 'name') list.sort(byName);
-  else list.sort((a, b) => ((since(b) ?? Number.NEGATIVE_INFINITY) - (since(a) ?? Number.NEGATIVE_INFINITY)) || byName(a, b));
+  else {
+    /* Client-age sorts, Newest (the default) and Oldest (sort
+       fix, 2026-12-06): clientSince is the client's evidenced
+       start (the earliest dated completed step). A tenant with
+       no dated completed step carries null and sorts LAST in
+       both directions; dated ties and the dateless keep
+       served-directory order (the index tiebreak), never an
+       alphabetical shuffle. */
+    const dir = boardSortMode === 'oldest' ? 1 : -1;
+    list = list.map((e, i) => ({ e, i })).sort((x, y) => {
+      const a = since(x.e), b = since(y.e);
+      if(a == null && b == null) return x.i - y.i;
+      if(a == null) return 1;
+      if(b == null) return -1;
+      return dir * (a - b) || (x.i - y.i);
+    }).map(({ e }) => e);
+  }
   return list;
 }
 function boardStepWhen(step){
