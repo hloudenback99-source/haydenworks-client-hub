@@ -549,6 +549,80 @@ function whiteLabelGuideHtml(){
     : (g.checks ? [g.checks] : []);
   return `<div class="step-guide"><div class="step-guide-block"><h4>Our SOP</h4><p>${esc(g.sop)}</p></div><div class="step-guide-block"><h4>How to complete</h4>${stepGuideListHtml(items)}</div></div>`;
 }
+/* Completed-group collapse (Hayden, 2026-12-06): in the hub's
+   Full journey view and in the admin Board timeline, a track's
+   or column's completed steps form a group under a "Completed
+   · N" toggle. Groups start EXPANDED, exactly as both surfaces
+   rendered before the toggle existed; collapsing hides the
+   done rows in that group only. The choice is page memory
+   only (the session), keyed per track (hub:<track key>) or
+   per column (board:<tenant>): the same keys the step guide
+   uses for its containers, so collapsing a group also closes
+   a guide expanded on one of its steps, and the step stays
+   closed when the group expands again. The toggle is a plain
+   view control over rows already on screen: it carries no
+   admin data and renders the same for a client viewing their
+   own journey. Limited view never renders it (the Limited
+   list carries no completed group). */
+const completedCollapsedGroups = new Set();
+function isCompletedCollapsed(group){ return completedCollapsedGroups.has(group); }
+function getCompletedCollapsedGroups(){ return [...completedCollapsedGroups]; }
+function completedToggleHtml(group, count){
+  const open = !isCompletedCollapsed(group);
+  return `<button type="button" class="completed-toggle" data-completed-toggle="${esc(group)}" aria-expanded="${open ? 'true' : 'false'}">Completed · ${count}<span class="completed-chevron" aria-hidden="true">▾</span></button>`;
+}
+function completedGroupDoneKeys(group){
+  if(group.startsWith('board:')){
+    const entry = (Array.isArray(hubOverviewEntries) ? hubOverviewEntries : []).find(e => e.tenant === group.slice(6));
+    return entry ? boardHistorySteps(entry).map(s => s.key) : [];
+  }
+  if(group.startsWith('hub:')){
+    const entry = journeyTrackEntries().find(e => `hub:${e.track.key}` === group);
+    return entry ? entry.steps.filter(s => s && s.status === 'done').map(s => s.key) : [];
+  }
+  return [];
+}
+function toggleCompletedGroup(group){
+  if(!group) return;
+  if(completedCollapsedGroups.has(group)) completedCollapsedGroups.delete(group);
+  else {
+    completedCollapsedGroups.add(group);
+    /* Collapsing the group collapses any step widget open
+       inside it: the guide expansion (and an admin form riding
+       it) belongs to a row that is leaving the screen, so it
+       closes rather than reopening itself when the group
+       expands again. */
+    const doneKeys = completedGroupDoneKeys(group);
+    if(stepGuideExpanded.get(group) && doneKeys.includes(stepGuideExpanded.get(group))) stepGuideExpanded.delete(group);
+    if(stepGuideForm && stepGuideForm.container === group && doneKeys.includes(stepGuideForm.step)){ stepGuideForm = null; stepAdminStateName = 'ready'; }
+  }
+  if(group.startsWith('board:')) renderFocus('admin-overview', activeSceneId());
+  else renderJourney();
+}
+function journeyTrackStepsHtml(entry){
+  /* Full view only: the track's done steps sit behind the
+     Completed toggle, placed at the first done step's own
+     position in the list, so the visible order of the open
+     steps never changes and, with the group expanded, every
+     step renders in SOP order exactly as before. Collapsing
+     skips the done rows (a guide open on one was already
+     closed by toggleCompletedGroup). Tracks with no done
+     step, and the Limited view, render the plain list. */
+  const steps = Array.isArray(entry.steps) ? entry.steps : [];
+  const doneCount = steps.filter(s => s && s.status === 'done').length;
+  if(journeyViewMode !== 'full' || !doneCount) return steps.map(s => journeyStepHtml(s, entry)).join('');
+  const group = `hub:${entry.track.key}`;
+  const collapsed = isCompletedCollapsed(group);
+  const parts = [];
+  let togglePlaced = false;
+  for(const s of steps){
+    const isDone = !!(s && s.status === 'done');
+    if(isDone && !togglePlaced){ parts.push(completedToggleHtml(group, doneCount)); togglePlaced = true; }
+    if(isDone && collapsed) continue;
+    parts.push(journeyStepHtml(s, entry));
+  }
+  return parts.join('');
+}
 function journeyTrackWorldHtml(entry, index){
   const def = entry.track;
   const side = entry.state === 'locked' ? 'left' : index % 2 === 0 ? 'left' : 'right';
@@ -564,7 +638,7 @@ function journeyTrackWorldHtml(entry, index){
   (DATA.navigation || []).forEach(n => { navByScreen[n.screen] = n; });
   const chips = (def.screens || []).filter(s => navByScreen[s]).map(s => `<button type="button" class="journey-chip" data-screen="${esc(s)}">${esc(navByScreen[s].label)}</button>`).join('');
   const adjunct = HUB_ADJUNCT_TRACKS.includes(def.key) ? journeyAdjunctHtml() : '';
-  return `<div class="journey-world ${side} ${entry.state}" style="--acc:${def.accent}" data-journey-track="${esc(def.key)}"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon(medalIcon)}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(def.label)}</span><span class="journey-state">${stateLabel} · ${entry.done} of ${entry.total}</span></div><p class="journey-expect">${esc(def.expect)}</p><div class="journey-miles">${entry.steps.map(s => journeyStepHtml(s, entry)).join('')}</div>${adjunct}<div class="journey-chips">${chips}</div></div></div>`;
+  return `<div class="journey-world ${side} ${entry.state}" style="--acc:${def.accent}" data-journey-track="${esc(def.key)}"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon(medalIcon)}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(def.label)}</span><span class="journey-state">${stateLabel} · ${entry.done} of ${entry.total}</span></div><p class="journey-expect">${esc(def.expect)}</p><div class="journey-miles">${journeyTrackStepsHtml(entry)}</div>${adjunct}<div class="journey-chips">${chips}</div></div></div>`;
 }
 function journeyHeroHtml(entries){
   const next = journeyNextStep(entries);
@@ -842,6 +916,7 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-board-phase]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setBoardPhaseFilter(sel.value); }); });
   document.querySelectorAll('[data-board-attention]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setBoardAttentionFilter(sel.value); }); });
   document.querySelectorAll('[data-board-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleBoardColumn(btn.dataset.boardToggle); }); });
+  document.querySelectorAll('[data-completed-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleCompletedGroup(btn.dataset.completedToggle || ''); }); });
   document.querySelectorAll('[data-step-guide]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1';
     /* The toggle control is the step's own title row. Drag
        discrimination (Hayden's standing swipe-plus-drag rule):
@@ -1590,8 +1665,15 @@ function boardTimelineHtml(entry){
   }
   const history = boardHistorySteps(entry);
   if(history.length){
-    parts.push('<div class="board-history-label">Completed</div>');
-    for(const s of history) parts.push(boardStepHtml(s, 'done', entry.tenant));
+    /* The completed history is a collapsible group (Hayden,
+       2026-12-06): the "Completed · N" toggle heads it, and
+       collapsing hides the done rows in this column only;
+       Now/Next and the remaining-sequence expand are
+       unaffected. */
+    parts.push(completedToggleHtml(`board:${entry.tenant}`, history.length));
+    if(!isCompletedCollapsed(`board:${entry.tenant}`)){
+      for(const s of history) parts.push(boardStepHtml(s, 'done', entry.tenant));
+    }
   }
   return parts.join('');
 }
