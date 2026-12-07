@@ -897,7 +897,9 @@ function renderBase(){
      Funded's dashboard read "GBrands Lite Client Hub".
      package_name itself is unchanged and stays in the state as
      package data; only the heading's source field changes. */
-  $('packageTitle').textContent = `${DATA.client.client_name} Client Hub`;
+  /* Hayden (2026-12-06): the heading is the brand name alone;
+     the " Client Hub" suffix after it goes away. */
+  $('packageTitle').textContent = `${DATA.client.client_name}`;
   $('clientMessage').textContent = DATA.current_state.client_message;
   $('phaseName').textContent = DATA.current_state.phase.replace('-', ' ');
   $('stepName').textContent = DATA.current_state.status_label;
