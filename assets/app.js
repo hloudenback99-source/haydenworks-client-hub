@@ -956,7 +956,9 @@ function bindDynamicActions(){
     strip.addEventListener('pointerup', () => { boardDragRelease(strip); });
     strip.addEventListener('pointercancel', () => { boardDragRelease(strip); });
     strip.addEventListener('click', (ev) => { if(boardDragClickGuard(strip)){ ev.preventDefault(); ev.stopPropagation(); } }, true);
+    bindBoardResizeHook();
     updateBoardNavButtons(strip);
+    boardNavRefreshSoon();
   });
   document.querySelectorAll('[data-completed-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleCompletedGroup(btn.dataset.completedToggle || ''); }); });
   document.querySelectorAll('[data-step-guide]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1';
@@ -997,6 +999,10 @@ function setFocus(title, kicker, subtitle, body){
   $('focusBody').innerHTML = body;
   bindDynamicActions();
   showScene('scene-focus');
+  /* The bind above measured any board strip while this scene
+     was still hidden (all metrics 0, both chevrons disabled);
+     re-measure now that the scene is shown and laid out. */
+  boardNavRefreshSoon();
   focusEl($('focusTitle'));
 }
 function renderFocus(screen, origin){
@@ -1752,7 +1758,29 @@ function boardHtml(){
    strip: boardColumnStep measures the first column (the CSS
    contract, 264px column + 12px row gap, is the fallback),
    boardScrollTarget clamps the destination to the strip's
-   ends, and boardNavState reports which ends are reached. */
+   ends, and boardNavState reports which ends are reached.
+   LIVE FAILURE AND FIX (2026-12-06, lane owner's real-browser
+   check of the first ship): the chevrons rendered permanently
+   disabled and the next chevron sat at the far end of the
+   content. Root cause was layout, not these helpers: the
+   focus shell is a grid whose single implicit column sized
+   to the board's max-content, so .focus-body, .board-wrap,
+   and the strip itself grew to the full content width
+   (measured 4,658px in a 1,174px shell), the strip never
+   overflowed (scrollWidth == clientWidth), the scene became
+   the horizontal scroller instead, and state computed at
+   bind time (scene still display:none) read the same
+   no-overflow. Fixed at the root in styles.css
+   (.focus-shell gets grid-template-columns:minmax(0,1fr)
+   and .focus-body gets min-width:0, so the strip is
+   constrained to the shell and overflows for real). The
+   board row itself carries width:max-content and 56px of
+   inline padding at both ends, which makes those gutters
+   part of the scrollable content and keeps the first and
+   last columns clear of the mid-height chevrons at both
+   scroll ends. The nav state is re-measured after the
+   scene shows, on scroll, on resize, and after paging
+   (boardNavRefreshSoon). */
 const BOARD_COLUMN_FALLBACK_PX = 264;
 const BOARD_COLUMN_GAP_PX = 12;
 function boardColumnStep(strip){
@@ -1781,7 +1809,28 @@ function scrollBoardBy(dir, strip){
   if(!el) return null;
   el.scrollLeft = boardScrollTarget(el, dir);
   updateBoardNavButtons(el);
+  boardNavRefreshSoon();
   return el.scrollLeft;
+}
+/* Nav state must be (re)measured only once the strip is laid
+   out: setFocus binds (and measures) while the focus scene is
+   still display:none, where every metric reads 0 and both
+   chevrons compute as disabled, and a viewport resize changes
+   the overflow without any scroll event. This schedules the
+   same measurement for the next frame, when layout is real;
+   in non-browser hosts it runs immediately. The window resize
+   hook is bound once, the first time a strip is bound. */
+function boardNavRefreshSoon(){
+  if(typeof requestAnimationFrame === 'function'){ requestAnimationFrame(() => { updateBoardNavButtons(); }); }
+  else { updateBoardNavButtons(); }
+}
+let boardResizeHookBound = false;
+function bindBoardResizeHook(){
+  if(boardResizeHookBound) return;
+  boardResizeHookBound = true;
+  if(typeof window !== 'undefined' && window && typeof window.addEventListener === 'function'){
+    window.addEventListener('resize', () => { updateBoardNavButtons(); });
+  }
 }
 function updateBoardNavButtons(strip){
   if(typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
