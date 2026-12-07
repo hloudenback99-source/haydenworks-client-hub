@@ -1854,7 +1854,15 @@ function updateBoardNavButtons(strip){
    starts on a form field starts no drag at all (text
    selection in the step admin form keeps working). Touch
    keeps its native swipe scroll; the pointer handlers cover
-   mouse and pen drags. */
+   mouse and pen drags.
+   NO POINTER CAPTURE ON PRESS (2026-12-06 live fix): taking
+   capture in boardDragPress retargets the whole gesture,
+   including the release click, to the strip element, so a
+   clean tap's click never reaches the title rows' and
+   toggles' own listeners and every control inside the strip
+   goes dead. Capture is taken only in boardDragMove, at the
+   moment a gesture becomes a real drag, so the drag tracks
+   smoothly while a tap stays a normal click on its target. */
 let boardDrag = null;
 let boardDragGuardUntil = 0;
 function boardDragPress(strip, ev){
@@ -1862,16 +1870,25 @@ function boardDragPress(strip, ev){
   if(ev.pointerType === 'mouse' && Number.isFinite(ev.button) && ev.button !== 0) return false;
   const t = ev.target;
   if(t && typeof t.closest === 'function' && t.closest('input, textarea, select')) return false;
-  boardDrag = { strip, startX: ev.clientX, startLeft: strip.scrollLeft || 0, dragged: false };
-  if(typeof strip.setPointerCapture === 'function' && ev.pointerId !== undefined){
-    try { strip.setPointerCapture(ev.pointerId); } catch(e) { /* capture is a nicety, not a requirement */ }
-  }
+  boardDrag = { strip, startX: ev.clientX, startLeft: strip.scrollLeft || 0, dragged: false, pointerId: ev.pointerId, captured: false };
   return true;
 }
 function boardDragMove(strip, ev){
   if(!boardDrag || boardDrag.strip !== strip || !ev || !Number.isFinite(ev.clientX)) return false;
   const dx = ev.clientX - boardDrag.startX;
-  if(Math.abs(dx) > 6) boardDrag.dragged = true;
+  if(Math.abs(dx) > 6 && !boardDrag.dragged){
+    boardDrag.dragged = true;
+    /* The gesture is a drag now, and only now: take pointer
+       capture so the strip keeps receiving the move/up events
+       even if the pointer leaves it. Capture taken at press
+       time would retarget a clean tap's click to the strip
+       and kill the controls inside it (see the block comment
+       above); capture taken here only affects a gesture whose
+       click the guard below swallows anyway. */
+    if(!boardDrag.captured && typeof strip.setPointerCapture === 'function' && boardDrag.pointerId !== undefined){
+      try { strip.setPointerCapture(boardDrag.pointerId); boardDrag.captured = true; } catch(e) { /* capture is a nicety, not a requirement */ }
+    }
+  }
   if(boardDrag.dragged){
     strip.scrollLeft = Math.min(boardScrollMax(strip), Math.max(0, boardDrag.startLeft - dx));
     if(strip.classList && typeof strip.classList.add === 'function') strip.classList.add('board-dragging');
