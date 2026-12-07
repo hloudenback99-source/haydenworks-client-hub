@@ -369,15 +369,22 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .asset-phase-body{padding:0 16px 16px}
 
 /* Admin per-step widget (2026-12-06, plan/ADMIN-JOURNEY-EDIT-
-   DESIGN.md Parts A/B/C): the Guide toggle row under a step, the
-   expanded guide card (SOP + what the hub checks + the admin
-   actions), the admin marker lines, and the overview's journey
-   problems card. Admin-only surfaces; the markup never renders
-   for a client role. Phone width: the widget is full-width inside
-   its column or world and the actions stack. */
+   DESIGN.md Parts A/B/C): the step's own title row as the Guide
+   toggle (Hayden, 2026-12-06 live review: no separate Guide
+   button under the step), the expanded guide card (SOP + the
+   How to complete checklist + the admin actions), the admin
+   marker lines, and the overview's journey problems card.
+   Admin-only surfaces; the markup never renders for a client
+   role. Phone width: the widget is full-width inside its
+   column or world and the actions stack. */
 .step-marker{font-size:12px;color:var(--muted,#9fb2cc);margin:2px 0 0}
-.step-guide-row{margin:6px 0 2px}
+.step-guide-title{cursor:pointer}
+.step-guide-title .step-guide-chevron{display:inline-block;font-size:10px;color:var(--muted);transition:transform .15s ease}
+.step-guide-title[aria-expanded="true"] .step-guide-chevron{transform:rotate(180deg)}
 .step-guide{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:8px 0;background:rgba(255,255,255,.04)}
+.step-guide-list{list-style:none;margin:0 0 6px;padding:0}
+.step-guide-list li{position:relative;padding-left:22px;margin:0 0 6px;font-size:14px}
+.step-guide-list li:before{content:"";position:absolute;left:0;top:3px;width:11px;height:11px;border:1.5px solid var(--muted);border-radius:3px}
 .step-guide-block h4{margin:0 0 4px;font-size:13px;letter-spacing:.02em}
 .step-guide-block p{margin:0 0 10px;font-size:14px}
 .step-guide-block:last-of-type p{margin-bottom:6px}

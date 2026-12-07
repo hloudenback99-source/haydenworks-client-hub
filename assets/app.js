@@ -453,12 +453,14 @@ function journeyStepHtml(step, entry){
   /* Admin per-step widget (2026-12-06, plan/ADMIN-JOURNEY-EDIT-
      DESIGN.md Parts A/B/C): in the Full journey view only (the
      Limited hero carries no admin actions in v1, D-A3), an admin
-     sees the step's admin markers, its Guide toggle, and the
-     expanded guide widget with the step actions. Clients never
-     see any of it: their served state carries no annotations and
-     the gate below is admin-only. */
+     sees the step's admin markers and the expanded guide widget
+     with the step actions; the step's own title row is the
+     Guide toggle (Hayden, 2026-12-06 live review). Clients
+     never see any of it: their served state carries no
+     annotations and the gate below is admin-only. */
   const admin = journeyViewMode === 'full' ? stepAdminStepHtml(`hub:${entry.track.key}`, hubActiveTenant, step, entry.track.key) : '';
-  return `<div class="journey-mile ${status}"><span class="journey-mile-title"><span class="journey-dot"></span>${esc(step ? step.title : '')}</span>${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>${journeyStepVideoHtml(step)}${journeyStepActionHtml(step, entry.track.key)}${admin}`;
+  const guideAttrs = journeyViewMode === 'full' ? stepGuideAttrs(`hub:${entry.track.key}`, hubActiveTenant, step && step.key) : '';
+  return `<div class="journey-mile ${status}${guideAttrs ? ' step-guide-title' : ''}"${guideAttrs}><span class="journey-mile-title"><span class="journey-dot"></span>${esc(step ? step.title : '')}${stepGuideChevron(guideAttrs)}</span>${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>${journeyStepVideoHtml(step)}${journeyStepActionHtml(step, entry.track.key)}${admin}`;
 }
 function journeyAdjunctHtml(){
   const adj = DATA.journey && DATA.journey.helpdesk_adjunct;
@@ -518,20 +520,34 @@ function journeyWhiteLabelBodyHtml(entry){
   const chip = eligible && entry.trackStatus !== 'not_eligible'
     ? `<div class="journey-chips"><button type="button" class="journey-chip" data-screen="circuit">Open the Circuit</button></div>` : '';
   /* The White Label track-level guide (design C5): no steps, so
-     no Part A/B actions; the Guide toggle expands the track's
-     SOP and gate checks for an admin. */
+     no Part A/B actions; the track name in the card head is the
+     Guide toggle and expands the track's SOP and completion
+     checklist for an admin. */
   const guide = journeyViewMode === 'full' ? whiteLabelGuideHtml() : '';
   return `<p class="journey-expect">${esc(line)}</p>${next ? `<p class="journey-expect">Next suggested partner: ${esc(next.name)}</p>` : ''}${chip}${guide}`;
+}
+/* The White Label guide's toggle control is the track name in
+   the world card head (Hayden, 2026-12-06 live review, same
+   rule as the step rows): whiteLabelGuideAttrs returns the
+   attribute string the card head carries when the guide may be
+   expanded, else ''. The guide has no override line item: its
+   state is derived, never set by hand. */
+function whiteLabelGuideAttrs(){
+  if(journeyViewMode !== 'full') return '';
+  if(!journeyStepCanAct(hubActiveTenant)) return '';
+  if(!(hubStepGuide && hubStepGuide.whiteLabel)) return '';
+  const open = stepGuideExpanded.get('hub:white_label') === 'white_label';
+  return ` data-step-guide="1" data-guide-container="hub:white_label" data-guide-step="white_label" role="button" tabindex="0" aria-expanded="${open ? 'true' : 'false'}"`;
 }
 function whiteLabelGuideHtml(){
   if(!journeyStepCanAct(hubActiveTenant)) return '';
   const g = hubStepGuide && hubStepGuide.whiteLabel;
   if(!g) return '';
-  const container = 'hub:white_label';
-  const open = stepGuideExpanded.get(container) === 'white_label';
-  const toggle = `<div class="step-guide-row"><button type="button" class="btn small ghost step-guide-toggle" data-step-guide="1" data-guide-container="${esc(container)}" data-guide-step="white_label" aria-expanded="${open ? 'true' : 'false'}">Guide</button></div>`;
-  if(!open) return toggle;
-  return `${toggle}<div class="step-guide"><div class="step-guide-block"><h4>Our SOP</h4><p>${esc(g.sop)}</p></div><div class="step-guide-block"><h4>What the hub checks</h4><p>${esc(g.checks)}</p></div></div>`;
+  if(stepGuideExpanded.get('hub:white_label') !== 'white_label') return '';
+  const items = Array.isArray(g.complete)
+    ? g.complete.filter(i => typeof i === 'string' && i.trim())
+    : (g.checks ? [g.checks] : []);
+  return `<div class="step-guide"><div class="step-guide-block"><h4>Our SOP</h4><p>${esc(g.sop)}</p></div><div class="step-guide-block"><h4>How to complete</h4>${stepGuideListHtml(items)}</div></div>`;
 }
 function journeyTrackWorldHtml(entry, index){
   const def = entry.track;
@@ -540,7 +556,8 @@ function journeyTrackWorldHtml(entry, index){
   const here = entry.state === 'current' && def.key !== 'white_label' ? `<div class="journey-here"><div class="journey-avatar">${esc(journeyInitials())}</div><div class="journey-here-tag">You are here</div></div>` : '';
   if(def.key === 'white_label'){
     const stateLabel = { not_eligible: 'Not active', gates_unmet: 'Gate open', gathering_site: 'Getting your website', circuit_active: 'Open', awaiting_links: 'Collecting links', post_in_progress: 'Wiring in progress', routes_live: 'Routes live' }[entry.trackStatus] || 'Not active';
-    return `<div class="journey-world ${side} ${entry.state}" style="--acc:${def.accent}" data-journey-track="white_label"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon('link')}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(def.label)}</span><span class="journey-state">${esc(stateLabel)}</span></div>${journeyWhiteLabelBodyHtml(entry)}</div></div>`;
+    const wlGuideAttrs = whiteLabelGuideAttrs();
+    return `<div class="journey-world ${side} ${entry.state}" style="--acc:${def.accent}" data-journey-track="white_label"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon('link')}</div></div><div class="journey-card"><div class="journey-card-head${wlGuideAttrs ? ' step-guide-title' : ''}"${wlGuideAttrs}><span class="journey-name">${esc(def.label)}${stepGuideChevron(wlGuideAttrs)}</span><span class="journey-state">${esc(stateLabel)}</span></div>${journeyWhiteLabelBodyHtml(entry)}</div></div>`;
   }
   const stateLabel = entry.state === 'done' ? 'Complete' : entry.state === 'current' ? 'In progress' : 'Ahead';
   const navByScreen = {};
@@ -826,14 +843,23 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-board-attention]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setBoardAttentionFilter(sel.value); }); });
   document.querySelectorAll('[data-board-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleBoardColumn(btn.dataset.boardToggle); }); });
   document.querySelectorAll('[data-step-guide]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1';
-    /* Drag discrimination (Hayden's standing swipe-plus-drag
-       rule): a press that travels is a scroll or drag, not a
-       tap, and must not toggle the guide. Keyboard activation
-       carries no pointer travel and always toggles. */
+    /* The toggle control is the step's own title row. Drag
+       discrimination (Hayden's standing swipe-plus-drag rule):
+       a press that travels is a scroll or drag, not a tap, and
+       must not toggle the guide (stepGuideClickToggles). The
+       row is a div with button semantics, so Enter and Space
+       activate it from the keyboard; a native button element
+       would fire its own click for those keys and is left to
+       do so. */
     btn.addEventListener('pointerdown', (ev) => { btn.dataset.px = String(ev.clientX ?? ''); btn.dataset.py = String(ev.clientY ?? ''); });
     btn.addEventListener('click', (ev) => {
-      const px = Number(btn.dataset.px), py = Number(btn.dataset.py);
-      if(Number.isFinite(px) && ev && Number.isFinite(ev.clientX) && (Math.abs(ev.clientX - px) > 6 || Math.abs(ev.clientY - py) > 6)) return;
+      if(!stepGuideClickToggles(btn, ev)) return;
+      toggleStepGuide(btn.dataset.guideContainer || '', btn.dataset.guideStep || '');
+    });
+    btn.addEventListener('keydown', (ev) => {
+      if(btn.tagName === 'BUTTON') return;
+      if(ev.key !== 'Enter' && ev.key !== ' ') return;
+      ev.preventDefault();
       toggleStepGuide(btn.dataset.guideContainer || '', btn.dataset.guideStep || '');
     }); });
   document.querySelectorAll('[data-step-act]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openStepAdminForm(btn.dataset.stepAct || '', btn.dataset.actContainer || '', btn.dataset.actTenant || '', btn.dataset.actTrack || '', btn.dataset.actStep || ''); }); });
@@ -1526,7 +1552,11 @@ function boardStepHtml(step, kind, tenant){
   const tag = kind === 'now' ? '<span class="board-step-tag">Now</span>' : kind === 'next' ? '<span class="board-step-tag">Next</span>' : '';
   const when = boardStepWhen(step);
   const admin = tenant ? stepAdminStepHtml(`board:${tenant}`, tenant, step, step.track) : '';
-  return `<div class="journey-mile ${cls} board-mile"><span class="journey-mile-title"><span class="journey-dot"></span>${esc(step.title || '')}</span>${tag}${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>${admin}`;
+  /* The step's own title row is the Guide toggle (Hayden,
+     2026-12-06 live review), same as the hub's Full journey
+     view; the expanded widget renders beneath the row. */
+  const guideAttrs = tenant ? stepGuideAttrs(`board:${tenant}`, tenant, step && step.key) : '';
+  return `<div class="journey-mile ${cls} board-mile${guideAttrs ? ' step-guide-title' : ''}"${guideAttrs}><span class="journey-mile-title"><span class="journey-dot"></span>${esc(step.title || '')}${stepGuideChevron(guideAttrs)}</span>${tag}${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>${admin}`;
 }
 function boardHistorySteps(entry){
   /* Completed history, most recent first: dated steps by date
@@ -2430,10 +2460,12 @@ async function submitConciergeInquiry(fetchFn, message, options){
    DESIGN.md Parts A, B, and C): the Guide toggle on journey step
    rows in the admin surfaces (Board timeline steps, and the
    opened hub's Full journey view), the expanded guide (our SOP,
-   what the hub checks), and inside it the admin actions: Mark
-   done / Reopen (journey.step.set) and Send to Delivery Engine
-   (delivery.bump). Rules it cannot break, mirroring the concept
-   pick client:
+   the How to complete checklist), and inside it the admin
+   actions: Mark done / Reopen (journey.step.set) and Send to
+   Delivery Engine (delivery.bump). The toggle control is the
+   step's own title row (Hayden, 2026-12-06 live review), not a
+   separate Guide button. Rules it cannot break, mirroring the
+   concept pick client:
    - Everything renders only for an admin membership on the
      tenant, with the write contract present; the guide content
      itself arrives only on admin responses (the server sends no
@@ -2464,6 +2496,25 @@ function journeyStepCanAct(tenant){
 function getStepAdminState(){ return stepAdminStateName; }
 function stepGuideEntry(stepKey){
   return hubStepGuide && hubStepGuide.steps ? hubStepGuide.steps[stepKey] || null : null;
+}
+/* The step guide's toggle control is the step's own title row
+   (Hayden, 2026-12-06 live review: the milestone name itself is
+   the widget that is tapped to expand the info, not a separate
+   Guide button beneath the step). stepGuideAttrs returns the
+   attribute string the title row carries when this viewer may
+   expand the step's guide, else ''. The row is a div carrying
+   button semantics (role, tabindex) with aria-expanded on the
+   control itself; the [data-step-guide] binding activates it by
+   tap (drag-discriminated) and by Enter / Space. Clients never
+   receive the attributes: the gate is admin-only and the guide
+   content itself only arrives on admin responses. */
+function stepGuideAttrs(container, tenant, stepKey){
+  if(!stepKey || !journeyStepCanAct(tenant) || !stepGuideEntry(stepKey)) return '';
+  const open = stepGuideExpanded.get(container) === stepKey;
+  return ` data-step-guide="1" data-guide-container="${esc(container)}" data-guide-step="${esc(stepKey)}" role="button" tabindex="0" aria-expanded="${open ? 'true' : 'false'}"`;
+}
+function stepGuideChevron(attrs){
+  return attrs ? '<span class="step-guide-chevron" aria-hidden="true">▾</span>' : '';
 }
 function stepDisplayToIso(display){
   const m = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{4})$/.exec(String(display || '').trim());
@@ -2503,14 +2554,35 @@ function stepAdminStepHtml(container, tenant, step, trackKey){
     ? `<p class="concierge-status step-admin-status">${esc(stepAdminLastResult.text)}</p>` : '';
   const guide = stepGuideEntry(step.key);
   if(!guide) return markers + last;
+  /* No toggle button here (Hayden, 2026-12-06 live review):
+     the step's own title row is the toggle (stepGuideAttrs,
+     rendered by the row's owner); this block renders the
+     markers and, when the step is expanded, the guide widget
+     beneath the row. */
   const open = stepGuideExpanded.get(container) === step.key;
-  const toggle = `<div class="step-guide-row"><button type="button" class="btn small ghost step-guide-toggle" data-step-guide="1" data-guide-container="${esc(container)}" data-guide-step="${esc(step.key)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="Step guide: ${esc(step.title || '')}">Guide</button></div>`;
-  if(!open) return markers + toggle + last;
-  return markers + toggle + stepGuideWidgetHtml(container, tenant, step, trackKey, guide) + last;
+  if(!open) return markers + last;
+  return markers + stepGuideWidgetHtml(container, tenant, step, trackKey, guide) + last;
+}
+/* The completion checklist for a guide entry (Hayden,
+   2026-12-06): the entry's complete array (the real-world
+   actions, then the registration evidence the hub requires),
+   with the payload's override line riding as the final item
+   (the admin Mark done route). A pre-checklist payload that
+   still carries the old checks paragraph renders it as a
+   single item, so the widget survives either serve order. */
+function stepGuideItems(guide){
+  const base = Array.isArray(guide.complete)
+    ? guide.complete.filter(i => typeof i === 'string' && i.trim())
+    : (guide.checks ? [guide.checks] : []);
+  const extra = hubStepGuide && hubStepGuide.overrideCheckLine ? [hubStepGuide.overrideCheckLine] : [];
+  return [...base, ...extra];
+}
+function stepGuideListHtml(items){
+  if(!items.length) return '';
+  return `<ul class="step-guide-list">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
 }
 function stepGuideWidgetHtml(container, tenant, step, trackKey, guide){
-  const checks = `${guide.checks}${hubStepGuide && hubStepGuide.overrideCheckLine ? ` ${hubStepGuide.overrideCheckLine}` : ''}`;
-  return `<div class="step-guide"><div class="step-guide-block"><h4>Our SOP</h4><p>${esc(guide.sop)}</p></div><div class="step-guide-block"><h4>What the hub checks</h4><p>${esc(checks)}</p></div>${stepAdminActionsHtml(container, tenant, step, trackKey)}</div>`;
+  return `<div class="step-guide"><div class="step-guide-block"><h4>Our SOP</h4><p>${esc(guide.sop)}</p></div><div class="step-guide-block"><h4>How to complete</h4>${stepGuideListHtml(stepGuideItems(guide))}</div>${stepAdminActionsHtml(container, tenant, step, trackKey)}</div>`;
 }
 function stepAdminStatusMessage(){
   if(stepAdminStateName === 'recorded' && stepAdminLastResult) return stepAdminLastResult.text;
@@ -2556,6 +2628,19 @@ function toggleStepGuide(container, stepKey){
   if(stepGuideExpanded.get(container) === stepKey) stepGuideExpanded.delete(container);
   else stepGuideExpanded.set(container, stepKey);
   rerenderStepAdminSurface(container);
+}
+/* Drag discrimination for the title-row toggle (Hayden's
+   standing swipe-plus-drag rule): a press that travels is a
+   scroll or drag, not a tap, and must not toggle the guide.
+   The binding records the pointerdown point on the control;
+   a click whose point moved more than a few px from it is a
+   drag. Keyboard activation records no pointer point (and a
+   keyboard click carries no travel), so it always toggles. */
+function stepGuideClickToggles(btn, ev){
+  const px = Number(btn && btn.dataset ? btn.dataset.px : NaN);
+  const py = Number(btn && btn.dataset ? btn.dataset.py : NaN);
+  if(!Number.isFinite(px) || !Number.isFinite(py) || !ev || !Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) return true;
+  return Math.abs(ev.clientX - px) <= 6 && Math.abs(ev.clientY - py) <= 6;
 }
 function openStepAdminForm(kind, container, tenant, track, stepKey){
   stepGuideForm = { kind, container, tenant, track, step: stepKey, draftKey: newConciergeKey() };
