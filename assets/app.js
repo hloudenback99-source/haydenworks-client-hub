@@ -552,21 +552,40 @@ function whiteLabelGuideHtml(){
 /* Completed-group collapse (Hayden, 2026-12-06): in the hub's
    Full journey view and in the admin Board timeline, a track's
    or column's completed steps form a group under a "Completed
-   · N" toggle. Groups start EXPANDED, exactly as both surfaces
-   rendered before the toggle existed; collapsing hides the
-   done rows in that group only. The choice is page memory
-   only (the session), keyed per track (hub:<track key>) or
-   per column (board:<tenant>): the same keys the step guide
-   uses for its containers, so collapsing a group also closes
-   a guide expanded on one of its steps, and the step stays
-   closed when the group expands again. The toggle is a plain
-   view control over rows already on screen: it carries no
-   admin data and renders the same for a client viewing their
-   own journey. Limited view never renders it (the Limited
-   list carries no completed group). */
+   · N" toggle; collapsing hides the done rows in that group
+   only. The choice is page memory only (the session), keyed
+   per track (hub:<track key>) or per column (board:<tenant>):
+   the same keys the step guide uses for its containers, so
+   collapsing a group also closes a guide expanded on one of
+   its steps, and the step stays closed when the group expands
+   again. The toggle is a plain view control over rows already
+   on screen: it carries no admin data and renders the same for
+   a client viewing their own journey. Limited view never
+   renders it (the Limited list carries no completed group).
+   DEFAULTS (Hayden, 2026-12-06 evening live review): in ADMIN
+   view a group starts COLLAPSED. That is every Board group
+   (the overview is an admin-only surface) and every hub group
+   while the viewer holds an admin membership on the open hub
+   (journeyStepCanAct). A client session keeps the expanded
+   start both surfaces originally shipped with. A manual
+   toggle in the session always wins over the default: the
+   two sets below record the explicit choices (an explicit
+   collapse, an explicit expansion), and isCompletedCollapsed
+   consults them before the default. */
 const completedCollapsedGroups = new Set();
-function isCompletedCollapsed(group){ return completedCollapsedGroups.has(group); }
+const completedExpandedGroups = new Set();
+function completedDefaultCollapsed(group){
+  if(group.startsWith('board:')) return true;
+  if(group.startsWith('hub:')) return journeyStepCanAct(hubActiveTenant);
+  return false;
+}
+function isCompletedCollapsed(group){
+  if(completedExpandedGroups.has(group)) return false;
+  if(completedCollapsedGroups.has(group)) return true;
+  return completedDefaultCollapsed(group);
+}
 function getCompletedCollapsedGroups(){ return [...completedCollapsedGroups]; }
+function getCompletedExpandedGroups(){ return [...completedExpandedGroups]; }
 function completedToggleHtml(group, count){
   const open = !isCompletedCollapsed(group);
   return `<button type="button" class="completed-toggle" data-completed-toggle="${esc(group)}" aria-expanded="${open ? 'true' : 'false'}">Completed · ${count}<span class="completed-chevron" aria-hidden="true">▾</span></button>`;
@@ -584,8 +603,13 @@ function completedGroupDoneKeys(group){
 }
 function toggleCompletedGroup(group){
   if(!group) return;
-  if(completedCollapsedGroups.has(group)) completedCollapsedGroups.delete(group);
-  else {
+  /* The toggle flips the EFFECTIVE state (default included)
+     and records the outcome as the session's explicit choice,
+     so the viewer's pick wins over the default from here on. */
+  const collapse = !isCompletedCollapsed(group);
+  completedCollapsedGroups.delete(group);
+  completedExpandedGroups.delete(group);
+  if(collapse){
     completedCollapsedGroups.add(group);
     /* Collapsing the group collapses any step widget open
        inside it: the guide expansion (and an admin form riding
@@ -595,6 +619,8 @@ function toggleCompletedGroup(group){
     const doneKeys = completedGroupDoneKeys(group);
     if(stepGuideExpanded.get(group) && doneKeys.includes(stepGuideExpanded.get(group))) stepGuideExpanded.delete(group);
     if(stepGuideForm && stepGuideForm.container === group && doneKeys.includes(stepGuideForm.step)){ stepGuideForm = null; stepAdminStateName = 'ready'; }
+  } else {
+    completedExpandedGroups.add(group);
   }
   if(group.startsWith('board:')) renderFocus('admin-overview', activeSceneId());
   else renderJourney();
@@ -916,6 +942,22 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-board-phase]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setBoardPhaseFilter(sel.value); }); });
   document.querySelectorAll('[data-board-attention]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setBoardAttentionFilter(sel.value); }); });
   document.querySelectorAll('[data-board-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleBoardColumn(btn.dataset.boardToggle); }); });
+  document.querySelectorAll('[data-board-scroll]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { scrollBoardBy(Number(btn.dataset.boardScroll || 0)); }); });
+  document.querySelectorAll('.board-scroll').forEach(strip => { if(strip.dataset.hubBound) return; strip.dataset.hubBound = '1';
+    /* Side-scroll navigation (see the helpers at boardHtml):
+       the chevron buttons' dim state tracks the strip's ends
+       on scroll and on render; the pointer handlers give the
+       strip drag-to-scroll, and the capture-phase click
+       listener swallows the one click a finished drag would
+       otherwise fire into whatever it started on. */
+    strip.addEventListener('scroll', () => { updateBoardNavButtons(strip); }, { passive: true });
+    strip.addEventListener('pointerdown', (ev) => { boardDragPress(strip, ev); });
+    strip.addEventListener('pointermove', (ev) => { boardDragMove(strip, ev); });
+    strip.addEventListener('pointerup', () => { boardDragRelease(strip); });
+    strip.addEventListener('pointercancel', () => { boardDragRelease(strip); });
+    strip.addEventListener('click', (ev) => { if(boardDragClickGuard(strip)){ ev.preventDefault(); ev.stopPropagation(); } }, true);
+    updateBoardNavButtons(strip);
+  });
   document.querySelectorAll('[data-completed-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleCompletedGroup(btn.dataset.completedToggle || ''); }); });
   document.querySelectorAll('[data-step-guide]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1';
     /* The toggle control is the step's own title row. Drag
@@ -1696,7 +1738,109 @@ function boardHtml(){
   if(!visible.length){
     return `${count}<article class="card"><h2>No brands match</h2><p>No administered brand fits the current filters.</p></article>`;
   }
-  return `${count}<div class="board-scroll"><div class="board-row">${visible.map(boardColumnHtml).join('')}</div></div>`;
+  return `${count}<div class="board-wrap"><button type="button" class="board-nav board-nav-prev" data-board-scroll="-1" aria-label="Scroll the board left">‹</button><div class="board-scroll"><div class="board-row">${visible.map(boardColumnHtml).join('')}</div></div><button type="button" class="board-nav board-nav-next" data-board-scroll="1" aria-label="Scroll the board right">›</button></div>`;
+}
+/* Board side-scroll navigation (Hayden, 2026-12-06 evening
+   live review: the strip scrolled in theory but could not
+   actually be navigated across). Three aids, Board view only:
+   edge-pinned chevron buttons that page the strip by roughly
+   one column per click and dim at the end they cannot move
+   past; drag-to-scroll on the strip itself (Hayden's standing
+   rule: every swipe also works as a drag); and a visible,
+   styled horizontal scrollbar (styles.css). The helpers are
+   element-first so the harness can drive them with a stub
+   strip: boardColumnStep measures the first column (the CSS
+   contract, 264px column + 12px row gap, is the fallback),
+   boardScrollTarget clamps the destination to the strip's
+   ends, and boardNavState reports which ends are reached. */
+const BOARD_COLUMN_FALLBACK_PX = 264;
+const BOARD_COLUMN_GAP_PX = 12;
+function boardColumnStep(strip){
+  let w = 0;
+  if(strip && typeof strip.querySelector === 'function'){
+    const col = strip.querySelector('.board-col');
+    if(col && typeof col.getBoundingClientRect === 'function') w = col.getBoundingClientRect().width || 0;
+  }
+  return (w > 0 ? w : BOARD_COLUMN_FALLBACK_PX) + BOARD_COLUMN_GAP_PX;
+}
+function boardScrollMax(strip){
+  if(!strip) return 0;
+  return Math.max(0, (strip.scrollWidth || 0) - (strip.clientWidth || 0));
+}
+function boardScrollTarget(strip, dir){
+  if(!strip) return 0;
+  const step = boardColumnStep(strip) * (dir < 0 ? -1 : 1);
+  return Math.min(boardScrollMax(strip), Math.max(0, (strip.scrollLeft || 0) + step));
+}
+function boardNavState(strip){
+  if(!strip) return { atStart: true, atEnd: true };
+  return { atStart: (strip.scrollLeft || 0) <= 0, atEnd: (strip.scrollLeft || 0) >= boardScrollMax(strip) };
+}
+function scrollBoardBy(dir, strip){
+  const el = strip || (typeof document !== 'undefined' && typeof document.querySelector === 'function' ? document.querySelector('.board-scroll') : null);
+  if(!el) return null;
+  el.scrollLeft = boardScrollTarget(el, dir);
+  updateBoardNavButtons(el);
+  return el.scrollLeft;
+}
+function updateBoardNavButtons(strip){
+  if(typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+  const el = strip || (typeof document.querySelector === 'function' ? document.querySelector('.board-scroll') : null);
+  const st = boardNavState(el);
+  document.querySelectorAll('[data-board-scroll]').forEach(btn => {
+    btn.disabled = Number(btn.dataset.boardScroll || 0) < 0 ? st.atStart : st.atEnd;
+  });
+}
+/* Drag-to-scroll on the board strip: a press that travels
+   horizontally scrolls the strip instead of activating what
+   it started on. The press records its start point and the
+   strip's scroll position; travel past the same 6px threshold
+   the step-guide tap guard uses marks the gesture a drag,
+   the strip follows the travel, and release arms a one-shot
+   click guard: the click the browser fires on release is
+   swallowed at the strip in the capture phase, so it never
+   reaches the step title rows, the Completed toggles, the
+   column expand, or Open hub. A press that never travels is
+   a clean tap and clicks through untouched, and a press that
+   starts on a form field starts no drag at all (text
+   selection in the step admin form keeps working). Touch
+   keeps its native swipe scroll; the pointer handlers cover
+   mouse and pen drags. */
+let boardDrag = null;
+let boardDragGuardUntil = 0;
+function boardDragPress(strip, ev){
+  if(!strip || !ev || !Number.isFinite(ev.clientX)) return false;
+  if(ev.pointerType === 'mouse' && Number.isFinite(ev.button) && ev.button !== 0) return false;
+  const t = ev.target;
+  if(t && typeof t.closest === 'function' && t.closest('input, textarea, select')) return false;
+  boardDrag = { strip, startX: ev.clientX, startLeft: strip.scrollLeft || 0, dragged: false };
+  if(typeof strip.setPointerCapture === 'function' && ev.pointerId !== undefined){
+    try { strip.setPointerCapture(ev.pointerId); } catch(e) { /* capture is a nicety, not a requirement */ }
+  }
+  return true;
+}
+function boardDragMove(strip, ev){
+  if(!boardDrag || boardDrag.strip !== strip || !ev || !Number.isFinite(ev.clientX)) return false;
+  const dx = ev.clientX - boardDrag.startX;
+  if(Math.abs(dx) > 6) boardDrag.dragged = true;
+  if(boardDrag.dragged){
+    strip.scrollLeft = Math.min(boardScrollMax(strip), Math.max(0, boardDrag.startLeft - dx));
+    if(strip.classList && typeof strip.classList.add === 'function') strip.classList.add('board-dragging');
+    updateBoardNavButtons(strip);
+  }
+  return boardDrag.dragged;
+}
+function boardDragRelease(strip){
+  if(!boardDrag || boardDrag.strip !== strip) return false;
+  const wasDrag = boardDrag.dragged;
+  boardDrag = null;
+  if(strip && strip.classList && typeof strip.classList.remove === 'function') strip.classList.remove('board-dragging');
+  if(wasDrag) boardDragGuardUntil = Date.now() + 800;
+  return wasDrag;
+}
+function boardDragClickGuard(strip){
+  if(boardDragGuardUntil && Date.now() <= boardDragGuardUntil){ boardDragGuardUntil = 0; return true; }
+  return false;
 }
 /* Notifications (2026-12-01,
    plan/ADMIN-OVERVIEW-AND-NOTIFICATIONS-PLAN.md section 2.7;
