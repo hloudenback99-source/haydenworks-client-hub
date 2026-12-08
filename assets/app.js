@@ -35,11 +35,16 @@ function showScene(id){
   const target = $(id) ? id : 'scene-menu';
   if(target !== 'scene-menu' && target !== 'scene-focus' && conciergePopupOpen){ closeConciergePopup({ restoreFocus: false }); }
   if(target !== 'scene-focus' && circuitIntroIsOpen){ closeCircuitIntro({ restoreFocus: false }); }
+  /* Standard 5 (2026-12-08): the App Status panel closes on any
+     screen change, and so does the Report popup. */
+  if(appStatusOpen){ closeAppStatusPanel(); }
+  if(appReportOpen){ closeAppReportPopup({ restoreFocus: false }); }
   document.querySelectorAll('.scene').forEach(s => s.classList.toggle('active', s.id === target));
   const scene = $(target);
   if(scene){ scene.scrollTop = 0; }
   updateConciergeVisibility(target);
   updateNotifVisibility(target);
+  updateAppClusterVisibility(target);
   /* The journey road is measured from rendered medallions, which
      only have real positions once the menu scene is visible; redraw
      it on the next frame after every return to the menu. */
@@ -930,6 +935,7 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-circuit-mark]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitCircuitMark(null, btn.dataset.circuitPartner || '', btn.dataset.circuitMark || ''); }); });
   document.querySelectorAll('[data-circuit-intro]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openCircuitIntro(); }); });
   document.querySelectorAll('[data-helpdesk-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadHelpDesk(null); }); });
+  document.querySelectorAll('[data-app-report-open]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openAppReport(); }); });
   document.querySelectorAll('[data-concierge-sessions-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadConciergeSessions(null); }); });
   document.querySelectorAll('[data-purchase-option]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { purchaseOptionClick(btn.dataset.purchaseOption || ''); }); });
   document.querySelectorAll('[data-picker-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.pickerTenant); }); });
@@ -1077,7 +1083,7 @@ function renderFocus(screen, origin){
     const hdCards = helpdeskCardsHtml();
     return setFocus('Help Desk', 'Support routing', 'Book a session or check your credits.', `
       <div class="screen-grid">
-        <article class="card"><h2>Book a session</h2><p>${esc(CONFIG.helpdesk_positioning || 'Your complimentary on-call help desk provided by HaydenWorks.')}</p><div class="link-list">${linkCard('Book Help Desk','HaydenWorks Help Desk scheduling',CONFIG.HELP_DESK_BOOKING_URL)}</div></article>
+        <article class="card"><h2>Book a session</h2><p>${esc(CONFIG.helpdesk_positioning || 'Your complimentary on-call help desk provided by HaydenWorks.')}</p><div class="link-list">${linkCard('Book Help Desk','HaydenWorks Help Desk scheduling',CONFIG.HELP_DESK_BOOKING_URL)}</div><div class="screen-actions"><button class="btn ghost" type="button" data-app-report-open="1">Report a bug or suggestion</button></div></article>
       </div>
       <div class="screen-grid" style="margin-top:16px">${hdCards}</div>
       <p class="quiet">Questions between sessions? Tap the Concierge button in the corner to message us.</p>`);
@@ -3815,6 +3821,11 @@ function openConciergePopup(){
   if(notifBtnEl) notifBtnEl.classList.add('hidden');
   if(switchBrandBtn) switchBrandBtn.classList.add('hidden');
   if(assetBankBtn) assetBankBtn.classList.add('hidden');
+  /* Standard 5: the status panel closes and the cluster hides
+     under this overlay too, restored by closeConciergePopup. */
+  closeAppStatusPanel();
+  const appClusterEl = $('appCluster');
+  if(appClusterEl) appClusterEl.classList.add('hidden');
   focusEl($('conciergePopupTitle'));
   return { opened: true };
 }
@@ -3830,6 +3841,7 @@ function closeConciergePopup(options){
   updateNotifVisibility(activeSceneId());
   updateSwitchBrandVisibility();
   updateAssetBankVisibility();
+  updateAppClusterVisibility(activeSceneId());
   if(wasOpen && !(options && options.restoreFocus === false)) focusEl($('conciergeBtn'));
   return { closed: wasOpen };
 }
@@ -3849,6 +3861,205 @@ function visitHelpDeskFromConcierge(){
   renderFocus('helpdesk', activeSceneId());
   setStatus('Opening Help Desk from Concierge.');
   return { navigated: true };
+}
+
+/* App Status + Report cluster (Standard 5, Hayden, 2026-12-08;
+   the HWHQ reference pattern): a fixed bottom-right cluster on
+   EVERY screen, the login and Hello screens included. The App
+   Status button carries the status dot (green operational, amber
+   updating, red issue, gray unknown) and opens the status panel
+   anchored above the cluster; the Report button carries a bug
+   icon and opens the report form in the shared popup machinery
+   (the Concierge popup's overlay idiom). The panel closes on its
+   Close button, Escape, an outside click, and any screen change
+   (showScene). The status read is PUBLIC (GET /api/app-status,
+   no token), so the dot and panel work signed out; a 503 or any
+   failure renders the honest "Status unavailable right now". The
+   report form files POST /api/app-reports: the kind is a
+   DROPDOWN (Standard 2), the email field shows only when signed
+   out (a signed-in report already carries the account, stamped
+   server-side from the token), and the app key is stamped by the
+   server, never sent. Tokens live in page memory only, so the
+   login-screen path is the anonymous path by design. Nothing
+   here links out anywhere; there are no Notion links. */
+let appStatusData = null;
+let appStatusOpen = false;
+let appReportOpen = false;
+const APP_STATUS_HEADLINES = {
+  operational: 'Client Hub is operational',
+  updating: 'Client Hub is being updated',
+  issue: 'Client Hub has an issue right now'
+};
+const APP_REPORT_BUG_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.2 3.5 11.4 6.6M14.8 3.5l-2.2 3.1"/><path d="M12 6.5a5.6 5.6 0 0 1 5.6 5.6v2.4a5.6 5.6 0 0 1-11.2 0v-2.4A5.6 5.6 0 0 1 12 6.5Z"/><path d="M12 6.5v14"/><path d="M6.6 11.5H3M6.9 15.8 3.6 17.6M17.4 11.5H21M17.1 15.8l3.3 1.8"/></svg>';
+function appStatusWhen(iso){
+  if(!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function appStatusPanelHtml(){
+  const head = `<div class="concierge-popup-head"><h2 id="appStatusTitle" tabindex="-1">App Status</h2><div class="concierge-popup-actions"><button class="btn small ghost" type="button" data-app-status-close="1" aria-label="Close app status">Close</button></div></div>`;
+  const s = appStatusData;
+  if(!s) return `${head}<p class="concierge-status">Loading.</p>`;
+  if(s.error) return `${head}<p class="concierge-status">Status unavailable right now</p>`;
+  const headline = s.headline || APP_STATUS_HEADLINES[s.state] || 'App Status';
+  const lastWhat = s.last_change_what || 'No update recorded yet';
+  const lastWhen = appStatusWhen(s.last_change_at);
+  const nextWhat = s.next_change_what;
+  const nextWhen = appStatusWhen(s.next_change_at);
+  const nextLine = nextWhat ? `${esc(nextWhat)}${nextWhen ? ` · ${esc(nextWhen)}` : ' · date to be announced'}` : 'Nothing scheduled yet';
+  return `${head}<p class="app-status-headline">${esc(headline)}</p><div class="app-status-rows"><div class="app-status-row"><span class="app-status-key">Last update</span><span class="app-status-value">${esc(lastWhat)}${lastWhen ? ` · ${esc(lastWhen)}` : ''}</span></div><div class="app-status-row"><span class="app-status-key">Next update</span><span class="app-status-value">${nextLine}</span></div></div>`;
+}
+function renderAppCluster(){
+  const dot = $('appStatusDot');
+  if(dot){
+    const state = appStatusData && !appStatusData.error ? appStatusData.state : null;
+    dot.className = `app-dot${state && APP_STATUS_HEADLINES[state] ? ` ${state}` : ''}`;
+  }
+  const btn = $('appStatusBtn');
+  if(btn) btn.setAttribute('aria-expanded', String(appStatusOpen));
+  const panel = $('appStatusPanel');
+  if(panel){
+    panel.classList.toggle('hidden', !appStatusOpen);
+    if(appStatusOpen){
+      panel.innerHTML = appStatusPanelHtml();
+      document.querySelectorAll('[data-app-status-close]').forEach(b => { if(b.dataset.hubBound) return; b.dataset.hubBound = '1'; b.addEventListener('click', () => { closeAppStatusPanel(); focusEl($('appStatusBtn')); }); });
+    }
+  }
+}
+function updateAppClusterVisibility(sceneId){
+  const cluster = $('appCluster');
+  if(!cluster) return;
+  /* The cluster itself never hides (Standard 5: every screen,
+     login included); only its height changes: on the hub screens
+     it stacks above the Concierge button and the notifications
+     bell, everywhere else it takes the corner itself. While a
+     popup overlay is open, the popup's opener hides it outright
+     and its closer restores it through here. */
+  if(appReportOpen || conciergePopupOpen){ cluster.classList.add('hidden'); return; }
+  cluster.classList.remove('hidden');
+  const id = sceneId || activeSceneId();
+  cluster.classList.toggle('above', id === 'scene-menu' || id === 'scene-focus');
+}
+async function loadAppStatus(fetchFn){
+  const cfg = authConfig();
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!cfg || !cfg.client_hub_api_base || !doFetch){ appStatusData = { error: true }; renderAppCluster(); return appStatusData; }
+  try{
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/app-status`);
+    if(res.status === 200){ appStatusData = await res.json(); }
+    else { appStatusData = { error: true }; }
+  }catch(e){ appStatusData = { error: true }; }
+  renderAppCluster();
+  return appStatusData;
+}
+function toggleAppStatusPanel(){
+  appStatusOpen = !appStatusOpen;
+  renderAppCluster();
+  if(appStatusOpen) loadAppStatus();
+}
+function closeAppStatusPanel(){
+  if(!appStatusOpen) return;
+  appStatusOpen = false;
+  renderAppCluster();
+}
+function handleAppClusterKeydown(event){
+  if(!event || event.key !== 'Escape') return false;
+  if(appReportOpen){ closeAppReportPopup(); return true; }
+  if(appStatusOpen){ closeAppStatusPanel(); focusEl($('appStatusBtn')); return true; }
+  return false;
+}
+function handleAppClusterDocumentClick(event){
+  if(!appStatusOpen) return;
+  const cluster = $('appCluster');
+  if(cluster && event && event.target && typeof cluster.contains === 'function' && cluster.contains(event.target)) return;
+  closeAppStatusPanel();
+}
+function appReportBodyHtml(){
+  const signedOut = !hubSessionToken;
+  return `<div class="concierge-form"><label class="quiet" for="appReportKind">Type</label><select id="appReportKind" class="app-report-select" aria-label="Report type"><option value="issue">Issue</option><option value="suggestion">Suggestion</option></select><label class="quiet" for="appReportBody">Details</label><textarea id="appReportBody" rows="4" placeholder="What happened, or what would help?"></textarea>${signedOut ? `<label class="quiet" for="appReportEmail">Your email, so we can follow up</label><input type="email" id="appReportEmail" class="app-report-input" autocomplete="email">` : ''}<div class="screen-actions"><button class="btn primary" type="button" data-app-report-send="1">Send report</button></div><p class="concierge-status" id="appReportStatus"></p></div>`;
+}
+function renderAppReportBody(){
+  const body = $('appReportPopupBody');
+  if(!body) return;
+  body.innerHTML = appReportBodyHtml();
+  bindAppReportPopupActions();
+}
+function bindAppReportPopupActions(){
+  document.querySelectorAll('[data-app-report-send]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitAppReport(null); }); });
+  document.querySelectorAll('[data-app-report-close]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeAppReportPopup(); }); });
+}
+function openAppReport(){
+  closeAppStatusPanel();
+  const popup = $('appReportPopup');
+  if(!popup) return { opened: false, reason: 'missing-popup' };
+  renderAppReportBody();
+  popup.classList.remove('hidden');
+  appReportOpen = true;
+  /* Same overlay discipline as the Concierge popup: the floating
+     controls under the dim layer hide outright while it is open,
+     the cluster included, and closeAppReportPopup restores each
+     through its own visibility rule. */
+  const conciergeBtnEl = $('conciergeBtn');
+  if(conciergeBtnEl) conciergeBtnEl.classList.add('hidden');
+  const notifBtnEl = $('notifBtn');
+  if(notifBtnEl) notifBtnEl.classList.add('hidden');
+  if(switchBrandBtn) switchBrandBtn.classList.add('hidden');
+  if(assetBankBtn) assetBankBtn.classList.add('hidden');
+  const appClusterEl = $('appCluster');
+  if(appClusterEl) appClusterEl.classList.add('hidden');
+  focusEl($('appReportTitle'));
+  return { opened: true };
+}
+function closeAppReportPopup(options){
+  const popup = $('appReportPopup');
+  if(popup) popup.classList.add('hidden');
+  const wasOpen = appReportOpen;
+  appReportOpen = false;
+  updateConciergeVisibility(activeSceneId());
+  updateNotifVisibility(activeSceneId());
+  updateSwitchBrandVisibility();
+  updateAssetBankVisibility();
+  updateAppClusterVisibility(activeSceneId());
+  if(wasOpen && !(options && options.restoreFocus === false)) focusEl($('appReportBtn'));
+  return { closed: wasOpen };
+}
+async function submitAppReport(fetchFn){
+  const statusEl = $('appReportStatus');
+  const bodyEl = $('appReportBody');
+  const text = bodyEl ? bodyEl.value.trim() : '';
+  if(!text){ if(statusEl) statusEl.textContent = 'Please add a few details first.'; focusEl(bodyEl); return 'empty'; }
+  const cfg = authConfig();
+  if(!cfg || !cfg.client_hub_api_base){ if(statusEl) statusEl.textContent = 'Report sending is not configured in this build yet.'; return 'missing-config'; }
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch){ if(statusEl) statusEl.textContent = 'We could not send that. Please try again.'; return 'failure'; }
+  const kindEl = $('appReportKind');
+  const payload = { kind: kindEl ? kindEl.value : 'issue', body: text };
+  const emailEl = $('appReportEmail');
+  if(emailEl && emailEl.value.trim()) payload.contact_email = emailEl.value.trim();
+  const headers = { 'Content-Type': 'application/json' };
+  if(hubSessionToken) headers.Authorization = `Bearer ${hubSessionToken}`;
+  if(statusEl) statusEl.textContent = 'Sending...';
+  try{
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/app-reports`, { method: 'POST', headers, body: JSON.stringify(payload) });
+    if(res.status === 201){
+      const body = $('appReportPopupBody');
+      if(body) body.innerHTML = '<p class="app-report-success">Thanks, this went straight to the Client Hub team.</p>';
+      return 'sent';
+    }
+    let errBody = {};
+    try{ errBody = await res.json(); }catch(e){ errBody = {}; }
+    if(statusEl){
+      statusEl.textContent = errBody && errBody.error === 'body_too_long'
+        ? 'That is too long. Please trim it to 2000 characters or fewer.'
+        : errBody && errBody.error === 'invalid_contact_email'
+          ? 'That email does not look right. Check it and try again.'
+          : 'We could not send that. Please try again.';
+    }
+    return 'failure';
+  }catch(e){
+    if(statusEl) statusEl.textContent = 'We could not send that. Please try again.';
+    return 'failure';
+  }
 }
 
 /* Purchase surface (follow-up design section 3). State is a pure
@@ -4360,6 +4571,41 @@ function boot(){
   circuitIntroPopup.addEventListener('keydown', handleCircuitIntroKeydown);
   document.body.appendChild(circuitIntroPopup);
   if(typeof document.addEventListener === 'function'){ document.addEventListener('keydown', handleCircuitIntroKeydown); }
+  /* App Status + Report cluster (Standard 5, 2026-12-08): created
+     once and never removed, so it sits on every screen including
+     Login and Hello. The status panel is the cluster's own child,
+     anchored above the button row by CSS. No fetch fires at boot:
+     the auth landings keep their no-requests discipline, so the
+     status read happens when the panel opens (and the dot keeps
+     the last read state for the page session). */
+  const appCluster = document.createElement('div');
+  appCluster.id = 'appCluster';
+  appCluster.className = 'app-cluster';
+  appCluster.innerHTML = '<div id="appStatusPanel" class="app-status-panel hidden" role="dialog" aria-label="App Status"></div><div class="app-cluster-row"><button id="appStatusBtn" type="button" class="app-cluster-btn" aria-label="App Status" aria-expanded="false"><span id="appStatusDot" class="app-dot"></span><span>App Status</span></button><button id="appReportBtn" type="button" class="app-cluster-btn" aria-label="Report a bug or suggestion">' + APP_REPORT_BUG_ICON + '<span>Report</span></button></div>';
+  document.body.appendChild(appCluster);
+  const appStatusBtnEl = $('appStatusBtn');
+  if(appStatusBtnEl) appStatusBtnEl.addEventListener('click', () => { toggleAppStatusPanel(); });
+  const appReportBtnEl = $('appReportBtn');
+  if(appReportBtnEl) appReportBtnEl.addEventListener('click', () => { openAppReport(); });
+  /* Report popup (Standard 5): the Concierge popup's overlay
+     idiom, created empty and filled by openAppReport each time it
+     opens, so the signed-out email field logic lives in exactly
+     one place (appReportBodyHtml). */
+  const appReportPopup = document.createElement('div');
+  appReportPopup.id = 'appReportPopup';
+  appReportPopup.className = 'concierge-popup hidden';
+  appReportPopup.setAttribute('role', 'dialog');
+  appReportPopup.setAttribute('aria-modal', 'true');
+  appReportPopup.setAttribute('aria-labelledby', 'appReportTitle');
+  appReportPopup.innerHTML = '<div class="concierge-popup-card"><div class="concierge-popup-head"><h2 id="appReportTitle" tabindex="-1">Report</h2><div class="concierge-popup-actions"><button class="btn small ghost" type="button" data-app-report-close="1" aria-label="Close report form">Close</button></div></div><div class="concierge-popup-body" id="appReportPopupBody"></div></div>';
+  appReportPopup.addEventListener('keydown', handleAppClusterKeydown);
+  document.body.appendChild(appReportPopup);
+  bindAppReportPopupActions();
+  if(typeof document.addEventListener === 'function'){
+    document.addEventListener('keydown', handleAppClusterKeydown);
+    document.addEventListener('click', handleAppClusterDocumentClick);
+  }
+  updateAppClusterVisibility(activeSceneId());
   updateConciergeVisibility(activeSceneId());
   /* Picker release: the Switch brand button lives on the menu scene
      and is visible only for a signed-in user with more than one
