@@ -103,6 +103,7 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .overview-list{display:grid;gap:12px;max-width:640px}
 .overview-card h2{margin-top:0}
 .overview-note{color:var(--muted);max-width:640px}
+.overview-card .progress,.board-head .progress{margin:6px 0 10px}
 
 /* Admin Board View (2026-12-06): the overview's second view. One
    column per administered brand in a horizontally scrolling row;

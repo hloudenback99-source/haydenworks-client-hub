@@ -1551,7 +1551,7 @@ function overviewCardHtml(entry){
   }
   const statusLine = [phaseLabel, entry.statusLabel ? esc(entry.statusLabel) : ''].filter(Boolean).join(' · ');
   const current = currentTitle ? ` · Current: ${esc(currentTitle)}` : '';
-  return `<article class="card overview-card"><h2>${name}</h2>${statusLine ? `<p>${statusLine}</p>` : ''}${phaseName ? `<p class="quiet">Phase: ${esc(phaseName)}</p>` : ''}<p>Progress ${progress}%</p><p>Milestones ${milestonesDone} of ${milestonesTotal}${current}</p><p>Badges ${badgesEarned} of ${badgesTotal}</p><div class="screen-actions"><button class="btn primary" type="button" data-overview-tenant="${esc(entry.tenant)}">Open hub</button></div></article>`;
+  return `<article class="card overview-card"><h2>${name}</h2>${statusLine ? `<p>${statusLine}</p>` : ''}${phaseName ? `<p class="quiet">Phase: ${esc(phaseName)}</p>` : ''}<p>Progress ${progress}%</p><div class="progress"><div class="bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}" style="width:${progress}%"></div></div><p>Milestones ${milestonesDone} of ${milestonesTotal}${current}</p><p>Badges ${badgesEarned} of ${badgesTotal}</p><div class="screen-actions"><button class="btn primary" type="button" data-overview-tenant="${esc(entry.tenant)}">Open hub</button></div></article>`;
 }
 function overviewHtml(){
   if(Array.isArray(hubOverviewEntries)){
@@ -1737,7 +1737,7 @@ function boardColumnHtml(entry){
   const phaseLabel = b.currentPhase ? b.currentPhase.label : (b.progress.total > 0 && b.progress.done === b.progress.total ? 'Complete' : null);
   const expanded = boardExpandedTenants.has(entry.tenant);
   const hasMore = boardRemainingSteps(entry).length > 0;
-  return `<article class="board-col"><header class="board-head"><h3>${name}</h3>${b.owner ? `<p class="board-owner">${esc(b.owner)}</p>` : ''}${phaseLabel ? `<p class="quiet">Phase: ${esc(phaseLabel)}</p>` : ''}<p>Progress ${b.progress.percent}%</p><p>Milestones ${b.progress.done} of ${b.progress.total}</p><p>Badges ${b.badges.earned} of ${b.badges.total}</p>${b.helpDeskUpcoming ? '<p class="board-hd">Help Desk appointment upcoming</p>' : ''}${open}</header>${hasMore ? `<button type="button" class="btn small ghost board-toggle" data-board-toggle="${esc(entry.tenant)}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? 'Show less' : 'Show full timeline'}</button>` : ''}<div class="board-timeline">${boardTimelineHtml(entry)}</div></article>`;
+  return `<article class="board-col"><header class="board-head"><h3>${name}</h3>${b.owner ? `<p class="board-owner">${esc(b.owner)}</p>` : ''}${phaseLabel ? `<p class="quiet">Phase: ${esc(phaseLabel)}</p>` : ''}<p>Progress ${b.progress.percent}%</p><div class="progress"><div class="bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${b.progress.percent}" style="width:${b.progress.percent}%"></div></div><p>Milestones ${b.progress.done} of ${b.progress.total}</p><p>Badges ${b.badges.earned} of ${b.badges.total}</p>${b.helpDeskUpcoming ? '<p class="board-hd">Help Desk appointment upcoming</p>' : ''}${open}</header>${hasMore ? `<button type="button" class="btn small ghost board-toggle" data-board-toggle="${esc(entry.tenant)}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? 'Show less' : 'Show full timeline'}</button>` : ''}<div class="board-timeline">${boardTimelineHtml(entry)}</div></article>`;
 }
 function boardHtml(){
   const visible = boardVisibleEntries();
