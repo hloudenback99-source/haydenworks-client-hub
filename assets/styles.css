@@ -24,7 +24,7 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .action-status.show{opacity:1;transform:translateX(-50%) translateY(-4px)}
 .link-card.missing,.btn.missing{border-style:dashed;color:rgba(247,251,255,.72)}
 .link-card.missing b{color:var(--gold)}
-.concierge-btn{position:fixed;right:22px;bottom:calc(20px + var(--safe-bottom));z-index:70;display:inline-flex;align-items:center;gap:9px;border:1px solid rgba(54,204,255,.45);background:rgba(5,10,18,.88);color:var(--text);border-radius:999px;padding:12px 18px;font-weight:850;cursor:pointer;box-shadow:0 18px 55px rgba(0,0,0,.42);backdrop-filter:blur(18px);min-height:48px;transition:.2s ease}
+.concierge-btn{position:fixed;right:22px;bottom:calc(76px + var(--safe-bottom));z-index:70;display:inline-flex;align-items:center;gap:9px;border:1px solid rgba(54,204,255,.45);background:rgba(5,10,18,.88);color:var(--text);border-radius:999px;padding:12px 18px;font-weight:850;cursor:pointer;box-shadow:0 18px 55px rgba(0,0,0,.42);backdrop-filter:blur(18px);min-height:48px;transition:.2s ease}
 .concierge-btn:hover{transform:translateY(-2px);border-color:rgba(54,204,255,.75);background:rgba(54,204,255,.14)}
 .concierge-mark{font-size:17px;line-height:1;color:var(--gold)}
 .btn:disabled{opacity:.55;cursor:not-allowed}
@@ -146,8 +146,14 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
    button in the same corner (its bottom offset clears the
    Concierge button's height plus a gap, in both the desktop and
    the small-screen geometry), the badge rides its top-right, and
-   the center reuses the card, pill, and button idioms. */
-.notif-btn{position:fixed;right:22px;bottom:calc(84px + var(--safe-bottom));z-index:70;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border:1px solid rgba(54,204,255,.45);background:rgba(5,10,18,.88);color:var(--text);border-radius:999px;cursor:pointer;box-shadow:0 18px 55px rgba(0,0,0,.42);backdrop-filter:blur(18px);transition:.2s ease}
+   the center reuses the card, pill, and button idioms.
+   Placement ruling (2026-12-09): the desktop offsets of both the
+   Concierge button and the bell shifted up by the same 56px (the
+   App Status + Report cluster's height plus a gap), so the
+   cluster takes the corner below the Concierge; the bell's
+   offset above the Concierge is unchanged. The small-screen
+   geometry already stacked that way and did not move. */
+.notif-btn{position:fixed;right:22px;bottom:calc(140px + var(--safe-bottom));z-index:70;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border:1px solid rgba(54,204,255,.45);background:rgba(5,10,18,.88);color:var(--text);border-radius:999px;cursor:pointer;box-shadow:0 18px 55px rgba(0,0,0,.42);backdrop-filter:blur(18px);transition:.2s ease}
 .notif-btn:hover{transform:translateY(-2px);border-color:rgba(54,204,255,.75);background:rgba(54,204,255,.14)}
 .notif-badge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:linear-gradient(135deg,rgba(54,204,255,.95),rgba(231,199,109,.92));color:#061018;font-size:11px;font-weight:900;display:inline-flex;align-items:center;justify-content:center}
 .notif-filters{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:12px;align-items:center}
@@ -412,13 +418,19 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 @media(max-width:560px){.step-admin-actions .btn{flex:1 1 auto}}
 
 /* Standard 5 (2026-12-08): App Status + Report cluster. Fixed
-   bottom-right on every screen including Login; the .above state
-   stacks it over the Concierge button and the notifications bell
-   on the hub screens. The status panel is the cluster's child,
-   anchored above the button row. Dot colors: green operational,
+   bottom-right on every screen including Login. Placement ruling
+   (2026-12-09): the cluster goes BELOW the Concierge, always;
+   the Concierge sits on top. On the hub screens the cluster
+   keeps the corner itself and carries the .below state; the
+   Concierge button and the notifications bell (which render
+   only on those screens) shift up by the cluster's height plus
+   a gap in their own rules, the bell keeping its offset above
+   the Concierge. The status panel is the cluster's child,
+   absolutely anchored above the button row; in the .below
+   state it anchors above the whole stack (over the bell) so it
+   never covers the Concierge. Dot colors: green operational,
    amber updating, red issue, gray unknown. */
 .app-cluster{position:fixed;right:22px;bottom:calc(20px + var(--safe-bottom));z-index:70;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
-.app-cluster.above{bottom:calc(148px + var(--safe-bottom))}
 .app-cluster-row{display:flex;gap:8px}
 .app-cluster-btn{display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(54,204,255,.45);background:rgba(5,10,18,.88);color:var(--text);border-radius:999px;padding:10px 14px;font-weight:850;font-size:13px;cursor:pointer;box-shadow:0 18px 55px rgba(0,0,0,.42);backdrop-filter:blur(18px);min-height:44px;transition:.2s ease}
 .app-cluster-btn:hover{transform:translateY(-2px);border-color:rgba(54,204,255,.75);background:rgba(54,204,255,.14)}
@@ -427,7 +439,8 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .app-dot.operational{background:var(--green);box-shadow:0 0 12px var(--green)}
 .app-dot.updating{background:var(--gold);box-shadow:0 0 12px var(--gold)}
 .app-dot.issue{background:var(--red);box-shadow:0 0 12px var(--red)}
-.app-status-panel{width:min(360px,calc(100vw - 24px));border:1px solid var(--line);border-radius:18px;background:linear-gradient(180deg,var(--panel-strong),rgba(6,10,17,.94));box-shadow:var(--shadow);padding:16px;backdrop-filter:blur(18px)}
+.app-status-panel{position:absolute;right:0;bottom:calc(100% + 10px);width:min(360px,calc(100vw - 24px));border:1px solid var(--line);border-radius:18px;background:linear-gradient(180deg,var(--panel-strong),rgba(6,10,17,.94));box-shadow:var(--shadow);padding:16px;backdrop-filter:blur(18px)}
+.app-cluster.below .app-status-panel{bottom:calc(100% + 136px)}
 .app-status-panel h2{margin:0;font-size:20px;letter-spacing:-.03em}
 .app-status-headline{margin:0 0 10px;color:var(--text);font-weight:800;line-height:1.45}
 .app-status-rows{display:grid;gap:8px}
@@ -439,4 +452,4 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .app-report-select option{color:#061018;background:#fff}
 .app-report-input{width:100%;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.05);color:var(--text);padding:12px 14px;font:inherit}
 .app-report-success{color:var(--green);line-height:1.55;margin:0}
-@media(max-width:560px){.app-cluster{right:12px;bottom:calc(16px + var(--safe-bottom))}.app-cluster.above{bottom:calc(196px + var(--safe-bottom))}}
+@media(max-width:560px){.app-cluster{right:12px;bottom:calc(16px + var(--safe-bottom))}.app-cluster.below .app-status-panel{bottom:calc(100% + 128px)}}

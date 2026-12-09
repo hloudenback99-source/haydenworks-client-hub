@@ -3930,15 +3930,22 @@ function updateAppClusterVisibility(sceneId){
   const cluster = $('appCluster');
   if(!cluster) return;
   /* The cluster itself never hides (Standard 5: every screen,
-     login included); only its height changes: on the hub screens
-     it stacks above the Concierge button and the notifications
-     bell, everywhere else it takes the corner itself. While a
-     popup overlay is open, the popup's opener hides it outright
-     and its closer restores it through here. */
+     login included); only its stack position changes: on the hub
+     screens it takes the corner BELOW the Concierge button
+     (placement ruling, 2026-12-09: the Concierge sits on top,
+     always), carrying the below class so the status panel
+     anchors above the whole stack; everywhere else it takes
+     the corner itself and the panel anchors above its row.
+     The Concierge button and the notifications bell render only
+     on those hub scenes, so their CSS offsets shift up by the
+     cluster's height plus a gap and the bell keeps its existing
+     offset above the Concierge. While a popup overlay is open,
+     the popup's opener hides it outright and its closer restores
+     it through here. */
   if(appReportOpen || conciergePopupOpen){ cluster.classList.add('hidden'); return; }
   cluster.classList.remove('hidden');
   const id = sceneId || activeSceneId();
-  cluster.classList.toggle('above', id === 'scene-menu' || id === 'scene-focus');
+  cluster.classList.toggle('below', id === 'scene-menu' || id === 'scene-focus');
 }
 async function loadAppStatus(fetchFn){
   const cfg = authConfig();
