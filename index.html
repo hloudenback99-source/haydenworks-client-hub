@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>HaydenWorks Client Hub v1.2.2</title>
   <meta name="description" content="HaydenWorks Client Hub v1.2.2: a private multi-screen workspace for HaydenWorks clients. Sign in to load your own project tracker, documents, website status, and support.">
+  <meta name="theme-color" content="#04070d">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192">
   <link rel="stylesheet" href="./assets/styles.css">
 </head>
 <body>
@@ -854,8 +858,8 @@ window.CLIENT_HUB_CONFIG = {
     "supabase_publishable_key_kind": "public client key, returned by the live ohq /api/config on 2026-11-19; public by design, not a secret",
     "tenant_slug": "cgf",
     "token_handling": "Session tokens are held in page memory only, never in browser storage, never in Notion or Drive records, and never logged. Credentials are entered in the shell's Secure Access form and sent directly to Supabase Auth over HTTPS; the shell never stores them.",
-    "shell_origin": "https://client.haydenworks.us",
-    "shell_origin_status": "Set at package generation time. Must match the client-hub function secret CORS_ALLOWED_ORIGINS exactly, or the browser will block API calls from this shell.",
+    "shell_origin": "https://REPLACE-WITH-FINAL-SHELL-ORIGIN",
+    "shell_origin_status": "PLACEHOLDER: the static host address is not final yet. Regenerate this package with SHELL_ORIGIN set to the real shell origin and set the client-hub function secret CORS_ALLOWED_ORIGINS to the same exact value before go-live.",
     "planned_shell_origin": "https://client.haydenworks.us",
     "planned_shell_origin_status": "Working name requested by Hayden 2026-11-20 (subdomain of haydenworks.us). Not live until the DNS and host steps in the deploy runbook complete."
   },
@@ -1129,5 +1133,6 @@ window.CLIENT_HUB_CONFIG = {
 };
 </script>
   <script src="./assets/app.js"></script>
+  <script>if('serviceWorker' in navigator&&location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>
