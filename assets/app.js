@@ -2372,6 +2372,11 @@ async function selectPickerTenant(slug, fetchFn){
   const loaded = await loadHubState(slug, doFetch);
   if(!loaded) return null;
   hubActiveTenant = slug;
+  /* Help Desk tenant scoping (live fix, 2026-12-10): the loaded
+     credit record belongs to the tenant it was loaded under, so
+     entering a different tenant clears it wholesale; the Help
+     Desk then loads this tenant's own record on open. */
+  if(slug !== helpdeskDataTenant) resetHelpDeskState();
   entry.badge = 0;
   setHubAuthState('signed-in', hubAuthIdentity);
   showScene('scene-menu');
@@ -2783,6 +2788,7 @@ function enterDemo(){
   helpdeskBalanceData = demoHelpDeskBalance();
   helpdeskHistoryData = demoHelpDeskHistory();
   helpdeskBookingsData = demoHelpDeskBookings();
+  helpdeskDataTenant = DEMO_TENANT;
   helpdeskBookingsStateName = 'loaded';
   conciergeSessionsData = demoConciergeSessions();
   setHubAuthState('signed-in', identity);
@@ -2807,6 +2813,7 @@ async function exitDemo(){
   helpdeskBalanceData = null;
   helpdeskHistoryData = null;
   helpdeskBookingsData = null;
+  helpdeskDataTenant = null;
   helpdeskBookingsStateName = 'idle';
   helpdeskFlow = null;
   helpdeskCancelArmedId = null;
@@ -5658,6 +5665,13 @@ function renderConciergeSessionDetail(){
 let helpdeskStateName = 'unauthorized';
 let helpdeskBalanceData = null;
 let helpdeskHistoryData = null;
+/* The tenant the loaded Help Desk record (balance, history,
+   bookings, flow) belongs to (live fix, 2026-12-10). Set by every
+   successful loadHelpDesk / loadHelpDeskBookings; entering a
+   different tenant clears the record wholesale
+   (resetHelpDeskState), so one tenant's credits, sessions, or
+   flow can never render under another tenant's name. */
+let helpdeskDataTenant = null;
 let helpdeskPending = false;
 const HELPDESK_STATE_MESSAGES = {
   'missing-config': 'Credit balances are not configured in this build yet.',
@@ -5781,6 +5795,24 @@ function setHelpDeskState(name){
   helpdeskStateName = name;
   renderHelpDeskStatus();
 }
+/* Clear the whole Help Desk record (live fix, 2026-12-10):
+   balance, history, bookings, the booking flow, and the act
+   surfaces return to their unloaded state and the tenant tag
+   clears, mirroring the exitDemo reset block. Called when the
+   active tenant changes away from the tenant the record was
+   loaded under (selectPickerTenant), so the next Help Desk open
+   loads the new tenant's own record from the function. */
+function resetHelpDeskState(){
+  helpdeskBalanceData = null;
+  helpdeskHistoryData = null;
+  helpdeskBookingsData = null;
+  helpdeskBookingsStateName = 'idle';
+  helpdeskFlow = null;
+  helpdeskCancelArmedId = null;
+  helpdeskActMessage = '';
+  helpdeskDataTenant = null;
+  helpdeskStateName = helpdeskInitialState();
+}
 async function loadHelpDesk(fetchFn){
   if(!helpdeskContractPresent()){ setHelpDeskState('missing-config'); return helpdeskStateName; }
   /* Demo mode (Standard 7): the balance and history are the
@@ -5788,6 +5820,7 @@ async function loadHelpDesk(fetchFn){
   if(hubDemoMode){
     helpdeskBalanceData = demoHelpDeskBalance();
     helpdeskHistoryData = demoHelpDeskHistory();
+    helpdeskDataTenant = activeTenantSlug();
     setHelpDeskState('loaded');
     return helpdeskStateName;
   }
@@ -5795,12 +5828,21 @@ async function loadHelpDesk(fetchFn){
   if(helpdeskPending) return helpdeskStateName;
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
   if(!doFetch){ setHelpDeskState('failure'); return helpdeskStateName; }
+  /* Tenant race guard (live fix, 2026-12-10): the slug is captured
+     before the fetch, the responses are staged locally, and they
+     commit only if that tenant is still the active one when they
+     land. A load that finishes after a brand switch is discarded
+     whole, so a slow record can never land on the new tenant's
+     surfaces. */
+  const slugAtStart = activeTenantSlug();
   helpdeskPending = true;
   setHelpDeskState('pending');
   let outcome = 'failure';
+  let loadedBalance = null;
+  let loadedHistory = null;
   try{
     const cfg = authConfig();
-    const slug = encodeURIComponent(activeTenantSlug());
+    const slug = encodeURIComponent(slugAtStart);
     const headers = { Authorization: `Bearer ${hubSessionToken}` };
     const balRes = await doFetch(`${cfg.client_hub_api_base}/api/helpdesk/balance?tenant=${slug}`, { headers });
     if(balRes.status === 401 || balRes.status === 403){
@@ -5810,8 +5852,8 @@ async function loadHelpDesk(fetchFn){
       const histRes = await doFetch(`${cfg.client_hub_api_base}/api/helpdesk/history?tenant=${slug}`, { headers });
       if(histRes.status === 200){
         const histBody = await histRes.json();
-        helpdeskBalanceData = balBody.balance || null;
-        helpdeskHistoryData = Array.isArray(histBody.entries) ? histBody.entries : [];
+        loadedBalance = balBody.balance || null;
+        loadedHistory = Array.isArray(histBody.entries) ? histBody.entries : [];
         outcome = 'loaded';
       }
     }
@@ -5819,6 +5861,12 @@ async function loadHelpDesk(fetchFn){
     outcome = 'failure';
   }
   helpdeskPending = false;
+  if(activeTenantSlug() !== slugAtStart) return helpdeskStateName;
+  if(outcome === 'loaded'){
+    helpdeskBalanceData = loadedBalance;
+    helpdeskHistoryData = loadedHistory;
+    helpdeskDataTenant = slugAtStart;
+  }
   setHelpDeskState(outcome);
   /* Simplified flow: if the booking flow is standing on the time
      step when the balance lands, re-render it so the balance line
@@ -5897,6 +5945,10 @@ function helpdeskPlainError(status, body){
 function helpdeskFlowStart(mode, booking){
   const entry = (hubPickerEntries || []).find(e => e.tenant === activeTenantSlug());
   helpdeskFlow = {
+    /* The tenant this flow belongs to (live fix, 2026-12-10):
+       helpdeskFlowCurrent restarts the flow when the active
+       tenant no longer matches the stamp. */
+    tenant: activeTenantSlug(),
     mode: mode || 'book',
     rescheduleFrom: booking ? booking.bookingId : null,
     kind: booking ? booking.sessionKind : 'standard',
@@ -5908,7 +5960,15 @@ function helpdeskFlowStart(mode, booking){
   };
   return helpdeskFlow;
 }
-function helpdeskFlowCurrent(){ if(!helpdeskFlow) helpdeskFlowStart('book', null); return helpdeskFlow; }
+function helpdeskFlowCurrent(){
+  /* Tenant self-guard (live fix, 2026-12-10): a flow belongs to
+     the tenant it was started under. If the active tenant has
+     moved on, the flow restarts for the tenant on screen rather
+     than rendering the previous tenant's step, kind, slots,
+     intake, or idempotency key under the new tenant's name. */
+  if(!helpdeskFlow || helpdeskFlow.tenant !== activeTenantSlug()) helpdeskFlowStart('book', null);
+  return helpdeskFlow;
+}
 function captureHelpDeskIntake(){
   const flow = helpdeskFlowCurrent();
   const p = $('hdIntakePurpose'); if(p) flow.intake.purpose = String(p.value || '').trim().slice(0, 500);
@@ -6003,27 +6063,37 @@ function renderHelpDeskBookingFlow(){
 }
 async function loadHelpDeskBookings(fetchFn){
   if(!helpdeskContractPresent()){ setHelpDeskBookingsState('missing-config'); return helpdeskBookingsStateName; }
-  if(hubDemoMode){ helpdeskBookingsData = demoHelpDeskBookings(); setHelpDeskBookingsState('loaded'); return helpdeskBookingsStateName; }
+  if(hubDemoMode){ helpdeskBookingsData = demoHelpDeskBookings(); helpdeskDataTenant = activeTenantSlug(); setHelpDeskBookingsState('loaded'); return helpdeskBookingsStateName; }
   if(!hubSessionToken){ setHelpDeskBookingsState('unauthorized'); return helpdeskBookingsStateName; }
   if(helpdeskBookingsPending) return helpdeskBookingsStateName;
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
   if(!doFetch){ setHelpDeskBookingsState('failure'); return helpdeskBookingsStateName; }
+  /* Tenant race guard (live fix, 2026-12-10): same capture-and-
+     discard rule as loadHelpDesk; a bookings list that lands
+     after a brand switch is dropped, never committed. */
+  const slugAtStart = activeTenantSlug();
   helpdeskBookingsPending = true;
   let outcome = 'failure';
+  let loadedBookings = null;
   try{
     const cfg = authConfig();
-    const res = await doFetch(`${cfg.client_hub_api_base}/api/helpdesk/bookings?tenant=${encodeURIComponent(activeTenantSlug())}`, { headers: { Authorization: `Bearer ${hubSessionToken}` } });
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/helpdesk/bookings?tenant=${encodeURIComponent(slugAtStart)}`, { headers: { Authorization: `Bearer ${hubSessionToken}` } });
     if(res.status === 401 || res.status === 403){
       outcome = 'unauthorized';
     } else if(res.status === 200){
       const body = await res.json();
-      helpdeskBookingsData = Array.isArray(body.bookings) ? body.bookings : [];
+      loadedBookings = Array.isArray(body.bookings) ? body.bookings : [];
       outcome = 'loaded';
     }
   }catch(e){
     outcome = 'failure';
   }
   helpdeskBookingsPending = false;
+  if(activeTenantSlug() !== slugAtStart) return helpdeskBookingsStateName;
+  if(outcome === 'loaded'){
+    helpdeskBookingsData = loadedBookings;
+    helpdeskDataTenant = slugAtStart;
+  }
   setHelpDeskBookingsState(outcome);
   return helpdeskBookingsStateName;
 }
