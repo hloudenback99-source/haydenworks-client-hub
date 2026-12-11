@@ -2683,7 +2683,7 @@ function demoHelpDeskBalance(){
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   return {
     buckets: {
-      premium: { label: 'Help Desk Premium', available: 0, monthlyAllowance: 4, serviceMonth: ym },
+      premium: { label: 'Help Desk Premium', assigned: false, available: 0, monthlyAllowance: 4, serviceMonth: ym },
       purchased: { available: 0, held: 0 },
       subscription: { available: 0, held: 0 },
       grant: { available: 4, held: 1, nextExpiresAt: null }
@@ -5724,7 +5724,13 @@ function renderHelpDeskBuckets(balance){
   if(!balance || !balance.buckets) return '<p class="quiet">No balance loaded yet. Use Check credit balance to see your credits.</p>';
   const b = balance.buckets;
   const prem = b.premium || {};
-  let html = `<div class="hd-bucket premium"><div class="hd-bucket-head"><strong>${esc(prem.label || 'Help Desk Premium')}</strong><span class="badge gold">Separate allowance</span></div><p>${prem.available != null ? prem.available : 0} of ${prem.monthlyAllowance != null ? prem.monthlyAllowance : 4} call credits remain for ${esc(serviceMonthLabel(prem.serviceMonth))}.</p><p class="quiet">This allowance resets each service month and never rolls over. It is kept separate from every other credit balance.</p>${prem.expiresAt ? `<p class="quiet">This service month ends ${esc(String(prem.expiresAt).slice(0, 10))}; unused Premium calls expire then.</p>` : ''}</div>`;
+  /* The Premium block renders only for a tenant Premium is
+     assigned to (DEC-0142: the balance payload carries the
+     assignment as buckets.premium.assigned). An unassigned
+     tenant's payload still carries the bucket at zero, and
+     rendering the block for them would show a "0 of 4" line for
+     an allowance they do not have. */
+  let html = prem.assigned === true ? `<div class="hd-bucket premium"><div class="hd-bucket-head"><strong>${esc(prem.label || 'Help Desk Premium')}</strong><span class="badge gold">Separate allowance</span></div><p>${prem.available != null ? prem.available : 0} of ${prem.monthlyAllowance != null ? prem.monthlyAllowance : 4} call credits remain for ${esc(serviceMonthLabel(prem.serviceMonth))}.</p><p class="quiet">This allowance resets each service month and never rolls over. It is kept separate from every other credit balance.</p>${prem.expiresAt ? `<p class="quiet">This service month ends ${esc(String(prem.expiresAt).slice(0, 10))}; unused Premium calls expire then.</p>` : ''}</div>` : '';
   const row = (label, bucket, meta) => {
     const avail = bucket && bucket.available != null ? bucket.available : 0;
     const held = bucket && bucket.held ? `, ${bucket.held} on hold` : '';
@@ -6044,7 +6050,14 @@ async function loadHelpDeskAvailability(fetchFn){
       flow.slotsState = 'loaded';
     } else {
       flow.slotsState = 'failure';
-      flow.message = helpdeskPlainError(res.status, body);
+      /* The availability read gets its own plain copy: the
+         shared mapper's calendly_unavailable line ("The calendar
+         could not take that time") belongs to the Confirm step,
+         where a picked time was refused; at this step nothing
+         was picked yet, so the failure reads as what it is. */
+      flow.message = body && body.error === 'calendly_unavailable'
+        ? 'Open times could not be loaded. Try again.'
+        : helpdeskPlainError(res.status, body);
     }
   }catch(e){
     flow.slotsState = 'failure';
