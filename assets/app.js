@@ -45,6 +45,7 @@ function showScene(id){
   updateConciergeVisibility(target);
   updateNotifVisibility(target);
   updateAppClusterVisibility(target);
+  updateFloatNavVisibility();
   /* The journey road is measured from rendered medallions, which
      only have real positions once the menu scene is visible; redraw
      it on the next frame after every return to the menu. */
@@ -53,11 +54,136 @@ function showScene(id){
 function updateConciergeVisibility(sceneId){
   const btn = $('conciergeBtn');
   if(!btn) return;
-  const show = sceneId === 'scene-menu' || sceneId === 'scene-focus';
+  /* Demo mode (Standard 7, 2026-12-10): the Concierge float is
+     absent in demo. A demo visitor has no account, so a Concierge
+     message from the demo would be orphaned; the demo's contact
+     actions answer with the demo notice instead (see the demo
+     block below). */
+  const show = !hubDemoMode && (sceneId === 'scene-menu' || sceneId === 'scene-focus');
   btn.classList.toggle('hidden', !show);
 }
 function openConcierge(){
   return openConciergePopup();
+}
+/* Standard 6 (Hayden, 2026-12-10; plan/CANONICAL-UI-STANDARDS.md):
+   any page or popup whose content scrolls long carries a floating
+   Back or Close, aligned to a viewport corner and reachable at
+   every scroll depth; a control that lives only inside the page
+   flow does not comply. Short content is exempt, so both controls
+   here are overflow-gated: each appears exactly when the live
+   surface's scroll is long enough to strand the user away from
+   its in-flow control, measured on the surface, never assumed.
+   - Pages: ONE floating Back pill, fixed bottom-left (the
+     bottom-right corner belongs to the Concierge stack: Concierge
+     on top, App Status and Report below it, 2026-12-09 ruling),
+     created once by boot. On a focused screen it shows when the
+     focus scene overflows and runs the exact Back to Hub behavior
+     (goBackFromFocus, the handler boot binds to #backToMenu). On
+     the hub home it stands in for the bottom-left account stack
+     (Switch brand, Sign out, Asset Bank): those buttons are
+     positioned inside the scrolling scene and scroll off with the
+     content (probe-measured, CLIENTOS-0009), so the pill shows
+     only once the stack has left the viewport, and its click is
+     Switch brand's own action, the picker. The picker is every
+     signed-in user's landing, so that return exists whenever
+     Switch brand itself would show.
+   - Popups: each overlay (Concierge, Report, Circuit intro)
+     carries a floating Close pinned by script to its card's
+     top-right corner (syncPopupFloatClose). It renders only
+     while the card actually overflows AND the in-flow head
+     Close starts scrolling out of the card's visible area, so
+     the two never overlap: the head Close serves at the top,
+     the float takes over at depth and closes the popup.
+   While any popup is open the page-level pill hides outright,
+   the same discipline the popups already apply to the other
+   floating controls (2026-12-02). */
+let floatNavBtn = null;
+let floatNavMode = null;
+function sceneOverflowPx(scene){
+  if(!scene) return 0;
+  const own = (scene.scrollHeight || 0) - (scene.clientHeight || 0);
+  if(own > 0) return own;
+  /* Narrow regime (max-width 980px): the scenes flow in the page
+     and the page itself scrolls. Which element carries the
+     height differs by browser (body in this shell's narrow
+     layout, the document element elsewhere), so the page height
+     is the max across all three candidates. The inactive scenes
+     are display:none, so the page's overflow belongs to the one
+     scene on screen. */
+  const doc = typeof document !== 'undefined' ? document : null;
+  let sh = 0;
+  if(doc){
+    if(doc.documentElement) sh = Math.max(sh, doc.documentElement.scrollHeight || 0);
+    if(doc.body) sh = Math.max(sh, doc.body.scrollHeight || 0);
+    if(doc.scrollingElement) sh = Math.max(sh, doc.scrollingElement.scrollHeight || 0);
+  }
+  const page = sh - ((typeof window !== 'undefined' && window.innerHeight) || 0);
+  return page > 0 ? page : 0;
+}
+function updateFloatNavVisibility(){
+  const btn = floatNavBtn;
+  if(!btn) return;
+  let show = false;
+  let mode = null;
+  if(!conciergePopupOpen && !appReportOpen && !circuitIntroIsOpen){
+    const id = activeSceneId();
+    if(id === 'scene-focus'){
+      if(sceneOverflowPx($('scene-focus')) > 24){ show = true; mode = 'focus'; }
+    } else if(id === 'scene-menu'){
+      const menu = $('scene-menu');
+      if(switchBrandBtn && !switchBrandBtn.classList.contains('hidden') && sceneOverflowPx(menu) > 24){
+        const r = typeof switchBrandBtn.getBoundingClientRect === 'function' ? switchBrandBtn.getBoundingClientRect() : null;
+        const stackVisible = !!r && r.bottom > 0 && r.top < ((typeof window !== 'undefined' && window.innerHeight) || 0);
+        if(!stackVisible){ show = true; mode = 'menu'; }
+      }
+    }
+  }
+  floatNavMode = show ? mode : null;
+  btn.textContent = mode === 'menu' ? '← Switch brand' : '← Back';
+  btn.setAttribute('aria-label', mode === 'menu' ? 'Back to the brand picker' : 'Back to the previous screen');
+  btn.classList.toggle('hidden', !show);
+}
+function goBackFromFocus(){
+  /* Admin Overview (2026-12-01): it is opened from the picker and
+     its Back returns to the picker, not to the scene the focus
+     chrome would otherwise restore. renderTenantPicker re-renders
+     the entries (and the Admin overview entry, while the account
+     still administers a brand) from the entries already held. */
+  if(hubFocusScreen === 'admin-overview'){ renderTenantPicker(); return; }
+  /* Notifications (2026-12-01): opened from the picker, the
+     center's Back returns to the picker, like the Admin
+     overview; opened from a brand hub it falls through to the
+     normal focus-origin return. */
+  if(hubFocusScreen === 'notifications' && hubNotifFromPicker){ renderTenantPicker(); return; }
+  showScene(focusOrigin || 'scene-menu'); setStatus('Returning to previous Client Hub screen.'); focusEl($('packageTitle'));
+}
+function floatNavClick(){
+  if(floatNavMode === 'menu'){ showTenantPicker(); return; }
+  goBackFromFocus();
+}
+function syncPopupFloatClose(overlay){
+  if(!overlay || typeof overlay.querySelector !== 'function') return;
+  const card = overlay.querySelector('.concierge-popup-card, .circuit-intro-card');
+  const btn = overlay.querySelector('[data-float-close]');
+  if(!card || !btn) return;
+  if(typeof card.addEventListener === 'function' && !(card.dataset && card.dataset.floatCloseScrollBound)){
+    if(card.dataset) card.dataset.floatCloseScrollBound = '1';
+    card.addEventListener('scroll', () => syncPopupFloatClose(overlay));
+  }
+  const over = (card.scrollHeight || 0) - (card.clientHeight || 0);
+  let show = over > 8;
+  if(show && typeof card.getBoundingClientRect === 'function'){
+    const cardRect = card.getBoundingClientRect();
+    btn.style.top = (cardRect.top + 10) + 'px';
+    btn.style.left = (cardRect.right - 52) + 'px';
+    if(typeof card.querySelector === 'function'){
+      const headClose = card.querySelector('[data-concierge-close], [data-app-report-close], [data-circuit-intro-close]');
+      if(headClose && typeof headClose.getBoundingClientRect === 'function'){
+        show = headClose.getBoundingClientRect().top <= cardRect.top + 2;
+      }
+    }
+  }
+  btn.classList.toggle('hidden', !show);
 }
 /* Notifications bell visibility (2026-12-01, plan section 2.7):
    the bell renders only when the notifications read has succeeded
@@ -71,7 +197,9 @@ function updateNotifVisibility(sceneId){
   const btn = $('notifBtn');
   if(!btn) return;
   const id = sceneId || activeSceneId();
-  const show = hubNotifAvailable && !!hubSessionToken && (id === 'scene-menu' || id === 'scene-focus');
+  /* Demo mode (Standard 7): the bell arms on the in-memory demo
+     notifications instead of a session token (there is none). */
+  const show = hubNotifAvailable && (!!hubSessionToken || hubDemoMode) && (id === 'scene-menu' || id === 'scene-focus');
   btn.classList.toggle('hidden', !show);
   renderNotifBadge();
 }
@@ -696,6 +824,7 @@ function getJourneyViewMode(){ return journeyViewMode; }
 function setJourneyViewMode(mode){
   journeyViewMode = mode === 'full' ? 'full' : 'limited';
   renderJourney();
+  updateFloatNavVisibility();
 }
 function journeyViewSelectorHtml(){
   return `<div class="journey-viewbar"><label class="journey-view-label" for="journeyViewSelect">View</label><select id="journeyViewSelect" class="journey-view-select" data-journey-view-select aria-label="Journey view"><option value="limited"${journeyViewMode === 'limited' ? ' selected' : ''}>Limited</option><option value="full"${journeyViewMode === 'full' ? ' selected' : ''}>Full</option></select></div>`;
@@ -935,6 +1064,17 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-circuit-mark]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitCircuitMark(null, btn.dataset.circuitPartner || '', btn.dataset.circuitMark || ''); }); });
   document.querySelectorAll('[data-circuit-intro]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openCircuitIntro(); }); });
   document.querySelectorAll('[data-helpdesk-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadHelpDesk(null); }); });
+  document.querySelectorAll('[data-hd-kind]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { captureHelpDeskIntake(); const flow = helpdeskFlowCurrent(); flow.kind = btn.dataset.hdKind; flow.slot = null; flow.slots = null; flow.slotsState = 'idle'; flow.idemKey = null; renderHelpDeskFlowInto(); }); });
+  document.querySelectorAll('[data-hd-to-step2]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { captureHelpDeskIntake(); const flow = helpdeskFlowCurrent(); flow.step = 2; flow.message = ''; renderHelpDeskFlowInto(); if(!helpdeskBalanceData) loadHelpDesk(null); loadHelpDeskAvailability(null); }); });
+  document.querySelectorAll('[data-hd-slot]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const flow = helpdeskFlowCurrent(); flow.slot = btn.dataset.hdSlot; if(!flow.idemKey) flow.idemKey = newConciergeKey(); flow.step = 3; flow.message = ''; renderHelpDeskFlowInto(); }); });
+  document.querySelectorAll('[data-hd-back-step1]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const flow = helpdeskFlowCurrent(); if(flow.mode === 'reschedule'){ helpdeskFlowStart('book', null); } else { flow.step = 1; } renderHelpDeskFlowInto(); }); });
+  document.querySelectorAll('[data-hd-back-step2]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const flow = helpdeskFlowCurrent(); flow.step = 2; flow.message = ''; renderHelpDeskFlowInto(); }); });
+  document.querySelectorAll('[data-hd-retry-slots]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadHelpDeskAvailability(null); }); });
+  document.querySelectorAll('[data-hd-confirm]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitHelpDeskBooking(null); }); });
+  document.querySelectorAll('[data-hd-reschedule]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { startHelpDeskReschedule(btn.dataset.hdReschedule); }); });
+  document.querySelectorAll('[data-hd-cancel]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return; } helpdeskCancelArmedId = btn.dataset.hdCancel; renderHelpDeskNextSessionInto(); }); });
+  document.querySelectorAll('[data-hd-cancel-yes]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { cancelHelpDeskBooking(btn.dataset.hdCancelYes, null); }); });
+  document.querySelectorAll('[data-hd-cancel-no]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { helpdeskCancelArmedId = null; renderHelpDeskNextSessionInto(); }); });
   document.querySelectorAll('[data-app-report-open]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openAppReport(); }); });
   document.querySelectorAll('[data-concierge-sessions-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadConciergeSessions(null); }); });
   document.querySelectorAll('[data-purchase-option]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { purchaseOptionClick(btn.dataset.purchaseOption || ''); }); });
@@ -1079,14 +1219,26 @@ function renderFocus(screen, origin){
     /* Declutter (Hayden, 2026-12-03): the in-screen Concierge form
        duplicated the floating Concierge popup, which is now the
        only messaging surface. This screen keeps booking and the
-       credit cards, and points at the popup in one quiet line. */
+       credit cards, and points at the popup in one quiet line.
+       Simplified flow (2026-12-10, DEC-0182 standard): the screen
+       is, top to bottom, Your next session, Book a session (the
+       three-step in-app flow), Your credits. The external Book
+       Help Desk Calendly link is retired; booking happens here,
+       backstage, through the function's booking acts. The credits
+       and the bookings load on arrival, never behind a click. */
     const hdCards = helpdeskCardsHtml();
-    return setFocus('Help Desk', 'Support routing', 'Book a session or check your credits.', `
+    const rendered = setFocus('Help Desk', 'Support routing', 'Book a session or check your credits.', `
       <div class="screen-grid">
-        <article class="card"><h2>Book a session</h2><p>${esc(CONFIG.helpdesk_positioning || 'Your complimentary on-call help desk provided by HaydenWorks.')}</p><div class="link-list">${linkCard('Book Help Desk','HaydenWorks Help Desk scheduling',CONFIG.HELP_DESK_BOOKING_URL)}</div><div class="screen-actions"><button class="btn ghost" type="button" data-app-report-open="1">Report a bug or suggestion</button></div></article>
+        <article class="card"><h2>Your next session</h2><div id="helpdeskNextSession">${renderHelpDeskNextSession()}</div></article>
+      </div>
+      <div class="screen-grid" style="margin-top:16px">
+        <article class="card"><h2>Book a session</h2><p>${esc(CONFIG.helpdesk_positioning || 'Your complimentary on-call help desk provided by HaydenWorks.')}</p><div id="helpdeskBookingFlow">${renderHelpDeskBookingFlow()}</div><div class="screen-actions"><button class="btn ghost" type="button" data-app-report-open="1">Report a bug or suggestion</button></div></article>
       </div>
       <div class="screen-grid" style="margin-top:16px">${hdCards}</div>
       <p class="quiet">Questions between sessions? Tap the Concierge button in the corner to message us.</p>`);
+    loadHelpDesk(null);
+    loadHelpDeskBookings(null);
+    return rendered;
   }
   if(screen === 'circuit'){
     /* The Circuit (Journey Remodel, 2026-12-04; WLC flow,
@@ -1244,6 +1396,13 @@ function renderAuthPanel(){
     authFormEls.setPwWrap.classList.toggle('hidden', hubAuthMode !== 'set-password');
     authFormEls.modeActions.classList.toggle('hidden', !(hubAuthMode === 'reset-sent' || hubAuthMode === 'link-expired'));
     authFormEls.signOutBtn.classList.toggle('hidden', !(hubAuthStateName === 'signed-in' || hubAuthStateName === 'picker'));
+    /* Demo mode (Standard 7): the panel's sign-out control is the
+       demo's exit while the demo runs, and the View the demo entry
+       shows exactly when the sign-in form does (signed out). */
+    authFormEls.signOutBtn.textContent = hubDemoMode ? 'Exit demo' : 'Sign out';
+    if(authFormEls.demoWrap){
+      authFormEls.demoWrap.classList.toggle('hidden', !showSignIn);
+    }
     if(authFormEls.stateRetryBtn){
       authFormEls.stateRetryBtn.classList.toggle('hidden', !(hubStateLoadStatus === 'error' && hubActiveTenant));
       authFormEls.stateRetryBtn.disabled = hubStateLoadStatus === 'loading';
@@ -1266,8 +1425,13 @@ function renderAuthPanel(){
    HWHQ renders its Switch HQ control the same way. */
 function updateSwitchBrandVisibility(){
   if(!switchBrandBtn) return;
-  const show = hubPickerEntries.length > 0 && hubAuthStateName !== 'signed-out';
+  /* Demo mode (Standard 7): no Switch brand in demo. The demo is
+     a single fictional brand and the picker is not part of it;
+     hiding the button also retires the Standard 6 menu-mode
+     pill, which keys off this button's visibility. */
+  const show = !hubDemoMode && hubPickerEntries.length > 0 && hubAuthStateName !== 'signed-out';
   switchBrandBtn.classList.toggle('hidden', !show);
+  updateFloatNavVisibility();
 }
 /* The Asset Bank control (Hayden, 2026-12-04): the third control
    in the dashboard's bottom-left stack, under Sign out and Switch
@@ -1295,7 +1459,7 @@ function updateAssetBankVisibility(){
 let hubSignOutBtns = [];
 function updateSignOutVisibility(){
   const show = hubAuthStateName === 'signed-in' || hubAuthStateName === 'picker';
-  hubSignOutBtns.forEach(b => { if(b) b.classList.toggle('hidden', !show); });
+  hubSignOutBtns.forEach(b => { if(b){ b.classList.toggle('hidden', !show); b.textContent = hubDemoMode ? 'Exit demo' : 'Sign out'; } });
 }
 async function signOutFromHub(){
   await signOutHub();
@@ -1960,6 +2124,16 @@ function getNotifAvailable(){ return hubNotifAvailable; }
    retires the feature for the session, and any other failure
    leaves the current state untouched. */
 async function loadNotifications(fetchFn, scope){
+  /* Demo mode (Standard 7): the center reads the in-memory demo
+     seed through the same filter the live read applies server
+     side. No token exists and no request is made. */
+  if(hubDemoMode){
+    hubNotifAvailable = true;
+    hubNotifications = demoFilterNotifications();
+    hubNotifUnread = demoUnreadCount();
+    updateNotifVisibility(activeSceneId());
+    return hubNotifications;
+  }
   if(!hubSessionToken){
     hubNotifAvailable = false;
     hubNotifications = null;
@@ -2058,6 +2232,18 @@ async function refreshNotificationsView(nextFilter){
    the badge and the center agree with the store. A failed change
    leaves the screen as it was. */
 async function setNotificationState(id, state, fetchFn){
+  /* Demo mode (Standard 7): the state change lands on the
+     in-memory demo seed only, and the center and badge re-derive
+     from it. Nothing is posted and nothing persists. */
+  if(hubDemoMode){
+    const n = (demoNotificationsSeed || []).find(x => x && x.id === id);
+    if(n) n.state = state;
+    hubNotifications = demoFilterNotifications();
+    hubNotifUnread = demoUnreadCount();
+    updateNotifVisibility(activeSceneId());
+    if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
+    return true;
+  }
   const cfg = authConfig();
   if(!cfg || !cfg.client_hub_api_base || !hubSessionToken || !id) return false;
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
@@ -2075,6 +2261,16 @@ async function setNotificationState(id, state, fetchFn){
   return true;
 }
 async function markAllNotificationsRead(fetchFn){
+  /* Demo mode (Standard 7): mark-all-read settles on the
+     in-memory demo seed only. */
+  if(hubDemoMode){
+    (demoNotificationsSeed || []).forEach(n => { if(n && n.state === 'unread') n.state = 'read'; });
+    hubNotifications = demoFilterNotifications();
+    hubNotifUnread = demoUnreadCount();
+    updateNotifVisibility(activeSceneId());
+    if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
+    return true;
+  }
   const cfg = authConfig();
   if(!cfg || !cfg.client_hub_api_base || !hubSessionToken) return false;
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
@@ -2186,6 +2382,445 @@ async function selectPickerTenant(slug, fetchFn){
   focusEl($('packageTitle'));
   return entry;
 }
+/* Login demo (Canonical UI Standard 7, Hayden 2026-12-10;
+   plan/CANONICAL-UI-STANDARDS.md): the HWHQ login demo (live
+   2026-12-08, Demo Funding Co) generalized to the Client Hub.
+   "View the demo" sits under the sign-in form, reachable signed
+   out, and opens this shell's real interface on an entirely
+   fictional client: Harbor Lane Funding, invented whole for the
+   demo (the fixture below is authored from scratch; no real
+   tenant's state is read, copied, or derived, and every email,
+   link, and counterparty in it is an example.com invention).
+   The gates, and where each one is enforced:
+   - No account, no sign-in, no authenticated API calls: entering
+     the demo performs no fetch of any kind. The state, the
+     notifications, the Help Desk record, and the concierge
+     sessions are in-memory seeds built here; every loader that
+     would normally call the function API checks hubDemoMode
+     first (loadNotifications, loadHelpDesk, loadConciergeSessions,
+     loadAppStatus) and serves its seed instead.
+   - Demo pill and banner visible at all times: boot builds the
+     fixed banner (the gold Demo pill rides in it), shown for
+     exactly the demo's lifetime.
+   - Interactions work in memory and persist nothing: navigation,
+     journey views, filters, and notification state changes act
+     on the seeds; the shell writes nothing to browser storage
+     (it never does) and nothing to the server. Exit clears the
+     whole mode through the shared sign-out reset, so the next
+     real sign-in starts from the same clean state a cold load
+     has: zero residue.
+   - Contact and outbound actions are inert with the explicit
+     notice (DEMO_CONTACT_NOTICE), in the HQ form: the write
+     clients answer with demoNotice (submitConciergeInquiry,
+     submitConceptPick, circuitWrite, submitAppReport,
+     purchaseOptionClick, submitStepAdminAction), and every
+     outbound link in the demo is intercepted at the document
+     level in boot, so no Calendly booking, Drive folder, site,
+     or source link can leave the demo either.
+   - The Concierge float is absent (updateConciergeVisibility,
+     openConciergePopup). App Status stays readable on a canned
+     illustrative record; its Report submit is inert like every
+     other contact action.
+   - The demo is a CLIENT view only: the demo identity carries a
+     client_operator role on the one fictional brand, the picker
+     and Switch brand never render, and no admin surface (the
+     overview, the step guide, the Board) can be reached. The
+     constellation hero renders the fictional journey through the
+     same payload builder a real sign-in uses, because the demo
+     state commits through applyHubState like any loaded state. */
+const DEMO_TENANT = 'demo-showcase';
+const DEMO_NAME = 'Harbor Lane Funding';
+const DEMO_OWNER = 'Dana Whitfield';
+const DEMO_CONTACT_NOTICE = 'Demo mode: contact actions are off. Sign in to work your real hub.';
+let hubDemoMode = false;
+let demoNotificationsSeed = null;
+let demoBannerEl = null;
+let demoNoticeEls = null; /* { root, text, closeBtn } once boot builds the overlay */
+function getHubDemoMode(){ return hubDemoMode; }
+function demoDayLabel(daysAgo){
+  const d = new Date(Date.now() - daysAgo * 86400000);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+function demoIso(daysAgo){ return new Date(Date.now() - daysAgo * 86400000).toISOString(); }
+/* The fictional workspace, in the served v1.3 state format, built
+   fresh on every entry (dates relative to now, so the demo always
+   reads like a live mid-journey hub): Onboarding and Branding
+   complete, Web Dev in progress on the concept design, HQ Build
+   ahead, the White Label Circuit open with one link in, eight
+   badges earned, a Help Desk record, documents, an asset bank,
+   and four sample board records. Every name, amount, and note is
+   invented; the only real values are the product's own (the
+   HaydenWorks Calendly event names the journey's call steps
+   carry everywhere, and the shared Circuit catalog the screen
+   reads from config, never from this fixture). */
+function buildDemoState(){
+  const step = (key, title, status, daysAgo, calendly) => {
+    const s = { key, title, status, date: daysAgo == null ? null : demoDayLabel(daysAgo), video: null, credits: 'never' };
+    if(calendly) s.calendly = calendly;
+    return s;
+  };
+  const cal = (name, minutes, url) => ({ name, minutes, url });
+  return {
+    achievements: [
+      { name: 'First Steps', track: 'onboarding', icon: 'flag', status: 'earned', date: demoDayLabel(51), requirement: 'Complete the Onboarding track' },
+      { name: 'Brand Forged', track: 'branding', icon: 'bank', status: 'earned', date: demoDayLabel(28), requirement: 'Complete the Branding track' },
+      { name: 'Site Live', track: 'webdev', icon: 'globe', status: 'locked', date: null, requirement: 'Complete the Web Dev track' },
+      { name: 'HQ Operator', track: 'hqbuild', icon: 'bolt', status: 'locked', date: null, requirement: 'Complete the HQ Build track' },
+      { name: 'Engine Online', track: 'aiengine', icon: 'bulb', status: 'locked', date: null, requirement: 'Complete the AI Engine track' },
+      { name: 'Social Engine Live', track: 'smbuild', icon: 'play', status: 'locked', date: null, requirement: 'Complete the SM Build track' },
+      { name: 'Kickoff Held', track: 'onboarding', icon: 'check', status: 'earned', date: demoDayLabel(52), requirement: 'Hold your onboarding call' },
+      { name: 'Intake Complete', track: 'onboarding', icon: 'doc', status: 'earned', date: demoDayLabel(55), requirement: 'Finish your intake' },
+      { name: 'Access Granted', track: 'onboarding', icon: 'home', status: 'earned', date: demoDayLabel(54), requirement: 'Get your workspace access' },
+      { name: 'Hub Unlocked', track: 'onboarding', icon: 'key', status: 'earned', date: demoDayLabel(51), requirement: 'Open your Client Hub' },
+      { name: 'Brand Kit Delivered', track: 'branding', icon: 'box', status: 'earned', date: demoDayLabel(30), requirement: 'Receive your brand kit' },
+      { name: 'Domain Connected', track: 'webdev', icon: 'link', status: 'locked', date: null, requirement: 'Connect your domain' },
+      { name: 'Opportunity HQ Live', track: 'hqbuild', icon: 'bolt', status: 'locked', date: null, requirement: 'Switch on Opportunity HQ' },
+      { name: 'First Lead In', track: 'hqbuild', icon: 'star', status: 'locked', date: null, requirement: 'Receive your first lead' },
+      { name: 'First Lead Worked', track: 'hqbuild', icon: 'star', status: 'locked', date: null, requirement: 'Approve or pass your first lead' },
+      { name: '25 Leads Reviewed', track: 'hqbuild', icon: 'list', status: 'locked', date: null, requirement: 'Review 25 leads on your board' },
+      { name: 'Hand-Off Complete', track: 'hqbuild', icon: 'play', status: 'locked', date: null, requirement: 'Finish a hand-off session' },
+      { name: 'Fully Supported', track: 'helpdesk', icon: 'trophy', status: 'earned', date: demoDayLabel(35), requirement: 'Complete Help Desk orientation and your first Help Desk session' },
+      { name: 'Routes Live', track: 'white_label', icon: 'link', status: 'locked', date: null, requirement: 'Get your first white label route live' }
+    ],
+    build: 'Client Hub demo fixture (Standard 7): fictional data authored for the login demo; not a client record',
+    client: {
+      access_model: 'Demo workspace: fictional data, held in page memory only',
+      client_id: DEMO_TENANT,
+      client_name: DEMO_NAME,
+      client_slug: DEMO_TENANT,
+      deal_stage: 'Active build (demo)',
+      owner_name: DEMO_OWNER,
+      package_key: 'gbrands_core',
+      package_name: 'GBrands Core',
+      service_package: 'GBrands',
+      journey_tracks: [
+        { track: 'onboarding', status: 'complete' },
+        { track: 'branding', status: 'complete' },
+        { track: 'webdev', status: 'in_progress' },
+        { track: 'hqbuild', status: 'not_started' },
+        { track: 'white_label', status: 'circuit_active' }
+      ],
+      journey_call_charges: {}
+    },
+    current_state: {
+      client_message: 'Welcome back, Dana. Your site concept is in design now, and your White Label Circuit is open.',
+      internal_status: 'demo_fixture_not_a_client_record',
+      overall_progress: 53,
+      phase: 'WEB DEV',
+      phase_progress: 43,
+      status_label: 'Concept design in progress',
+      step_key: 'webdev.concept_design'
+    },
+    environment: 'login_demo_in_memory',
+    generated_at: 'Demo fixture: built in your browser when the demo opens. Nothing was fetched and nothing is stored.',
+    journey: {
+      tracks: [
+        { track: 'onboarding', status: 'complete', steps: [
+          step('onboarding.initiated', 'Onboarding started', 'done', 58),
+          step('onboarding.intake_materials', 'Intake complete', 'done', 55),
+          step('onboarding.access_granted', 'Access granted', 'done', 54),
+          step('onboarding.onboarding_call', 'Onboarding call held', 'done', 52, cal('HaydenWorks Client Onboarding', 30, 'https://calendly.com/haydenloudenback/haydenworks-client-onboarding')),
+          step('onboarding.hub_live', 'Client Hub live', 'done', 51)
+        ] },
+        { track: 'branding', status: 'complete', steps: [
+          step('branding.initiated', 'Branding started', 'done', 48),
+          step('branding.materials_received', 'Materials received', 'done', 46),
+          step('branding.exploration_call', 'Branding Exploration Call held', 'done', 44, cal('HaydenWorks Branding Exploration Call', 60, 'https://calendly.com/haydenloudenback/haydenworks-branding-exploration-call')),
+          step('branding.concept_batches', 'Concept batches delivered', 'done', 38),
+          step('branding.logo_approved', 'Logo suite approved', 'done', 33),
+          step('branding.final_approval_call', 'Branding Final Approval Call held', 'done', 31, cal('HaydenWorks Branding Final Approval Call', 30, 'https://calendly.com/haydenloudenback/haydenworks-branding-final-approval-call')),
+          step('branding.brand_kit_delivered', 'Brand kit delivered', 'done', 30),
+          step('branding.final_brand_call', 'Final Brand Call and hand-off held', 'done', 28, cal('HaydenWorks Final Brand Call', 30, 'https://calendly.com/haydenloudenback/haydenworks-final-brand-call'))
+        ] },
+        { track: 'webdev', status: 'in_progress', steps: [
+          step('webdev.initiated', 'Web Dev started', 'done', 21),
+          step('webdev.materials_received', 'Materials received', 'done', 18),
+          step('webdev.exploration_call', 'Web Dev Exploration Call held', 'done', 14, cal('HaydenWorks Web Dev Exploration Call', 60, 'https://calendly.com/haydenloudenback/haydenworks-web-dev-exploration-call')),
+          step('webdev.concept_design', 'Concept design delivered', 'current', null),
+          step('webdev.final_approval_call', 'Web Dev Final Approval Call held', 'todo', null, cal('HaydenWorks Web Dev Final Approval Call', 30, 'https://calendly.com/haydenloudenback/haydenworks-web-dev-final-approval-call')),
+          step('webdev.domain_connected', 'Domain connected', 'todo', null),
+          step('webdev.launch_handoff', 'Site launched and handed off', 'todo', null)
+        ] },
+        { track: 'hqbuild', status: 'not_started', steps: [
+          step('hqbuild.initiated', 'HQ Build started', 'todo', null),
+          step('hqbuild.materials_received', 'Materials received', 'todo', null),
+          step('hqbuild.discovery_call', 'HQ Discovery Call held', 'todo', null, cal('HaydenWorks HQ Discovery Call', 60, 'https://calendly.com/haydenloudenback/haydenworks-hq-discovery-call')),
+          step('hqbuild.build_out', 'HQ build out complete', 'todo', null),
+          step('hqbuild.hq_live', 'Opportunity HQ live', 'todo', null),
+          step('hqbuild.onboarding_call', 'HQ Onboarding Call and hand-off held', 'todo', null, cal('HaydenWorks HQ Onboarding Call', 30, 'https://calendly.com/haydenloudenback/haydenworks-hq-onboarding-call')),
+          step('hqbuild.first_lead_in', 'First lead in', 'todo', null),
+          step('hqbuild.first_lead_worked', 'First lead worked', 'todo', null),
+          step('hqbuild.leads_reviewed_25', '25 leads reviewed', 'todo', null),
+          step('hqbuild.board_rhythm', 'Weekly board rhythm', 'todo', null)
+        ] },
+        { track: 'white_label', status: 'circuit_active', steps: [] }
+      ],
+      helpdesk_adjunct: {
+        orientation: { status: 'done', date: demoDayLabel(52) },
+        first_session: { status: 'done', date: demoDayLabel(35) },
+        video: null
+      }
+    },
+    links: {
+      assets_folder: 'https://example.com/harbor-lane-funding/brand-assets',
+      assets_folder_embed: '',
+      brand_breakdown_pdf: '',
+      brand_breakdown_preview: '',
+      client_drive_folder: 'https://example.com/harbor-lane-funding/drive',
+      concepts_folder: 'https://example.com/harbor-lane-funding/concepts',
+      concepts_folder_embed: '',
+      insights: '',
+      internal_control: '',
+      opportunity_board: '',
+      opportunity_dashboard: '',
+      opportunity_hq_lite: 'https://example.com/harbor-lane-funding/hq',
+      provider_funding_insights: '',
+      regene_notion_page: '',
+      site_edit: '',
+      site_public: 'https://example.com/harbor-lane-funding/site',
+      sm_pro_blueprint_pdf: '',
+      sm_pro_blueprint_preview: '',
+      targeting_scanner_status: ''
+    },
+    native_display: {
+      brand_assets: [],
+      concept_assets: [
+        { label: 'A1: Harbor Mark', type: 'image/png', batch: 'A', round: '1', url: 'https://example.com/harbor-lane-funding/concepts/a1', native_url: 'https://example.com/harbor-lane-funding/concepts/a1.png', display: 'native_image', chosen: true, status: 'Chosen' },
+        { label: 'A2: Lantern Wordmark', type: 'image/png', batch: 'A', round: '1', url: 'https://example.com/harbor-lane-funding/concepts/a2', native_url: 'https://example.com/harbor-lane-funding/concepts/a2.png', display: 'native_image' },
+        { label: 'B1: Compass Script', type: 'image/png', batch: 'B', round: '1', url: 'https://example.com/harbor-lane-funding/concepts/b1', native_url: 'https://example.com/harbor-lane-funding/concepts/b1.png', display: 'native_image' }
+      ],
+      embeds: [
+        { type: 'drive_folder_link', label: 'Client Drive Folder', url: '', fallback_url: 'https://example.com/harbor-lane-funding/drive', note: 'Your working files and shared documents live in this folder.', screen: '' },
+        { type: 'drive_folder_link', label: 'Brand Assets Folder', url: '', fallback_url: 'https://example.com/harbor-lane-funding/brand-assets', note: 'Your finalized brand kit lives here, ready to download.', screen: '' },
+        { type: 'drive_folder_link', label: 'Concepts Folder', url: '', fallback_url: 'https://example.com/harbor-lane-funding/concepts', note: 'Every concept batch, including the ones you passed on.', screen: 'brand_concepts' }
+      ],
+      opportunities: [
+        { contact: 'Marisol Vega', summary: 'Owns three rentals outside Tampa and asked about a DSCR refinance.', status: 'New', strength: 'Strong', market: 'Tampa, FL', source: 'Demo board', source_url: 'https://example.com/harbor-lane-funding/board/1' },
+        { contact: 'Deacon Pryor', summary: 'Under contract on a duplex in Columbus and comparing bridge options.', status: 'Reviewing', strength: 'Review', market: 'Columbus, OH', source: 'Demo board', source_url: 'https://example.com/harbor-lane-funding/board/2' },
+        { contact: 'Alma Reyes', summary: 'Portfolio owner in Phoenix lining up a cash-out refinance.', status: 'Approved', strength: 'Strong', market: 'Phoenix, AZ', source: 'Demo board', source_url: 'https://example.com/harbor-lane-funding/board/3' },
+        { contact: 'Whit Callahan', summary: 'First-time fix and flip borrower in Charlotte, gathering documents.', status: 'New', strength: 'Early', market: 'Charlotte, NC', source: 'Demo board', source_url: 'https://example.com/harbor-lane-funding/board/4' }
+      ]
+    },
+    navigation: [
+      { description: 'Open your HQ', key: 'opportunity_hq', label: 'Opportunity HQ', screen: 'opportunity_hq' },
+      { description: 'Latest records', key: 'opportunity_board', label: 'Opportunity Board', screen: 'opportunity_board' },
+      { description: 'Logos, banners, and icons', key: 'brand_assets', label: 'Brand Assets', screen: 'brand_assets' },
+      { description: 'Concept previews', key: 'brand_concepts', label: 'Brand Concepts', screen: 'brand_concepts' },
+      { description: 'Your published site', key: 'website', label: 'Website Build', screen: 'website' },
+      { description: 'Files and previews', key: 'documents', label: 'Documents', screen: 'documents' },
+      { description: 'Book a session', key: 'helpdesk', label: 'Help Desk', screen: 'helpdesk' }
+    ],
+    asset_bank: [
+      { phase: 'onboarding', label: 'Welcome packet', note: 'Your onboarding packet and next steps', url: 'https://example.com/harbor-lane-funding/assets/welcome-packet' },
+      { phase: 'branding', label: 'Brand kit (logo suite)', note: 'Final logos, banners, and icons', url: 'https://example.com/harbor-lane-funding/brand-assets' },
+      { phase: 'branding', label: 'Brand Breakdown', note: 'Colors, fonts, and voice for Harbor Lane Funding', url: 'https://example.com/harbor-lane-funding/assets/brand-breakdown' },
+      { phase: 'webdev', label: 'Site concept A1', note: 'The homepage concept in design now', url: 'https://example.com/harbor-lane-funding/concepts/a1' }
+    ],
+    schema_version: '1.3',
+    scope: {
+      included: ['A fictional sample workspace rendered by the real Client Hub interface'],
+      excluded: ['Any real client data: the demo never reads a real workspace']
+    },
+    source_summary: {
+      launched: '',
+      opportunity_hq_status: 'Your Opportunity HQ build starts after your site launches. This demo shows sample wording; a live hub shows your real HQ status here.',
+      provider_pathways: ['DSCR lending', 'Bridge loans', 'Fix and flip'],
+      unresolved_external_release_items: []
+    },
+    white_label: {
+      status: 'circuit_active',
+      gates: { bonus_in_package: true, approved: true, payment_standing: 'plan_current', website_standing: 'hw_site_in_launch_or_live' },
+      pathways: {
+        'deal-funding-360': { status: 'link_submitted' },
+        'vontive': { status: 'applied' },
+        'breeze-financial': { status: 'skipped' }
+      },
+      integration: {
+        complete: false,
+        entries: [
+          { partner_id: 'deal-funding-360', link: 'https://example.com/harbor-lane-funding/partner-link', submitted_date: demoDayLabel(9), intake_ref: 'hub' }
+        ]
+      },
+      intro_seen: true
+    }
+  };
+}
+/* The demo's notification seed and the in-memory read the center
+   runs against it: the live read's filter semantics (type, and
+   the active/archived view) applied to the seed, nothing fetched. */
+function demoNotifications(){
+  return [
+    { id: 'demo-notif-1', type: 'system_update', source: 'client_hub', tenantName: DEMO_NAME, title: 'Your site concept is in design', body: 'Sample update: the Harbor Lane Funding homepage concept is being designed now.', createdAt: demoIso(1), state: 'unread' },
+    { id: 'demo-notif-2', type: 'new_leads', source: 'hwhq', tenantName: DEMO_NAME, title: 'New sample records on your board', body: 'Sample update: your Opportunity Board shows how new records arrive once your HQ is live.', createdAt: demoIso(2), state: 'unread' },
+    { id: 'demo-notif-3', type: 'help_desk_call', source: 'client_hub', tenantName: DEMO_NAME, title: 'Your first Help Desk session is complete', body: 'Sample update: orientation and your first session are done. Your credit record shows the details.', createdAt: demoIso(35), state: 'read' },
+    { id: 'demo-notif-4', type: 'system_update', source: 'client_hub', tenantName: DEMO_NAME, title: 'Welcome to Harbor Lane Funding', body: 'Sample update: your hub opened with onboarding complete and branding under way.', createdAt: demoIso(51), state: 'archived' }
+  ];
+}
+function demoFilterNotifications(){
+  const seed = demoNotificationsSeed || [];
+  return seed.filter(n => {
+    if(!n) return false;
+    if(hubNotifFilter.view === 'archived'){ if(n.state !== 'archived') return false; }
+    else if(n.state === 'archived' || n.state === 'ignored' || n.state === 'reported') return false;
+    if(hubNotifFilter.type !== 'all' && n.type !== hubNotifFilter.type) return false;
+    return true;
+  });
+}
+function demoUnreadCount(){
+  return (demoNotificationsSeed || []).filter(n => n && n.state === 'unread').length;
+}
+/* The demo's Help Desk record: a welcome grant of 6 credits, one
+   standard session used, one standard session booked ahead (its
+   credit on hold), 4 available. Invented and internally
+   consistent; the history and the demo bookings tell the same
+   story the buckets do. (The held booking joined the seed with
+   the simplified flow, 2026-12-10, so the demo's Your next
+   session card carries its Reschedule and Cancel buttons; both
+   answer with the demo notice, like every demo write control.) */
+function demoHelpDeskBalance(){
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return {
+    buckets: {
+      premium: { label: 'Help Desk Premium', available: 0, monthlyAllowance: 4, serviceMonth: ym },
+      purchased: { available: 0, held: 0 },
+      subscription: { available: 0, held: 0 },
+      grant: { available: 4, held: 1, nextExpiresAt: null }
+    },
+    totalAvailable: 4,
+    totalHeld: 1,
+    overdraftOutstanding: 0,
+    subscriptionStatus: { active: false, creditsPerMonth: 4, nextRolloverAt: null },
+    lastSession: { sessionKind: 'standard', completedAt: demoIso(35), credits: 1 }
+  };
+}
+/* The demo's one upcoming booking, in the booking view's shape:
+   the standard session the demo balance holds a credit for. */
+function demoHelpDeskBookings(){
+  return [{
+    bookingId: 'demo-booking-1', sessionKind: 'standard', credits: 1,
+    scheduledFor: demoIso(-3), state: 'reserved',
+    intake: { purpose: 'Walkthrough', relatedTo: DEMO_NAME, description: 'Review the new lender page together', priority: 2 },
+    cancelPreview: { withinFreeWindow: true, businessMinutesRemaining: 4320 }
+  }];
+}
+/* The demo's invented open times for the booking flow's step 2:
+   three days out, three times a day, built in memory. No fetch
+   of any kind stands behind them. */
+function demoHelpDeskSlots(kind){
+  const minutes = kind === 'extended' || kind === 'emergency_extended' ? 60 : 30;
+  const slots = [];
+  for(const d of [1, 2, 3]){
+    for(const h of [10, 13, 15]){
+      const start = new Date();
+      start.setDate(start.getDate() + d);
+      start.setHours(h, 0, 0, 0);
+      slots.push({ startTime: start.toISOString(), endTime: new Date(start.getTime() + minutes * 60000).toISOString() });
+    }
+  }
+  return slots;
+}
+function demoHelpDeskHistory(){
+  return [
+    { explanation: 'Help Desk session (standard), 1 credit used', kind: 'session', effectiveAt: demoIso(35) },
+    { explanation: 'Welcome grant of Help Desk credits', kind: 'grant', effectiveAt: demoIso(52) }
+  ];
+}
+function demoConciergeSessions(){
+  return [
+    { id: 'demo-session-1', startedAt: demoIso(6), outcome: 'open', messageCount: 1, messages: [
+      { createdAt: demoIso(6), message: 'Hi! When the site is ready, can we add a page for our DSCR loans?' }
+    ], resolution: null },
+    { id: 'demo-session-2', startedAt: demoIso(20), outcome: 'answered', messageCount: 2, messages: [
+      { createdAt: demoIso(20), message: 'The logo concepts just landed. We love the direction of A1.' },
+      { createdAt: demoIso(20), message: 'Following up: A1 is our pick whenever you are ready for the next step.' }
+    ], resolution: { outcome: 'answered', resolutionText: 'Your pick of A1 was recorded and the brand kit build started from it.', resolvedBy: 'HaydenWorks', resolvedAt: demoIso(19) } }
+  ];
+}
+function renderDemoBanner(){
+  if(demoBannerEl) demoBannerEl.classList.toggle('hidden', !hubDemoMode);
+}
+/* The one notice the demo's inert controls answer with: a shared
+   overlay in the Circuit intro's idiom, built once by boot. Its
+   Close (or the backdrop, or Escape) returns to whatever was on
+   screen; nothing about the demo changes when it closes. */
+function demoNotice(text){
+  if(!demoNoticeEls){ setStatus(text); return; }
+  demoNoticeEls.text.textContent = text;
+  demoNoticeEls.root.classList.remove('hidden');
+  focusEl(demoNoticeEls.closeBtn);
+}
+function closeDemoNotice(){
+  if(demoNoticeEls) demoNoticeEls.root.classList.add('hidden');
+}
+function isDemoNoticeOpen(){
+  return !!(demoNoticeEls && !demoNoticeEls.root.classList.contains('hidden'));
+}
+/* Enter the demo from the login screen: no account, no token, no
+   fetch of any kind. The fictional identity carries one
+   client_operator membership on the fictional brand (enough for
+   the client view's own gates, never an admin surface), the
+   seeds load, the fixture commits through applyHubState like
+   any loaded workspace (so the constellation hero renders it
+   through the same payload builder), and the hub home opens
+   under the banner. */
+function enterDemo(){
+  if(hubDemoMode) return DATA;
+  hubDemoMode = true;
+  const identity = { email: 'dana@harborlanefunding.example.com', tenants: [{ tenant: DEMO_TENANT, role: 'client_operator', name: DEMO_NAME }] };
+  hubAuthIdentity = identity;
+  hubMemberships = identity.tenants.slice();
+  hubPickerEntries = [{ tenant: DEMO_TENANT, name: DEMO_NAME, role: 'client_operator' }];
+  hubActiveTenant = DEMO_TENANT;
+  hubStateTenant = DEMO_TENANT;
+  hubStateLoadStatus = 'loaded';
+  demoNotificationsSeed = demoNotifications();
+  hubNotifications = demoFilterNotifications();
+  hubNotifAvailable = true;
+  hubNotifUnread = demoUnreadCount();
+  hubNotifScope = DEMO_TENANT;
+  helpdeskBalanceData = demoHelpDeskBalance();
+  helpdeskHistoryData = demoHelpDeskHistory();
+  helpdeskBookingsData = demoHelpDeskBookings();
+  helpdeskBookingsStateName = 'loaded';
+  conciergeSessionsData = demoConciergeSessions();
+  setHubAuthState('signed-in', identity);
+  applyHubState(buildDemoState());
+  renderDemoBanner();
+  showScene('scene-menu');
+  setStatus('You are viewing the demo. Everything here is sample data.');
+  focusEl($('packageTitle'));
+  return DATA;
+}
+/* Exit demo: the seeds are dropped and the shared sign-out reset
+   (signOutHub, reached with the mode already off so its own demo
+   branch does not re-enter) returns the shell to the neutral
+   placeholder and the signed-out state, then the login screen
+   shows. A real sign-in afterwards starts from exactly the state
+   a cold load has: no demo tenant in the picker, no demo state
+   anywhere, nothing stored. */
+async function exitDemo(){
+  if(!hubDemoMode) return hubAuthStateName;
+  hubDemoMode = false;
+  demoNotificationsSeed = null;
+  helpdeskBalanceData = null;
+  helpdeskHistoryData = null;
+  helpdeskBookingsData = null;
+  helpdeskBookingsStateName = 'idle';
+  helpdeskFlow = null;
+  helpdeskCancelArmedId = null;
+  helpdeskActMessage = '';
+  conciergeSessionsData = null;
+  conciergeSessionSelectedId = null;
+  closeDemoNotice();
+  await signOutHub();
+  renderDemoBanner();
+  showScene('scene-access');
+  authNotice('Demo closed. Nothing from the demo was saved. Sign in to work your real hub.');
+  return hubAuthStateName;
+}
+
 /* Live workspace loading (de-brand route 1, Hayden 2026-11-25):
    after authentication resolves a tenant, the shell fetches that
    tenant's own state from GET /api/hub/state (the Phase 3 contract:
@@ -2213,6 +2848,618 @@ function applyHubState(state){
   hubPhase = null;
   renderBase();
   if(activeSceneId() === 'scene-focus' && hubFocusScreen){ renderFocus(hubFocusScreen, focusOrigin); }
+  refreshConstellationHero();
+  updateFloatNavVisibility();
+}
+/* ------------------------------------------------------------------
+   Constellation hero (2026-12-10, the constellation design record in plan/):
+   the HWOrb canvas layer (the shared orb library, vendored
+   verbatim at assets/hw-orb.js per ORB-LIBRARY.md) mounted as
+   the hub home's hero, rendering
+   the signed-in client's own journey as a constellation: one band
+   per journey stage, one dot per step, their own Opportunity
+   Board records when their served state carries them, and their
+   earned achievements as star points, around a core that
+   brightens with journey progress.
+
+   HARD BOUNDARY: the payload is built ONLY from DATA, the state
+   this session already loaded for its own tenant from
+   GET /api/hub/state, and only from fields the hub already renders
+   for that client (step key/title/status/held/date, earned
+   achievement name/track/date, board contact/status). No new
+   fetch, no new route, no other tenant, nothing internal. The
+   layer holds no keys, fetches nothing, and writes nothing; the
+   shell owns session, data, and every consequence of its events.
+
+   FALLBACK: the hero is an additive sibling block on the home.
+   It is created only after a real tenant state loads, reveals
+   its canvas only when the layer is created with data, and
+   collapses to a one-line note if the layer cannot load or run.
+   The header card, the journey map, and every navigation path
+   are never touched by this code, so the standard home renders
+   complete with or without it.
+
+   INTERACTION (design sections 4A/4B): the layer renders hover
+   popups from each record's label + statusLine, the nested Orb
+   model on expansion, band migration on stage change, and
+   grab-drag with dwell re-anchor as its own internal view state
+   (never a server write, never the shell's business). Selection
+   surfaces here as the panel with the record's plain-view data
+   and the one-tap-deeper doors to the existing plain views. The
+   engagement pull is driven ONLY by diffing successive served
+   states under this session (a step completing, a badge earned,
+   a board record changing state), sent to the layer as field
+   events typed with this surface's own engagementTypes — real
+   served changes only; there is no feed of in-flight work here,
+   by the standing boundary. */
+const CONSTELLATION_LAYER_URL = './assets/hw-orb.js';
+const CONSTELLATION_LAYER_TIMEOUT_MS = 20000;
+let constellationEls = null; /* { root, stage, note, popup, caption, actions, canvas } */
+let constellationLayer = null; /* the HWOrb instance */
+let constellationLayerStatus = 'idle'; /* idle | loading | ready | failed */
+let constellationLayerTimer = null;
+let constellationTenant = null;
+let constellationPayload = null; /* last payload built for the live tenant */
+let constellationPrevStates = null; /* id -> state at the previous build (change diff) */
+let constellationDotsById = {}; /* id -> { dot, title, sub, events } for panel lines + orb records */
+let constellationSelected = '';
+let constellationPopupId = ''; /* touch beat-one dot awaiting beat two */
+let constellationSyncingLayer = false; /* re-entrancy guard for expand/collapse sync */
+let constellationResizeBound = false;
+
+function constellationMotion(){
+  try{
+    if(typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'reduced';
+  }catch(e){ /* no preference readable: full motion */ }
+  return 'full';
+}
+/* The engagement pull's diff (design 4A.4): every dot, in
+   payload order, whose SERVED state just changed the way the
+   client surface marks — a step completing, a badge newly
+   earned, a board record changing state — typed with this
+   surface's engagementTypes. Empty on a first build (no
+   previous snapshot) and when nothing changed: real served
+   changes only, never simulated. Pure, so the harness can
+   drive it. */
+function constellationDetectChanges(prevStates, dots){
+  if(!prevStates || !Array.isArray(dots)) return [];
+  const changes = [];
+  for(const d of dots){
+    if(!d || !d.id) continue;
+    const before = prevStates[d.id];
+    if(d.kind === 'step' && before && before !== 'done' && d.state === 'done') changes.push({ id: d.id, type: 'step-completed' });
+    else if(d.kind === 'badge' && !before) changes.push({ id: d.id, type: 'badge-earned' });
+    else if(d.kind === 'board' && before && before !== d.state) changes.push({ id: d.id, type: 'board-changed' });
+  }
+  return changes;
+}
+/* The payload builder. Pure over the given state (defaults to the
+   live DATA / hubStateTenant) so the harness can drive it with a
+   fixture. Field whitelist per the design record: nothing outside
+   what the hub already renders for this client is read. A dot's
+   "orbit" counts the client-visible history points its selection
+   orb carries: a step's served date and its hold, a badge's
+   earned date; board records carry none (no timestamps served). */
+function buildConstellationPayload(state, tenant){
+  const S = state || DATA;
+  const slug = tenant || hubStateTenant;
+  if(!S || !slug || S === SHELL_PLACEHOLDER_STATE) return null;
+  const clusters = [];
+  const dots = [];
+  const clusterKeys = new Set();
+  const addCluster = (key, label, accent) => {
+    if(clusterKeys.has(key)) return;
+    clusterKeys.add(key);
+    clusters.push({ key, label, accent });
+  };
+  const saved = DATA;
+  try{
+    /* journeyTrackEntries() reads the global DATA; run it against
+       the state under construction, then restore. DATA is only
+       ever this session's own tenant state. */
+    DATA = S;
+    if(isJourneyV13()){
+      for(const e of journeyTrackEntries()){
+        if(e.track.key === 'white_label') continue; /* gate block: no steps, no dots */
+        if(!e.steps.length) continue;
+        addCluster(e.track.key, e.track.label, e.track.accent);
+        for(const s of e.steps){
+          if(!s || !s.key) continue;
+          dots.push({
+            id: 'step:' + s.key, kind: 'step', cluster: e.track.key,
+            state: s.held ? 'held' : (s.status === 'done' ? 'done' : s.status === 'current' ? 'current' : 'todo'),
+            label: s.title || '',
+            orbit: (s.date ? 1 : 0) + (s.held ? 1 : 0),
+          });
+        }
+      }
+    }
+    const progress = journeyProgress() / 100;
+    DATA = saved;
+    (Array.isArray(S.achievements) ? S.achievements : []).forEach(a => {
+      if(!a || a.status !== 'earned' || !a.name) return;
+      if(!clusterKeys.has(a.track)) return; /* a star lives in its track's cluster */
+      dots.push({ id: 'badge:' + a.name, kind: 'badge', cluster: a.track, state: 'earned', label: a.name, orbit: 1 });
+    });
+    const opps = (S.native_display && Array.isArray(S.native_display.opportunities)) ? S.native_display.opportunities : [];
+    if(opps.length){
+      addCluster('board', 'Opportunity Board', '#f0c979');
+      opps.forEach((o, i) => {
+        if(!o) return;
+        dots.push({
+          id: 'board:' + i, kind: 'board', cluster: 'board',
+          state: String(o.status || 'New').toLowerCase(),
+          label: o.contact || 'Opportunity',
+          orbit: 0,
+        });
+      });
+    }
+    return { tenant: slug, progress, motion: constellationMotion(), clusters, dots };
+  }catch(e){
+    DATA = saved;
+    return null;
+  }
+}
+/* Popup/panel lines for a dot, in the plain views' own words.
+   Built alongside the live payload so hover, the touch beats,
+   and the selection panel can never disagree with the lists. */
+function constellationIndexDots(payload){
+  const byId = {};
+  if(!payload) { constellationDotsById = byId; return; }
+  const clusterLabels = {};
+  for(const c of payload.clusters || []) clusterLabels[c.key] = c.label;
+  const S = DATA;
+  const saved = DATA;
+  try{
+    DATA = S;
+    const entries = isJourneyV13() ? journeyTrackEntries() : [];
+    DATA = saved;
+    const stepWhen = {};
+    const stepEvents = {};
+    for(const e of entries){
+      for(const s of e.steps || []){
+        if(!s || !s.key) continue;
+        stepWhen['step:' + s.key] = constellationStepWhen(s, e);
+        /* The record's client-visible history, from the served
+           fields only (design section 3): its date, and its hold.
+           These feed the layer's nested Orb model. */
+        const evs = [];
+        if(s.date) evs.push({ type: 'step-completed', at: String(s.date) });
+        if(s.held) evs.push({ type: 'step-held', at: s.date ? String(s.date) : '' });
+        stepEvents['step:' + s.key] = evs;
+      }
+    }
+    for(const d of payload.dots || []){
+      let sub = '';
+      let events = [];
+      if(d.kind === 'step'){ sub = `${clusterLabels[d.cluster] || ''} · ${stepWhen[d.id] || ''}`; events = stepEvents[d.id] || []; }
+      else if(d.kind === 'badge'){
+        const a = (Array.isArray(S.achievements) ? S.achievements : []).find(x => x && x.name === d.label);
+        sub = 'Achievement · ' + (a && a.date ? `Earned ${a.date}` : 'Earned');
+        events = [{ type: 'badge-earned', at: a && a.date ? String(a.date) : '' }];
+      }
+      else if(d.kind === 'board'){
+        const opps = (S.native_display && Array.isArray(S.native_display.opportunities)) ? S.native_display.opportunities : [];
+        const o = opps[Number(d.id.slice('board:'.length))];
+        sub = 'Opportunity Board · ' + ((o && o.status) || 'New');
+        events = []; /* no timestamps are served for board records */
+      }
+      byId[d.id] = { dot: d, title: d.label || '', sub, events };
+    }
+  }catch(e){ /* lines are an enhancement; the field still renders */ }
+  constellationDotsById = byId;
+}
+/* ------------------------------------------------------------------
+   The HWOrb translator: the internal payload (above) rendered
+   into the shared orb library's shape (design section 3). Bands
+   outermost to innermost carry stage; states are keyed
+   compositely ("<status>:<track>") so the track accent language
+   survives inside the library's state -> {band, color} map. */
+function constellationMixHex(hex, other, t){
+  const parse = (h) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(h || ''));
+    if(!m) return [0, 0, 0];
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const a = parse(hex), b = parse(other);
+  const c = a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+/* Corporate stylization (Hayden's ruling, 2026-12-10, Floor Feed
+   orb addendum): on the business webapps the orb reads corporate,
+   not gamified. The library carries the feel; this surface consumes
+   it through options only — state colors stay the hub's own hues,
+   desaturated toward their own gray at one uniform ratio; band
+   geometry is flattened (uniform size and brightness, a tightened
+   halo, one slow drift speed) so color and radius carry state and
+   stage, never heat theatre. Library-internal items the options
+   surface cannot reach in HWOrb 1.0.0 (snap-back easing curve,
+   wash colors, ring weight) ride the HWHQ lane's themed library
+   release and arrive by re-vendoring verbatim; see the design
+   record, section 4B. */
+const CONSTELLATION_TONE = 0.5;
+function constellationTone(hex, t){
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if(!m) return hex;
+  const n = parseInt(m[1], 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const gray = Math.round(0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]);
+  const c = rgb.map(v => Math.round(v + (gray - v) * t));
+  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+function constellationOrbStateOf(d){
+  if(d.kind === 'badge') return 'earned:' + d.cluster;
+  if(d.kind === 'board') return d.state === 'new' ? 'board:new' : 'board:other';
+  return d.state + ':' + d.cluster;
+}
+function buildOrbOptions(payloadOverride){
+  const payload = payloadOverride || constellationPayload;
+  const states = {};
+  if(payload){
+    for(const c of payload.clusters || []){
+      if(c.key === 'board') continue;
+      states['done:' + c.key] = { band: 'done', color: constellationTone(c.accent, CONSTELLATION_TONE) };
+      states['current:' + c.key] = { band: 'working', color: constellationTone(constellationMixHex(c.accent, '#ffffff', 0.18), CONSTELLATION_TONE) };
+      states['todo:' + c.key] = { band: 'ahead', color: constellationTone(constellationMixHex(c.accent, '#04070d', 0.62), CONSTELLATION_TONE) };
+      states['held:' + c.key] = { band: 'held', color: constellationTone('#a89a7d', 0.35) };
+      states['earned:' + c.key] = { band: 'done', color: constellationTone('#ffe9a8', CONSTELLATION_TONE) };
+    }
+  }
+  states['board:new'] = { band: 'working', color: constellationTone('#f0c979', CONSTELLATION_TONE) };
+  states['board:other'] = { band: 'ahead', color: constellationTone('#8a744a', 0.35) };
+  const brand = (DATA && DATA.client && (DATA.client.client_name || DATA.client.brand_name)) || 'Your journey';
+  const firstTrack = payload ? (payload.clusters || []).find(c => c.key !== 'board') : null;
+  return {
+    /* Bands outermost to innermost carry stage (design 4B); the
+       lo/hi fractions are the design's annuli. The corporate
+       stylization ruling flattens the library's heat anchors via
+       the band overrides: one sizeScale and one brightness for
+       every band (uniform dots), a tightened uniform halo (tight
+       glow), and one slow drift speed (calm motion). */
+    bands: [
+      { key: 'ahead', label: 'Ahead', lo: 0.74, hi: 0.98, sizeScale: 1, brightness: 1, halo: 0.55, speed: 0.008 },
+      { key: 'held', label: 'On hold', lo: 0.66, hi: 0.74, sizeScale: 1, brightness: 1, halo: 0.55, speed: 0.008 },
+      { key: 'working', label: 'In progress', lo: 0.56, hi: 0.66, sizeScale: 1, brightness: 1, halo: 0.55, speed: 0.008 },
+      { key: 'done', label: 'Done', lo: 0.36, hi: 0.54, sizeScale: 1, brightness: 1, halo: 0.55, speed: 0.008 },
+    ],
+    states,
+    defaultState: firstTrack ? 'todo:' + firstTrack.key : 'board:other',
+    core: { label: brand, sublabel: 'Your journey', color: constellationTone('#36ccff', 0.62) },
+    engagementTypes: ['step-completed', 'badge-earned', 'board-changed'],
+    families: { completion: constellationTone('#7ee2a8', CONSTELLATION_TONE), milestone: constellationTone('#ffe9a8', CONSTELLATION_TONE), attention: constellationTone('#f0c979', CONSTELLATION_TONE) },
+    eventFamilies: { 'step-completed': 'completion', 'step-held': 'attention', 'badge-earned': 'milestone', 'board-changed': 'attention' },
+    /* The shared tuned constants (ORB-LIBRARY.md), named rather
+       than ridden so this surface's contract is explicit. */
+    holdMs: 8000,
+    dwellMs: 1000,
+    dragThresholdPx: 6,
+    tapSlopPx: 8,
+    hitRadiusPx: 16,
+    maxDots: 400,
+    expandCap: 60,
+    comets: false, /* the client home stays calm (design 4B) */
+    reducedMotion: payload ? payload.motion === 'reduced' : constellationMotion() === 'reduced',
+    onSelect: (id, info) => constellationHandleTap(String(id || ''), info && info.kind === 'touch' ? 'touch' : 'mouse'),
+    onHover: (id, point) => onConstellationHover(id ? String(id) : null, point),
+    onExpand: () => { /* the panel already follows onSelect */ },
+    onCollapse: () => { if(!constellationSyncingLayer) constellationClearSelection(true); },
+  };
+}
+function buildOrbData(changes, payloadOverride){
+  const payload = payloadOverride || constellationPayload;
+  if(!payload) return null;
+  const records = (payload.dots || []).map(d => {
+    const meta = constellationDotsById[d.id] || {};
+    return {
+      id: d.id,
+      state: constellationOrbStateOf(d),
+      label: d.label || '',
+      statusLine: meta.sub || '',
+      events: Array.isArray(meta.events) ? meta.events : [],
+    };
+  });
+  const events = (changes || []).map(c => {
+    const meta = constellationDotsById[c.id] || {};
+    const own = (meta.events || []).find(e => e.type === c.type);
+    return { recordId: c.id, type: c.type, at: own && own.at ? own.at : new Date().toISOString() };
+  });
+  /* Volume is the caller's unit (ORB-LIBRARY.md): the library's
+     core intensity runs 0.35 + 0.55 * clamp(volume / 40), so the
+     journey progress fraction is handed over in fortieths and
+     the core fills with light across exactly the journey. */
+  return { records, events, volume: payload.progress * 40 };
+}
+function constellationStepWhen(step, entry){
+  /* The journey list's own state line (journeyStepHtml), reused so
+     a tap caption can never disagree with the list below it. */
+  if(step.held) return 'On hold';
+  if(step.date) return String(step.date) + (step.date_estimated ? ' est.' : '');
+  if(step.status === 'done') return 'Done';
+  if(step.status === 'current') return 'In progress';
+  return entry && entry.state === 'current' ? 'Up next' : 'Ahead';
+}
+function ensureConstellationHero(){
+  if(constellationEls) return constellationEls;
+  if(typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
+  const layout = document.querySelector('.menu-layout');
+  if(!layout || typeof layout.insertBefore !== 'function' || typeof document.createElement !== 'function') return null;
+  const root = document.createElement('section');
+  root.className = 'constellation-hero';
+  root.id = 'constellationHero';
+  root.setAttribute('aria-label', 'Your journey as a constellation');
+  const head = document.createElement('div');
+  head.className = 'constellation-head';
+  head.innerHTML = '<p class="kicker">Your constellation</p><p class="constellation-sub">Every light is a step on your journey.</p>';
+  const stage = document.createElement('div');
+  stage.className = 'constellation-stage';
+  const note = document.createElement('p');
+  note.className = 'constellation-note';
+  note.textContent = 'Loading your constellation…';
+  stage.appendChild(note);
+  const canvas = document.createElement('canvas');
+  canvas.className = 'constellation-canvas';
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', 'Your journey constellation');
+  canvas.style.display = 'none';
+  stage.appendChild(canvas);
+  const popup = document.createElement('div');
+  popup.className = 'constellation-popup';
+  popup.style.display = 'none';
+  stage.appendChild(popup);
+  const caption = document.createElement('p');
+  caption.className = 'constellation-caption';
+  caption.setAttribute('role', 'status');
+  caption.setAttribute('aria-live', 'polite');
+  const actions = document.createElement('div');
+  actions.className = 'constellation-actions';
+  actions.style.display = 'none';
+  root.appendChild(head);
+  root.appendChild(stage);
+  root.appendChild(caption);
+  root.appendChild(actions);
+  layout.insertBefore(root, layout.firstChild || null);
+  constellationEls = { root, stage, note, popup, caption, actions, canvas };
+  return constellationEls;
+}
+/* The layer lifecycle: load the vendored HWOrb file lazily,
+   create the instance on the hero canvas, and push the
+   translated data. Any failure lands in the fallback: the
+   standard home renders complete. */
+function constellationEnsureLayer(){
+  if(constellationLayerStatus === 'ready' || constellationLayerStatus === 'loading' || constellationLayerStatus === 'failed') return;
+  if(typeof window !== 'undefined' && window.HWOrb && typeof window.HWOrb.create === 'function'){
+    constellationCreateLayer();
+    return;
+  }
+  if(typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.head){
+    constellationFallback();
+    return;
+  }
+  constellationLayerStatus = 'loading';
+  const script = document.createElement('script');
+  script.src = CONSTELLATION_LAYER_URL;
+  script.async = true;
+  script.onload = () => {
+    if(typeof window !== 'undefined' && window.HWOrb && typeof window.HWOrb.create === 'function') constellationCreateLayer();
+    else constellationFallback();
+  };
+  script.onerror = () => constellationFallback();
+  document.head.appendChild(script);
+  constellationLayerTimer = setTimeout(() => {
+    if(constellationLayerStatus !== 'ready') constellationFallback();
+  }, CONSTELLATION_LAYER_TIMEOUT_MS);
+}
+function constellationCreateLayer(){
+  try{
+    if(!constellationEls || !constellationEls.canvas) return;
+    const layer = window.HWOrb.create(constellationEls.canvas, buildOrbOptions());
+    if(!layer || typeof layer.setData !== 'function'){ constellationFallback(); return; }
+    constellationLayer = layer;
+    constellationLayerStatus = 'ready';
+    if(constellationLayerTimer){ clearTimeout(constellationLayerTimer); constellationLayerTimer = null; }
+    if(!constellationResizeBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+      constellationResizeBound = true;
+      window.addEventListener('resize', () => {
+        if(constellationLayer){ try{ constellationLayer.resize(); }catch(e){ /* resize is best-effort */ } }
+      });
+    }
+    constellationEls.note.style.display = 'none';
+    constellationEls.canvas.style.display = 'block';
+    constellationPushData([]);
+    if(constellationSelected && constellationDotsById[constellationSelected]){
+      try{ constellationLayer.expandRecord(constellationSelected); }catch(e){ /* selection is an enhancement */ }
+    }
+  }catch(e){ constellationFallback(); }
+}
+function constellationPushData(changes){
+  if(!constellationLayer || constellationLayerStatus !== 'ready') return;
+  const data = buildOrbData(changes || []);
+  if(!data) return;
+  try{ constellationLayer.setData(data); }catch(e){ /* a layer fault never breaks the home */ }
+}
+/* Hover popup (design 4A.2): the layer reports hover (id +
+   canvas point); the shell renders the popup as HTML over the
+   stage with the record's plain-view line — the words stay the
+   lists' own. Touch never hovers (the library sees to that). */
+function onConstellationHover(id, point){
+  if(!constellationEls || !constellationEls.popup) return;
+  const popup = constellationEls.popup;
+  const meta = id ? constellationDotsById[id] : null;
+  if(!meta || !point || !isFinite(point.x) || !isFinite(point.y)){ popup.style.display = 'none'; return; }
+  popup.innerHTML = '';
+  const strong = document.createElement('strong');
+  strong.textContent = meta.title;
+  const span = document.createElement('span');
+  span.textContent = meta.sub;
+  popup.appendChild(strong);
+  popup.appendChild(span);
+  popup.style.left = point.x + 'px';
+  popup.style.top = point.y + 'px';
+  popup.style.display = 'block';
+}
+function constellationHidePopup(){
+  if(constellationEls && constellationEls.popup) constellationEls.popup.style.display = 'none';
+}
+/* Tap routing (design 4A.2): a mouse click selects directly (the
+   hover already served beat one); a touch tap shows the record's
+   line in the panel first, and a second tap on the same dot — or
+   the panel's Open button — selects. */
+function constellationHandleTap(id, kind){
+  if(!id){ constellationClearSelection(); return; }
+  const meta = constellationDotsById[id];
+  if(!meta) return;
+  if(kind === 'touch' && constellationSelected !== id && constellationPopupId !== id){
+    constellationPopupId = id;
+    constellationPanelShow(meta, [{ label: 'Open', onClick: () => constellationSelect(id) }]);
+    return;
+  }
+  constellationSelect(id);
+}
+function constellationPanelShow(meta, buttons){
+  if(!constellationEls) return;
+  const { caption, actions } = constellationEls;
+  caption.innerHTML = '';
+  const strong = document.createElement('strong');
+  strong.textContent = meta.title;
+  caption.appendChild(strong);
+  if(meta.sub){
+    const span = document.createElement('span');
+    span.textContent = ' · ' + meta.sub;
+    caption.appendChild(span);
+  }
+  actions.innerHTML = '';
+  for(const b of buttons || []){
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn small ghost constellation-action';
+    btn.textContent = b.label;
+    btn.addEventListener('click', b.onClick);
+    actions.appendChild(btn);
+  }
+  actions.style.display = (buttons && buttons.length) ? 'flex' : 'none';
+}
+function constellationPanelClear(){
+  if(!constellationEls) return;
+  constellationEls.caption.textContent = '';
+  constellationEls.actions.innerHTML = '';
+  constellationEls.actions.style.display = 'none';
+}
+/* Selection (design 4A.1): the layer expands the record's own
+   Orb model; the panel carries its plain-view data and the
+   one-tap-deeper door to the existing plain view for that item.
+   onSelect from the layer lands here; the panel's Close and the
+   layer's own collapse stay in sync through the guard flag. */
+function constellationSelect(id){
+  if(!id){ constellationClearSelection(); return; }
+  const meta = constellationDotsById[id];
+  if(!meta) return;
+  constellationSelected = id;
+  constellationPopupId = '';
+  constellationHidePopup();
+  if(constellationLayer && constellationLayerStatus === 'ready'){
+    constellationSyncingLayer = true;
+    try{ constellationLayer.expandRecord(id); }catch(e){ /* the panel still carries the record */ }
+    constellationSyncingLayer = false;
+  }
+  const dot = meta.dot;
+  let door = null;
+  if(dot.kind === 'step'){
+    door = { label: 'View in your journey list', onClick: () => {
+      const cluster = dot.cluster;
+      constellationClearSelection();
+      let el = document.querySelector(`[data-journey-track="${cluster}"]`);
+      /* The home's default LIMITED view renders only the current
+         track's world; a step on any other track needs the FULL
+         list for its world to exist. Widen the list (the shell's
+         own view control) so the door always lands somewhere. */
+      if(!el && typeof setJourneyViewMode === 'function'){
+        setJourneyViewMode('full');
+        el = document.querySelector(`[data-journey-track="${cluster}"]`);
+      }
+      if(el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: constellationMotion() === 'reduced' ? 'auto' : 'smooth', block: 'start' });
+    } };
+  } else if(dot.kind === 'badge'){
+    door = { label: 'View in Achievements', onClick: () => { constellationClearSelection(); renderFocus('achievements', 'scene-menu'); } };
+  } else if(dot.kind === 'board'){
+    door = { label: 'Open the Opportunity Board', onClick: () => { constellationClearSelection(); renderFocus('opportunity_board', 'scene-menu'); } };
+  }
+  const buttons = [];
+  if(door) buttons.push(door);
+  buttons.push({ label: 'Close', onClick: () => constellationClearSelection() });
+  constellationPanelShow(meta, buttons);
+}
+function constellationClearSelection(fromLayer){
+  constellationSelected = '';
+  constellationPopupId = '';
+  constellationHidePopup();
+  if(!fromLayer && constellationLayer && constellationLayerStatus === 'ready'){
+    constellationSyncingLayer = true;
+    try{ constellationLayer.collapseRecord(); }catch(e){ /* panel state is the shell's own */ }
+    constellationSyncingLayer = false;
+  }
+  constellationPanelClear();
+}
+function constellationFallback(){
+  if(!constellationEls) return;
+  if(constellationLayerTimer){ clearTimeout(constellationLayerTimer); constellationLayerTimer = null; }
+  if(constellationLayer){ try{ constellationLayer.destroy(); }catch(e){ /* already gone */ } constellationLayer = null; }
+  constellationLayerStatus = 'failed';
+  const els = constellationEls;
+  if(els.canvas) els.canvas.style.display = 'none';
+  if(els.popup) els.popup.style.display = 'none';
+  constellationPanelClear();
+  els.note.style.display = '';
+  els.note.textContent = 'Your constellation could not load. Your journey below is complete and current.';
+  els.root.classList.add('is-fallback');
+}
+function teardownConstellationHero(){
+  if(constellationLayerTimer){ clearTimeout(constellationLayerTimer); constellationLayerTimer = null; }
+  if(constellationLayer){ try{ constellationLayer.destroy(); }catch(e){ /* already gone */ } constellationLayer = null; }
+  constellationLayerStatus = 'idle';
+  if(constellationEls && constellationEls.root){
+    try{ constellationEls.root.remove(); }catch(e){ if(constellationEls.root.parentNode) constellationEls.root.parentNode.removeChild(constellationEls.root); }
+  }
+  constellationEls = null;
+  constellationTenant = null;
+  constellationPayload = null;
+  constellationPrevStates = null;
+  constellationDotsById = {};
+  constellationSelected = '';
+  constellationPopupId = '';
+}
+/* Called from applyHubState, the single state-commit point: mount
+   on the first real tenant state, rebuild on a tenant switch, and
+   re-post the payload on every state refresh once booted. Each
+   rebuild diffs against the previous payload's states to drive
+   the engagement pull (design 4A.4: served changes only). Any
+   failure here must never reach the home render, so the body is
+   guarded end to end. */
+function refreshConstellationHero(){
+  try{
+    if(!hubStateTenant || DATA === SHELL_PLACEHOLDER_STATE){ teardownConstellationHero(); return; }
+    if(constellationTenant && constellationTenant !== hubStateTenant) teardownConstellationHero();
+    if(!ensureConstellationHero()) return;
+    constellationTenant = hubStateTenant;
+    const payload = buildConstellationPayload();
+    if(payload){
+      /* The change diff (design 4A.4) runs against the previous
+         payload's served states; the changes ride the next
+         setData as field events, so the layer's engagement pull
+         fires on real served changes only. A state change also
+         re-bands the dot in the layer (design 4B). */
+      const changes = constellationDetectChanges(constellationPrevStates, payload.dots);
+      const states = {};
+      for(const d of payload.dots) states[d.id] = d.state;
+      constellationPrevStates = states;
+      constellationPayload = payload;
+      constellationIndexDots(payload);
+      if(constellationSelected && !constellationDotsById[constellationSelected]) constellationClearSelection();
+      constellationEnsureLayer();
+      constellationPushData(changes);
+    }
+  }catch(e){ /* the hero never breaks the home */ }
 }
 async function loadHubState(slug, fetchFn){
   const tenant = slug || hubActiveTenant;
@@ -2415,6 +3662,11 @@ async function requestHubPasswordReset(email, fetchFn){
    cleared, then every in-memory trace of the session is dropped and
    the panel returns to the signed-out sign-in form. */
 async function signOutHub(fetchFn){
+  /* Demo mode (Standard 7): every sign-out control is the demo's
+     exit while the demo runs. exitDemo clears the whole mode and
+     lands back here for the shared reset with the mode already
+     off, so this branch runs exactly once per exit. */
+  if(hubDemoMode) return exitDemo();
   const token = hubSessionToken;
   const sb = supabaseAuthConfig();
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
@@ -2447,6 +3699,7 @@ async function signOutHub(fetchFn){
   hubNotifLoading = false;
   updateNotifVisibility('scene-access');
   DATA = SHELL_PLACEHOLDER_STATE;
+  teardownConstellationHero();
   renderBase();
   clearAuthPasswordFields();
   /* The action toast leaves with the session too (toast hygiene,
@@ -2545,6 +3798,26 @@ function createAuthPanel(){
   signInWrap.appendChild(wrapPasswordInput(pwInput));
   signInWrap.appendChild(signInActions);
   panel.appendChild(signInWrap);
+  /* Demo entry (Standard 7, 2026-12-10): "View the demo" under
+     the sign-in form, reachable signed out. It opens the hub's
+     real interface on an entirely fictional in-memory client
+     (see the demo block below): no account, no sign-in, and no
+     API call of any kind. renderAuthPanel shows it exactly when
+     the sign-in form shows. */
+  const demoWrap = document.createElement('div');
+  demoWrap.className = 'auth-demo';
+  const demoBtn = document.createElement('button');
+  demoBtn.id = 'authDemoBtn';
+  demoBtn.type = 'button';
+  demoBtn.className = 'btn ghost';
+  demoBtn.textContent = 'View the demo';
+  demoBtn.addEventListener('click', () => { enterDemo(); });
+  const demoNote = document.createElement('p');
+  demoNote.className = 'auth-demo-note';
+  demoNote.textContent = 'See the hub with sample data. No account needed.';
+  demoWrap.appendChild(demoBtn);
+  demoWrap.appendChild(demoNote);
+  panel.appendChild(demoWrap);
   /* Set-password form, shown only after an invite or recovery
      landing put a pending credential in memory. */
   const setPwWrap = document.createElement('div');
@@ -2618,6 +3891,7 @@ function createAuthPanel(){
   actions.appendChild(stateRetryBtn);
   panel.appendChild(actions);
   els.signInWrap = signInWrap;
+  els.demoWrap = demoWrap;
   els.setPwWrap = setPwWrap;
   els.modeActions = modeActions;
   els.signInBtn = signInBtn;
@@ -2714,6 +3988,9 @@ function newConciergeKey(){
   return `hub-concierge-${Date.now()}-${conciergeKeyCounter}`;
 }
 async function submitConciergeInquiry(fetchFn, message, options){
+  /* Demo mode (Standard 7): contact actions are inert and answer
+     with the demo notice. Nothing is composed into a request. */
+  if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return conciergeStateName; }
   if(!conciergeContractPresent()){ setConciergeState('missing-config'); return conciergeStateName; }
   const text = String(message == null ? '' : message).trim();
   if(!text){ setConciergeState(hubSessionToken ? 'ready' : 'unauthorized'); setStatus('Write a message first, then send it to the concierge.'); return conciergeStateName; }
@@ -2727,7 +4004,14 @@ async function submitConciergeInquiry(fetchFn, message, options){
   try{
     const cfg = authConfig();
     const concierge = conciergeConfig();
-    const payload = { tenant: activeTenantSlug(), source: concierge.source_identifier, message: text, escalation: { requested: false, emergency: false } };
+    /* Escalation (simplified flow standard, 2026-12-10): the
+       composer's emergency choice is real. The popup passes its
+       checkbox through options.emergency; checked sends the
+       escalation as requested and emergency, unchecked keeps the
+       standing no-escalation shape. Callers that pass no option
+       (the retired in-screen form's binding) keep the default. */
+    const escalation = options && options.emergency ? { requested: true, emergency: true } : { requested: false, emergency: false };
+    const payload = { tenant: activeTenantSlug(), source: concierge.source_identifier, message: text, escalation };
     if(options && options.chatSession){
       if(!conciergeChatSessionId) conciergeChatSessionId = newChatSessionId();
       payload.chatSessionId = conciergeChatSessionId;
@@ -2954,6 +4238,10 @@ function cancelStepAdminForm(){
   if(container) rerenderStepAdminSurface(container);
 }
 async function submitStepAdminAction(fetchFn){
+  /* Demo mode (Standard 7): the demo is a client view and the
+     admin surfaces never render in it; this gate is defense in
+     depth so no path can post a write from the demo. */
+  if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return stepAdminStateName; }
   const form = stepGuideForm;
   if(!form || stepAdminPending) return stepAdminStateName;
   if(!journeyStepCanAct(form.tenant)){ stepAdminStateName = 'unauthorized'; rerenderStepAdminSurface(form.container); return stepAdminStateName; }
@@ -3181,6 +4469,10 @@ function cancelConceptPick(){
   renderFocus('brand_concepts', activeSceneId());
 }
 async function submitConceptPick(fetchFn){
+  /* Demo mode (Standard 7): the pick submission is a contact
+     action; inert, with the demo notice. The pick form itself
+     opens and reads normally in the demo. */
+  if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return conceptPickStateName; }
   const label = conceptPickDraftLabel;
   if(!label) return conceptPickStateName;
   if(!conceptPickCanAct()){ setConceptPickState('unauthorized'); return conceptPickStateName; }
@@ -3603,6 +4895,12 @@ function cancelCircuitAdd(){
   renderFocus('circuit', activeSceneId());
 }
 async function circuitWrite(fetchFn, action, data, draftText, opts){
+  /* Demo mode (Standard 7): every Circuit act (add or remove a
+     link, the Integration complete toggle, a pathway mark, the
+     intro seen record) posts through here, and in the demo every
+     one is inert with the demo notice. The flow's navigation
+     stays live; only the writes are off. */
+  if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return circuitStateName; }
   if(!circuitCanAct()){ setCircuitState('unauthorized'); return circuitStateName; }
   if(circuitPending) return circuitStateName;
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
@@ -3701,14 +4999,20 @@ function circuitIntroHtml(){
 function bindCircuitIntroActions(){
   document.querySelectorAll('[data-circuit-intro-close]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeCircuitIntro(); }); });
   document.querySelectorAll('[data-circuit-intro-done]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeCircuitIntro(); }); });
+  document.querySelectorAll('[data-float-close="circuit"]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeCircuitIntro(); }); });
 }
 function openCircuitIntro(){
   const popup = $('circuitIntroPopup');
   if(!popup) return { opened: false, reason: 'missing-popup' };
-  popup.innerHTML = `<div class="circuit-intro-card"><div class="concierge-popup-head"><h2 id="circuitIntroTitle" tabindex="-1">Welcome to the White Label Circuit</h2><div class="concierge-popup-actions"><button class="btn small ghost" type="button" data-circuit-intro-close="1" aria-label="Close the Circuit introduction">Close</button></div></div><div class="circuit-intro-body">${circuitIntroHtml()}<div class="screen-actions"><button class="btn primary" type="button" data-circuit-intro-done="1">Go to my White Label Status</button></div></div></div>`;
+  popup.innerHTML = `<div class="circuit-intro-card"><div class="concierge-popup-head"><h2 id="circuitIntroTitle" tabindex="-1">Welcome to the White Label Circuit</h2><div class="concierge-popup-actions"><button class="btn small ghost" type="button" data-circuit-intro-close="1" aria-label="Close the Circuit introduction">Close</button></div></div><div class="circuit-intro-body">${circuitIntroHtml()}<div class="screen-actions"><button class="btn primary" type="button" data-circuit-intro-done="1">Go to my White Label Status</button></div></div></div><button class="popup-float-close hidden" type="button" data-float-close="circuit" aria-label="Close the Circuit introduction">✕</button>`;
   popup.classList.remove('hidden');
   circuitIntroIsOpen = true;
   bindCircuitIntroActions();
+  /* Standard 6: the page-level floating Back hides under this
+     overlay, and the intro's own floating Close syncs to the
+     card's overflow now that it is laid out. */
+  if(floatNavBtn) floatNavBtn.classList.add('hidden');
+  syncPopupFloatClose(popup);
   focusEl($('circuitIntroTitle'));
   return { opened: true };
 }
@@ -3728,6 +5032,7 @@ function closeCircuitIntro(opts){
   if(wasOpen && circuitCanAct() && !(wl && wl.intro_seen === true)){
     submitCircuitIntroSeen(null);
   }
+  updateFloatNavVisibility();
   if(!opts || opts.restoreFocus !== false) focusEl($('focusTitle'));
   return { closed: wasOpen };
 }
@@ -3788,7 +5093,7 @@ function conciergePopupBodyHtml(){
   if(stateName === 'unauthorized'){
     return `<p>Secure access is not active, so the concierge cannot take your message yet. When live access is connected and you are signed in, this chat sends to the shared concierge.</p><p class="concierge-status" id="conciergePopupStatus" data-concierge-state="${conciergeStateName}">${esc(CONCIERGE_STATE_MESSAGES[conciergeStateName] || CONCIERGE_STATE_MESSAGES.unauthorized)}</p>`;
   }
-  return `<div class="concierge-form"><label class="quiet" for="conciergePopupMessage">Your message</label><textarea id="conciergePopupMessage" rows="4" placeholder="What do you need?"></textarea><div class="screen-actions"><button class="btn primary" type="button" id="conciergePopupSendBtn" data-concierge-popup-send="1">Send concierge message</button></div><p class="concierge-status" id="conciergePopupStatus" data-concierge-state="${conciergeStateName}">${esc(CONCIERGE_STATE_MESSAGES[conciergeStateName] || CONCIERGE_STATE_MESSAGES.ready)}</p></div>`;
+  return `<div class="concierge-form"><label class="quiet" for="conciergePopupMessage">Your message</label><textarea id="conciergePopupMessage" rows="4" placeholder="What do you need?"></textarea><label class="concierge-emergency"><input type="checkbox" id="conciergePopupEmergency"> This is an emergency: my business is blocked</label><div class="screen-actions"><button class="btn primary" type="button" id="conciergePopupSendBtn" data-concierge-popup-send="1">Send concierge message</button></div><p class="concierge-status" id="conciergePopupStatus" data-concierge-state="${conciergeStateName}">${esc(CONCIERGE_STATE_MESSAGES[conciergeStateName] || CONCIERGE_STATE_MESSAGES.ready)}</p></div>`;
 }
 function renderConciergePopupBody(){
   const body = $('conciergePopupBody');
@@ -3796,13 +5101,19 @@ function renderConciergePopupBody(){
   body.innerHTML = conciergePopupBodyHtml();
   renderConciergeStatus();
   bindConciergePopupActions();
+  syncPopupFloatClose($('conciergePopup'));
 }
 function bindConciergePopupActions(){
-  document.querySelectorAll('[data-concierge-popup-send]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const field = $('conciergePopupMessage'); submitConciergeInquiry(null, field ? field.value : '', { chatSession: true }); }); });
+  document.querySelectorAll('[data-concierge-popup-send]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const field = $('conciergePopupMessage'); const emergencyBox = $('conciergePopupEmergency'); submitConciergeInquiry(null, field ? field.value : '', { chatSession: true, emergency: !!(emergencyBox && emergencyBox.checked) }); }); });
   document.querySelectorAll('[data-concierge-close]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeConciergePopup(); }); });
+  document.querySelectorAll('[data-float-close="concierge"]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeConciergePopup(); }); });
   document.querySelectorAll('[data-concierge-helpdesk]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { visitHelpDeskFromConcierge(); }); });
 }
 function openConciergePopup(){
+  /* Demo mode (Standard 7): the Concierge float is absent in
+     demo, so the popup has no opener; this guard keeps it that
+     way on every path. */
+  if(hubDemoMode) return { opened: false, reason: 'demo' };
   const popup = $('conciergePopup');
   if(!popup) return { opened: false, reason: 'missing-popup' };
   renderConciergePopupBody();
@@ -3826,6 +5137,11 @@ function openConciergePopup(){
   closeAppStatusPanel();
   const appClusterEl = $('appCluster');
   if(appClusterEl) appClusterEl.classList.add('hidden');
+  /* Standard 6: the page-level floating Back hides under this
+     overlay too, and the popup's own floating Close syncs to the
+     card's overflow now that the overlay is laid out. */
+  if(floatNavBtn) floatNavBtn.classList.add('hidden');
+  syncPopupFloatClose(popup);
   focusEl($('conciergePopupTitle'));
   return { opened: true };
 }
@@ -3842,6 +5158,7 @@ function closeConciergePopup(options){
   updateSwitchBrandVisibility();
   updateAssetBankVisibility();
   updateAppClusterVisibility(activeSceneId());
+  updateFloatNavVisibility();
   if(wasOpen && !(options && options.restoreFocus === false)) focusEl($('conciergeBtn'));
   return { closed: wasOpen };
 }
@@ -3948,6 +5265,16 @@ function updateAppClusterVisibility(sceneId){
   cluster.classList.toggle('below', id === 'scene-menu' || id === 'scene-focus');
 }
 async function loadAppStatus(fetchFn){
+  /* Demo mode (Standard 7): App Status stays readable, but the
+     demo makes no API calls at all, the status endpoint
+     included, so the panel reads a canned operational record
+     labeled as illustrative. The Report control stays visible
+     and its submit answers with the demo notice (submitAppReport). */
+  if(hubDemoMode){
+    appStatusData = { state: 'operational', headline: 'Client Hub is operational', last_change_what: 'Demo mode: this status panel is illustrative', last_change_at: null, next_change_what: null, next_change_at: null };
+    renderAppCluster();
+    return appStatusData;
+  }
   const cfg = authConfig();
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
   if(!cfg || !cfg.client_hub_api_base || !doFetch){ appStatusData = { error: true }; renderAppCluster(); return appStatusData; }
@@ -3990,10 +5317,12 @@ function renderAppReportBody(){
   if(!body) return;
   body.innerHTML = appReportBodyHtml();
   bindAppReportPopupActions();
+  syncPopupFloatClose($('appReportPopup'));
 }
 function bindAppReportPopupActions(){
   document.querySelectorAll('[data-app-report-send]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitAppReport(null); }); });
   document.querySelectorAll('[data-app-report-close]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeAppReportPopup(); }); });
+  document.querySelectorAll('[data-float-close="report"]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeAppReportPopup(); }); });
 }
 function openAppReport(){
   closeAppStatusPanel();
@@ -4014,6 +5343,9 @@ function openAppReport(){
   if(assetBankBtn) assetBankBtn.classList.add('hidden');
   const appClusterEl = $('appCluster');
   if(appClusterEl) appClusterEl.classList.add('hidden');
+  /* Standard 6: same overlay discipline as the Concierge popup. */
+  if(floatNavBtn) floatNavBtn.classList.add('hidden');
+  syncPopupFloatClose(popup);
   focusEl($('appReportTitle'));
   return { opened: true };
 }
@@ -4027,10 +5359,17 @@ function closeAppReportPopup(options){
   updateSwitchBrandVisibility();
   updateAssetBankVisibility();
   updateAppClusterVisibility(activeSceneId());
+  updateFloatNavVisibility();
   if(wasOpen && !(options && options.restoreFocus === false)) focusEl($('appReportBtn'));
   return { closed: wasOpen };
 }
 async function submitAppReport(fetchFn){
+  /* Demo mode (Standard 7): the Report form opens and reads in
+     the demo, but its submit is a contact action: inert, with
+     the demo notice. (HWHQ's demo keeps its Report as a live
+     path; the Client Hub demo makes no API calls at all, so the
+     notice is this surface's form of the same gate.) */
+  if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return 'demo'; }
   const statusEl = $('appReportStatus');
   const bodyEl = $('appReportBody');
   const text = bodyEl ? bodyEl.value.trim() : '';
@@ -4051,6 +5390,7 @@ async function submitAppReport(fetchFn){
     if(res.status === 201){
       const body = $('appReportPopupBody');
       if(body) body.innerHTML = '<p class="app-report-success">Thanks, this went straight to the Client Hub team.</p>';
+      syncPopupFloatClose($('appReportPopup'));
       return 'sent';
     }
     let errBody = {};
@@ -4171,6 +5511,11 @@ async function startTestCheckout(optionId, fetchFn){
   }
 }
 function purchaseOptionClick(optionId){
+  /* Demo mode (Standard 7): purchases are outbound actions;
+     inert, with the demo notice. (The shipped configuration
+     keeps the control disabled anyway; the gate holds if that
+     ever changes.) */
+  if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return null; }
   const st = purchaseControlState();
   if(st.state === 'test-ready'){
     return startTestCheckout(optionId);
@@ -4201,6 +5546,7 @@ const CONCIERGE_SESSIONS_STATE_MESSAGES = {
 const CONCIERGE_OUTCOME_LABELS = { open: 'Open', answered: 'Answered', escalated: 'Escalated', closed: 'Closed' };
 function conciergeSessionsInitialState(){
   if(!helpdeskContractPresent()) return 'missing-config';
+  if(hubDemoMode) return 'ready';
   if(!hubSessionToken) return 'unauthorized';
   return 'ready';
 }
@@ -4219,6 +5565,14 @@ function setConciergeSessionsState(name){
 }
 async function loadConciergeSessions(fetchFn){
   if(!helpdeskContractPresent()){ setConciergeSessionsState('missing-config'); return conciergeSessionsStateName; }
+  /* Demo mode (Standard 7): the sessions record is the in-memory
+     demo seed. No token, no request. */
+  if(hubDemoMode){
+    conciergeSessionsData = demoConciergeSessions();
+    setConciergeSessionsState('loaded');
+    renderConciergeSessionsList();
+    return conciergeSessionsStateName;
+  }
   if(!hubSessionToken){ setConciergeSessionsState('unauthorized'); return conciergeSessionsStateName; }
   if(conciergeSessionsPending) return conciergeSessionsStateName;
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
@@ -4351,6 +5705,9 @@ function helpdeskContractPresent(){
 }
 function helpdeskInitialState(){
   if(!helpdeskContractPresent()) return 'missing-config';
+  /* Demo mode (Standard 7): the demo's credit record is the
+     in-memory seed, already loaded; the card opens on it. */
+  if(hubDemoMode) return 'loaded';
   if(!hubSessionToken) return 'unauthorized';
   return 'ready';
 }
@@ -4395,9 +5752,13 @@ function renderHelpDeskHistory(entries){
   if(!entries.length) return '<p class="quiet">No credit activity yet.</p>';
   return entries.map(e => `<div class="hd-entry"><b>${esc(e.explanation || e.kind || 'Entry')}</b><span>${esc(String(e.effectiveAt || '').slice(0, 10))}</span></div>`).join('');
 }
+/* The credit rules in one short paragraph (simplified flow
+   standard, 2026-12-10): the standing DEC-0056 wording, in the
+   client's own terms. */
+const HELPDESK_RULES_TEXT = 'How credits work: 1 credit books a standard call of up to 30 minutes; 2 credits book an extended call of up to 60 minutes. Your credits are held when you book and used when the call happens. Cancel or reschedule free up to 4 business hours before your session; inside that window, or if you do not show, the held credits are used. Purchased and granted credits expire 12 months after they are added. If a session is about a verified HaydenWorks defect, it is on us: the credits come back in full.';
 function helpdeskCardsHtml(){
   helpdeskStateName = checkoutReturnState(currentCheckoutSearch()) || helpdeskInitialState();
-  return `<article class="card"><h2>Help Desk credits</h2><p class="quiet">Credit balances are records only. Purchases are not available yet.</p><p class="concierge-status" id="helpdeskStatus" data-helpdesk-state="${helpdeskStateName}">${esc(HELPDESK_STATE_MESSAGES[helpdeskStateName])}</p><div id="helpdeskBuckets">${renderHelpDeskBuckets(null)}</div><div class="screen-actions"><button class="btn ghost" type="button" data-helpdesk-load="1">Check credit balance</button></div>${purchaseControlState().enabled ? `<div class="hd-purchase"><h3>Buy more credits</h3>${purchaseOptionsHtml()}</div>` : ''}</article><article class="card"><h2>Credit history</h2><div id="helpdeskHistoryList">${renderHelpDeskHistory(null)}</div></article><article class="card"><h2>Concierge sessions</h2><p>Your past concierge messages and how each was resolved.</p><p class="concierge-status" data-concierge-sessions-status="1">${esc(CONCIERGE_SESSIONS_STATE_MESSAGES[conciergeSessionsInitialState()])}</p><div class="screen-actions"><button class="btn ghost" type="button" data-concierge-sessions-load="1">View concierge sessions</button></div><div data-concierge-sessions-list="1"></div><div data-concierge-session-detail="1"></div></article>`;
+  return `<article class="card"><h2>Your credits</h2><p class="concierge-status" id="helpdeskStatus" data-helpdesk-state="${helpdeskStateName}">${esc(HELPDESK_STATE_MESSAGES[helpdeskStateName])}</p><div id="helpdeskBuckets">${renderHelpDeskBuckets(null)}</div><div class="screen-actions"><button class="btn ghost" type="button" data-helpdesk-load="1">Check credit balance</button></div>${purchaseControlState().enabled ? `<div class="hd-purchase"><h3>Buy more credits</h3>${purchaseOptionsHtml()}</div>` : ''}<p class="hd-rules">${esc(HELPDESK_RULES_TEXT)}</p></article><article class="card"><h2>Credit history</h2><div id="helpdeskHistoryList">${renderHelpDeskHistory(null)}</div></article><article class="card"><h2>Concierge sessions</h2><p>Your past concierge messages and how each was resolved.</p><p class="concierge-status" data-concierge-sessions-status="1">${esc(CONCIERGE_SESSIONS_STATE_MESSAGES[conciergeSessionsInitialState()])}</p><div class="screen-actions"><button class="btn ghost" type="button" data-concierge-sessions-load="1">View concierge sessions</button></div><div data-concierge-sessions-list="1"></div><div data-concierge-session-detail="1"></div></article>`;
 }
 function renderHelpDeskStatus(){
   const el = $('helpdeskStatus');
@@ -4416,6 +5777,14 @@ function setHelpDeskState(name){
 }
 async function loadHelpDesk(fetchFn){
   if(!helpdeskContractPresent()){ setHelpDeskState('missing-config'); return helpdeskStateName; }
+  /* Demo mode (Standard 7): the balance and history are the
+     in-memory demo seed. No token, no request. */
+  if(hubDemoMode){
+    helpdeskBalanceData = demoHelpDeskBalance();
+    helpdeskHistoryData = demoHelpDeskHistory();
+    setHelpDeskState('loaded');
+    return helpdeskStateName;
+  }
   if(!hubSessionToken){ setHelpDeskState('unauthorized'); return helpdeskStateName; }
   if(helpdeskPending) return helpdeskStateName;
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
@@ -4445,7 +5814,330 @@ async function loadHelpDesk(fetchFn){
   }
   helpdeskPending = false;
   setHelpDeskState(outcome);
+  /* Simplified flow: if the booking flow is standing on the time
+     step when the balance lands, re-render it so the balance line
+     and the shortfall state reflect the loaded record, never a
+     stale loading line. */
+  if(helpdeskFlow && helpdeskFlow.step >= 2) renderHelpDeskFlowInto();
   return helpdeskStateName;
+}
+
+/* Simplified flow (2026-12-10, DEC-0182 standard): the booking
+   surface. The three steps live entirely on this screen; the
+   function's booking acts do the backstage work (the calendar
+   booking through the Calendly Scheduling API and the credit
+   reserve in the same act, with the draw across buckets planned
+   server-side in the standing order). The shell never asks the
+   client to pick a bucket, never shows a booking reference, and
+   never sends the client to Calendly. Errors render in plain
+   words, never raw codes. Live billing stays off (separate
+   Hayden call): the shortfall step offers the packs with the
+   manual record-and-confirm fallback. */
+const HELPDESK_KIND_CHOICES = [
+  { kind: 'standard', label: 'Standard session', detail: 'Up to 30 minutes', cost: 1, emergency: false },
+  { kind: 'extended', label: 'Extended session', detail: 'Up to 60 minutes', cost: 2, emergency: false },
+  { kind: 'emergency_standard', label: 'Emergency: my business is blocked', detail: 'Standard length, up to 30 minutes', cost: 2, emergency: true },
+  { kind: 'emergency_extended', label: 'Emergency: my business is blocked', detail: 'Extended length, up to 60 minutes', cost: 3, emergency: true }
+];
+let helpdeskBookingsData = null;
+let helpdeskBookingsStateName = 'idle';
+let helpdeskBookingsPending = false;
+let helpdeskFlow = null;
+let helpdeskCancelArmedId = null;
+let helpdeskActMessage = '';
+function helpdeskKindChoice(kind){ return HELPDESK_KIND_CHOICES.find(c => c.kind === kind) || HELPDESK_KIND_CHOICES[0]; }
+function helpdeskKindCost(kind){ return helpdeskKindChoice(kind).cost; }
+function helpdeskIsEmergency(kind){ return String(kind || '').indexOf('emergency') === 0; }
+function helpdeskKindLabel(kind){
+  const c = helpdeskKindChoice(kind);
+  if(c.emergency) return kind === 'emergency_extended' ? 'Emergency session (extended length)' : 'Emergency session (standard length)';
+  return c.label;
+}
+function getHelpDeskBookings(){ return helpdeskBookingsData; }
+function getHelpDeskBookingsState(){ return helpdeskBookingsStateName; }
+function getHelpDeskFlow(){ return helpdeskFlowCurrent(); }
+function helpdeskCanCover(kind){
+  const bal = helpdeskBalanceData;
+  if(!bal || bal.totalAvailable == null) return null;
+  const cost = helpdeskKindCost(kind);
+  if(helpdeskIsEmergency(kind)) return bal.totalAvailable - cost >= -1;
+  return bal.totalAvailable >= cost;
+}
+function helpdeskWhenLabel(iso){
+  const d = new Date(iso);
+  if(Number.isNaN(d.getTime())) return String(iso || '');
+  return d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+function helpdeskDayLabel(iso){
+  const d = new Date(iso);
+  if(Number.isNaN(d.getTime())) return String(iso || '');
+  return d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+}
+function helpdeskTimeLabel(iso){
+  const d = new Date(iso);
+  if(Number.isNaN(d.getTime())) return String(iso || '');
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+function helpdeskPlainError(status, body){
+  const code = body && body.error;
+  if(status === 401 || status === 403) return 'Secure access is not active, so this cannot be recorded right now.';
+  if(code === 'insufficient_credits') return 'Your balance no longer covers this session. Add credits or pick a different session type.';
+  if(code === 'calendly_not_configured' || code === 'write_store_not_configured') return 'Booking is not fully set up yet. Message the Concierge and we will book it with you.';
+  if(code === 'calendly_unavailable') return 'The calendar could not take that time. Pick another time and try again.';
+  if(code === 'reservation_not_active') return 'That session is no longer active, so nothing changed.';
+  if(code === 'reservation_not_found') return 'That session could not be found. Your list has been refreshed.';
+  return 'That did not go through. Nothing was held or changed. Try again.';
+}
+function helpdeskFlowStart(mode, booking){
+  const entry = (hubPickerEntries || []).find(e => e.tenant === activeTenantSlug());
+  helpdeskFlow = {
+    mode: mode || 'book',
+    rescheduleFrom: booking ? booking.bookingId : null,
+    kind: booking ? booking.sessionKind : 'standard',
+    step: booking ? 2 : 1,
+    intake: booking && booking.intake
+      ? { purpose: booking.intake.purpose || '', relatedTo: booking.intake.relatedTo || '', description: booking.intake.description || '', priority: booking.intake.priority || 2 }
+      : { purpose: '', relatedTo: entry ? entry.name : '', description: '', priority: 2 },
+    slots: null, slotsState: 'idle', slot: null, idemKey: null, pending: false, message: ''
+  };
+  return helpdeskFlow;
+}
+function helpdeskFlowCurrent(){ if(!helpdeskFlow) helpdeskFlowStart('book', null); return helpdeskFlow; }
+function captureHelpDeskIntake(){
+  const flow = helpdeskFlowCurrent();
+  const p = $('hdIntakePurpose'); if(p) flow.intake.purpose = String(p.value || '').trim().slice(0, 500);
+  const r = $('hdIntakeRelated'); if(r) flow.intake.relatedTo = String(r.value || '').trim().slice(0, 500);
+  const d = $('hdIntakeDescription'); if(d) flow.intake.description = String(d.value || '').trim().slice(0, 500);
+  const pr = $('hdIntakePriority'); if(pr) flow.intake.priority = Number(pr.value) || 2;
+}
+function renderHelpDeskNextSession(){
+  if(!helpdeskContractPresent()) return '<p class="quiet">Booking is not configured in this build yet.</p>';
+  if(helpdeskBookingsStateName === 'unauthorized') return '<p class="quiet">Sign in to see your booked sessions.</p>';
+  if(helpdeskBookingsStateName === 'failure') return '<p class="quiet">Your booked sessions could not be loaded right now.</p>';
+  if(!Array.isArray(helpdeskBookingsData)) return '<p class="quiet">Loading your sessions.</p>';
+  const upcoming = helpdeskBookingsData.filter(b => b && b.state === 'reserved').slice().sort((a, b) => String(a.scheduledFor).localeCompare(String(b.scheduledFor)));
+  const msg = helpdeskActMessage ? `<p class="hd-flow-msg">${esc(helpdeskActMessage)}</p>` : '';
+  if(!upcoming.length) return msg + '<p class="quiet">No sessions booked.</p>';
+  return msg + upcoming.map(b => {
+    const armed = helpdeskCancelArmedId === b.bookingId;
+    const late = !!(b.cancelPreview && b.cancelPreview.withinFreeWindow === false);
+    const confirmHtml = armed ? `<div class="hd-cancel-confirm"><p>${late ? `This session starts in under 4 business hours, so cancelling now uses the ${b.credits} credit${b.credits === 1 ? '' : 's'} held for it.` : `Cancel this session? The ${b.credits} credit${b.credits === 1 ? '' : 's'} held for it go back to your balance.`}</p><div class="screen-actions"><button class="btn small primary" type="button" data-hd-cancel-yes="${esc(b.bookingId)}">Yes, cancel it</button><button class="btn small ghost" type="button" data-hd-cancel-no="1">Keep it</button></div></div>` : '';
+    return `<div class="hd-booking"><div class="hd-booking-main"><strong>${esc(helpdeskKindLabel(b.sessionKind))}</strong><span>${esc(helpdeskWhenLabel(b.scheduledFor))}</span><span class="hd-meta">${b.credits} credit${b.credits === 1 ? '' : 's'} held</span></div><div class="screen-actions"><button class="btn small" type="button" data-hd-reschedule="${esc(b.bookingId)}">Reschedule</button><button class="btn small ghost" type="button" data-hd-cancel="${esc(b.bookingId)}">Cancel</button></div>${confirmHtml}</div>`;
+  }).join('');
+}
+function renderHelpDeskNextSessionInto(){
+  const el = $('helpdeskNextSession');
+  if(el){ el.innerHTML = renderHelpDeskNextSession(); bindDynamicActions(); }
+}
+function setHelpDeskBookingsState(name){
+  helpdeskBookingsStateName = name;
+  renderHelpDeskNextSessionInto();
+}
+function renderHelpDeskFlowInto(){
+  const el = $('helpdeskBookingFlow');
+  if(el){ el.innerHTML = renderHelpDeskBookingFlow(); bindDynamicActions(); }
+}
+function helpdeskStep1Html(flow){
+  const choice = (c) => `<button class="hd-kind${flow.kind === c.kind ? ' selected' : ''}" type="button" data-hd-kind="${c.kind}"><strong>${esc(c.label)}</strong><span>${esc(c.detail)} · ${c.cost} credit${c.cost === 1 ? '' : 's'}</span></button>`;
+  const main = HELPDESK_KIND_CHOICES.filter(c => !c.emergency).map(choice).join('');
+  const emg = HELPDESK_KIND_CHOICES.filter(c => c.emergency).map(choice).join('');
+  return `<div class="hd-step"><h3>Step 1: What do you need?</h3><div class="hd-kinds">${main}</div><div class="hd-kinds">${emg}</div><p class="quiet">Emergency sessions get scheduling-queue priority inside business hours.</p><div class="hd-intake"><label class="quiet" for="hdIntakePurpose">What is this session for?</label><input id="hdIntakePurpose" type="text" value="${esc(flow.intake.purpose)}"><label class="quiet" for="hdIntakeRelated">Which brand or system does this relate to?</label><input id="hdIntakeRelated" type="text" value="${esc(flow.intake.relatedTo)}"><label class="quiet" for="hdIntakeDescription">Describe what you need help with</label><textarea id="hdIntakeDescription" rows="3">${esc(flow.intake.description)}</textarea><label class="quiet" for="hdIntakePriority">Priority</label><select id="hdIntakePriority"><option value="1"${flow.intake.priority === 1 ? ' selected' : ''}>Highest</option><option value="2"${flow.intake.priority === 2 ? ' selected' : ''}>Normal</option><option value="3"${flow.intake.priority === 3 ? ' selected' : ''}>Low</option></select></div>${flow.message ? `<p class="hd-flow-msg">${esc(flow.message)}</p>` : ''}<div class="screen-actions"><button class="btn primary" type="button" data-hd-to-step2="1">Pick a time</button></div></div>`;
+}
+function helpdeskShortfallHtml(flow){
+  const cost = helpdeskKindCost(flow.kind);
+  const bal = helpdeskBalanceData;
+  const have = bal && bal.totalAvailable != null ? bal.totalAvailable : 0;
+  const purchase = purchaseConfig();
+  const packs = (Array.isArray(purchase.options) ? purchase.options : []).filter(o => o.kind === 'pack');
+  const rows = packs.map(o => `<div class="hd-purchase-row"><span>${esc(o.label || o.id || 'Credits')}</span><span>${esc(formatPrice(o.price_cents))}</span></div>`).join('');
+  return `<div class="hd-shortfall"><p>This session holds ${cost} credit${cost === 1 ? '' : 's'} and you have ${have}. Add credits and you can pick your time right here.</p>${rows}<p class="quiet">To add credits today, tell us which pack you want and we will record your purchase and confirm by email. The Concierge button in the corner is the fastest way to tell us.</p></div>`;
+}
+function helpdeskStep2Html(flow){
+  const cost = helpdeskKindCost(flow.kind);
+  const bal = helpdeskBalanceData;
+  const balLine = flow.mode === 'reschedule'
+    ? `<p class="hd-balance-line">Your ${cost} held credit${cost === 1 ? '' : 's'} carry across to the new time.</p>`
+    : bal && bal.totalAvailable != null
+      ? `<p class="hd-balance-line">You have ${bal.totalAvailable} credit${bal.totalAvailable === 1 ? '' : 's'}; this session holds ${cost}.</p>`
+      : '<p class="hd-balance-line">Loading your balance.</p>';
+  let body = '';
+  if(flow.mode !== 'reschedule' && helpdeskCanCover(flow.kind) === false){
+    body = helpdeskShortfallHtml(flow);
+  } else if(flow.slotsState === 'failure'){
+    body = `<p class="hd-flow-msg">${esc(flow.message || 'Open times could not be loaded.')}</p><div class="screen-actions"><button class="btn ghost" type="button" data-hd-retry-slots="1">Try again</button></div>`;
+  } else if(!Array.isArray(flow.slots)){
+    body = '<p class="quiet">Loading open times.</p>';
+  } else if(!flow.slots.length){
+    body = '<p class="quiet">No open times in the next two weeks for this session length. Message the Concierge and we will find a time with you.</p>';
+  } else {
+    const groups = new Map();
+    for(const s of flow.slots){
+      const day = helpdeskDayLabel(s.startTime);
+      if(!groups.has(day)) groups.set(day, []);
+      groups.get(day).push(s);
+    }
+    body = [...groups.entries()].map(([day, slots]) => `<p class="hd-slot-day">${esc(day)}</p><div class="hd-slot-row">${slots.map(s => `<button class="hd-slot${flow.slot === s.startTime ? ' selected' : ''}" type="button" data-hd-slot="${esc(s.startTime)}">${esc(helpdeskTimeLabel(s.startTime))}</button>`).join('')}</div>`).join('');
+  }
+  const emgNote = flow.mode !== 'reschedule' && helpdeskIsEmergency(flow.kind) ? '<p class="quiet">If your balance runs short, an emergency session can use the one-credit emergency overdraft.</p>' : '';
+  return `<div class="hd-step"><h3>Step 2: Pick a time</h3>${balLine}${emgNote}${body}<div class="screen-actions"><button class="btn ghost" type="button" data-hd-back-step1="1">Back</button></div></div>`;
+}
+function helpdeskStep3Html(flow){
+  const cost = helpdeskKindCost(flow.kind);
+  const summary = flow.mode === 'reschedule'
+    ? `Move your ${helpdeskKindLabel(flow.kind)} to ${helpdeskWhenLabel(flow.slot)}. The ${cost} credit${cost === 1 ? '' : 's'} already held carry across.`
+    : `${helpdeskKindLabel(flow.kind)} on ${helpdeskWhenLabel(flow.slot)}. ${cost} credit${cost === 1 ? '' : 's'} held when you confirm.`;
+  return `<div class="hd-step"><h3>Step 3: Confirm</h3><p class="hd-summary">${esc(summary)}</p>${flow.message ? `<p class="hd-flow-msg">${esc(flow.message)}</p>` : ''}<div class="screen-actions"><button class="btn primary" type="button" data-hd-confirm="1"${flow.pending ? ' disabled' : ''}>${flow.pending ? 'Booking...' : (flow.mode === 'reschedule' ? 'Confirm the move' : 'Confirm booking')}</button><button class="btn ghost" type="button" data-hd-back-step2="1">Back</button></div></div>`;
+}
+function renderHelpDeskBookingFlow(){
+  if(!helpdeskContractPresent()) return '<p class="quiet">Booking is not configured in this build yet.</p>';
+  const flow = helpdeskFlowCurrent();
+  if(flow.step === 2) return helpdeskStep2Html(flow);
+  if(flow.step === 3) return helpdeskStep3Html(flow);
+  return helpdeskStep1Html(flow);
+}
+async function loadHelpDeskBookings(fetchFn){
+  if(!helpdeskContractPresent()){ setHelpDeskBookingsState('missing-config'); return helpdeskBookingsStateName; }
+  if(hubDemoMode){ helpdeskBookingsData = demoHelpDeskBookings(); setHelpDeskBookingsState('loaded'); return helpdeskBookingsStateName; }
+  if(!hubSessionToken){ setHelpDeskBookingsState('unauthorized'); return helpdeskBookingsStateName; }
+  if(helpdeskBookingsPending) return helpdeskBookingsStateName;
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch){ setHelpDeskBookingsState('failure'); return helpdeskBookingsStateName; }
+  helpdeskBookingsPending = true;
+  let outcome = 'failure';
+  try{
+    const cfg = authConfig();
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/helpdesk/bookings?tenant=${encodeURIComponent(activeTenantSlug())}`, { headers: { Authorization: `Bearer ${hubSessionToken}` } });
+    if(res.status === 401 || res.status === 403){
+      outcome = 'unauthorized';
+    } else if(res.status === 200){
+      const body = await res.json();
+      helpdeskBookingsData = Array.isArray(body.bookings) ? body.bookings : [];
+      outcome = 'loaded';
+    }
+  }catch(e){
+    outcome = 'failure';
+  }
+  helpdeskBookingsPending = false;
+  setHelpDeskBookingsState(outcome);
+  return helpdeskBookingsStateName;
+}
+async function loadHelpDeskAvailability(fetchFn){
+  const flow = helpdeskFlowCurrent();
+  if(hubDemoMode){ flow.slots = demoHelpDeskSlots(flow.kind); flow.slotsState = 'loaded'; renderHelpDeskFlowInto(); return flow.slotsState; }
+  if(!helpdeskContractPresent()){ flow.slotsState = 'failure'; flow.message = 'Booking is not fully set up yet. Message the Concierge and we will book it with you.'; renderHelpDeskFlowInto(); return flow.slotsState; }
+  if(!hubSessionToken){ flow.slotsState = 'failure'; flow.message = 'Secure access is not active, so open times cannot load.'; renderHelpDeskFlowInto(); return flow.slotsState; }
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch){ flow.slotsState = 'failure'; flow.message = 'Open times could not be loaded.'; renderHelpDeskFlowInto(); return flow.slotsState; }
+  flow.slotsState = 'pending';
+  flow.slots = null;
+  renderHelpDeskFlowInto();
+  try{
+    const cfg = authConfig();
+    const from = new Date().toISOString();
+    const to = new Date(Date.now() + 14 * 86400000).toISOString();
+    const q = `tenant=${encodeURIComponent(activeTenantSlug())}&kind=${encodeURIComponent(flow.kind)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/helpdesk/availability?${q}`, { headers: { Authorization: `Bearer ${hubSessionToken}` } });
+    let body = {};
+    try{ body = await res.json(); }catch(e){ body = {}; }
+    if(res.status === 200 && Array.isArray(body.slots)){
+      flow.slots = body.slots;
+      flow.slotsState = 'loaded';
+    } else {
+      flow.slotsState = 'failure';
+      flow.message = helpdeskPlainError(res.status, body);
+    }
+  }catch(e){
+    flow.slotsState = 'failure';
+    flow.message = 'Open times could not be loaded.';
+  }
+  renderHelpDeskFlowInto();
+  return flow.slotsState;
+}
+async function submitHelpDeskBooking(fetchFn){
+  const flow = helpdeskFlowCurrent();
+  if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return 'demo'; }
+  if(flow.pending) return 'pending';
+  if(!helpdeskContractPresent()){ flow.message = 'Booking is not fully set up yet. Message the Concierge and we will book it with you.'; renderHelpDeskFlowInto(); return 'missing-config'; }
+  if(!hubSessionToken){ flow.message = 'Secure access is not active, so this booking cannot be recorded.'; renderHelpDeskFlowInto(); return 'unauthorized'; }
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch){ flow.message = 'That booking did not go through. Nothing was held. Try again.'; renderHelpDeskFlowInto(); return 'failure'; }
+  if(!flow.idemKey) flow.idemKey = newConciergeKey();
+  flow.pending = true;
+  flow.message = '';
+  renderHelpDeskFlowInto();
+  let outcome = 'failure';
+  try{
+    const cfg = authConfig();
+    const isMove = flow.mode === 'reschedule';
+    const url = isMove
+      ? `${cfg.client_hub_api_base}/api/helpdesk/bookings/${encodeURIComponent(flow.rescheduleFrom)}/reschedule`
+      : `${cfg.client_hub_api_base}/api/helpdesk/bookings`;
+    const payload = isMove
+      ? { tenant: activeTenantSlug(), startTime: flow.slot }
+      : { tenant: activeTenantSlug(), sessionKind: flow.kind, startTime: flow.slot, intake: flow.intake };
+    const res = await doFetch(url, { method: 'POST', headers: { Authorization: `Bearer ${hubSessionToken}`, 'Content-Type': 'application/json', 'Idempotency-Key': flow.idemKey }, body: JSON.stringify(payload) });
+    let body = {};
+    try{ body = await res.json(); }catch(e){ body = {}; }
+    if(res.status === 200 || res.status === 201){
+      outcome = 'booked';
+      const cost = helpdeskKindCost(flow.kind);
+      helpdeskActMessage = isMove
+        ? 'Moved. Your session now shows the new time above.'
+        : `Booked. Your session is in Your next session above, and ${cost} credit${cost === 1 ? '' : 's'} are on hold.`;
+      helpdeskFlowStart('book', null);
+      loadHelpDeskBookings(fetchFn);
+      loadHelpDesk(fetchFn);
+    } else {
+      flow.message = helpdeskPlainError(res.status, body);
+    }
+  }catch(e){
+    flow.message = 'That booking did not go through. Nothing was held. Try again.';
+  }
+  flow.pending = false;
+  renderHelpDeskFlowInto();
+  renderHelpDeskNextSessionInto();
+  return outcome;
+}
+async function cancelHelpDeskBooking(bookingId, fetchFn){
+  if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return 'demo'; }
+  if(!hubSessionToken){ helpdeskActMessage = 'Secure access is not active, so this cancel cannot be recorded.'; renderHelpDeskNextSessionInto(); return 'unauthorized'; }
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch){ helpdeskActMessage = 'That cancel did not go through. Nothing changed. Try again.'; renderHelpDeskNextSessionInto(); return 'failure'; }
+  let outcome = 'failure';
+  try{
+    const cfg = authConfig();
+    const res = await doFetch(`${cfg.client_hub_api_base}/api/helpdesk/bookings/${encodeURIComponent(bookingId)}/cancel`, { method: 'POST', headers: { Authorization: `Bearer ${hubSessionToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant: activeTenantSlug() }) });
+    let body = {};
+    try{ body = await res.json(); }catch(e){ body = {}; }
+    if(res.status === 200){
+      outcome = body.outcome || 'cancelled';
+      helpdeskActMessage = body.outcome === 'cancelled_late'
+        ? `Cancelled. The ${body.creditsUsed} credit${body.creditsUsed === 1 ? '' : 's'} held for it were used, per the late-cancel rule.`
+        : `Cancelled. ${body.creditsReleased} credit${body.creditsReleased === 1 ? '' : 's'} went back to your balance.`;
+      helpdeskCancelArmedId = null;
+      loadHelpDeskBookings(fetchFn);
+      loadHelpDesk(fetchFn);
+    } else {
+      helpdeskActMessage = helpdeskPlainError(res.status, body);
+    }
+  }catch(e){
+    helpdeskActMessage = 'That cancel did not go through. Nothing changed. Try again.';
+  }
+  renderHelpDeskNextSessionInto();
+  return outcome;
+}
+function startHelpDeskReschedule(bookingId){
+  if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return 'demo'; }
+  const booking = (helpdeskBookingsData || []).find(b => b.bookingId === bookingId);
+  if(!booking) return 'missing';
+  helpdeskFlowStart('reschedule', booking);
+  helpdeskActMessage = '';
+  renderHelpDeskFlowInto();
+  renderHelpDeskNextSessionInto();
+  const el = $('helpdeskBookingFlow');
+  if(el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' });
+  loadHelpDeskAvailability(null);
+  return 'started';
 }
 
 function setupHelloPhysics(){
@@ -4514,20 +6206,10 @@ function boot(){
   /* The generated journey road follows the rendered layout, so a
      viewport change redraws it from the fresh medallion positions. */
   if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){ window.addEventListener('resize', () => drawJourneyRoad()); }
-  $('backToMenu').addEventListener('click', () => {
-    /* Admin Overview (2026-12-01): it is opened from the picker and
-       its Back returns to the picker, not to the scene the focus
-       chrome would otherwise restore. renderTenantPicker re-renders
-       the entries (and the Admin overview entry, while the account
-       still administers a brand) from the entries already held. */
-    if(hubFocusScreen === 'admin-overview'){ renderTenantPicker(); return; }
-    /* Notifications (2026-12-01): opened from the picker, the
-       center's Back returns to the picker, like the Admin
-       overview; opened from a brand hub it falls through to the
-       normal focus-origin return. */
-    if(hubFocusScreen === 'notifications' && hubNotifFromPicker){ renderTenantPicker(); return; }
-    showScene(focusOrigin || 'scene-menu'); setStatus('Returning to previous Client Hub screen.'); focusEl($('packageTitle'));
-  });
+  /* The Back behavior lives in goBackFromFocus (Standard 6 block,
+     top of file) so the in-flow header button and the floating
+     Back pill run the exact same navigation. */
+  $('backToMenu').addEventListener('click', goBackFromFocus);
   const conciergeBtn = document.createElement('button');
   conciergeBtn.id = 'conciergeBtn';
   conciergeBtn.type = 'button';
@@ -4558,7 +6240,7 @@ function boot(){
   conciergePopup.setAttribute('role', 'dialog');
   conciergePopup.setAttribute('aria-modal', 'true');
   conciergePopup.setAttribute('aria-labelledby', 'conciergePopupTitle');
-  conciergePopup.innerHTML = '<div class="concierge-popup-card"><div class="concierge-popup-head"><h2 id="conciergePopupTitle" tabindex="-1">Concierge</h2><div class="concierge-popup-actions"><button class="btn small primary" type="button" data-concierge-helpdesk="1">Visit Help Desk</button><button class="btn small ghost" type="button" data-concierge-close="1" aria-label="Close concierge chat">Close</button></div></div><div class="concierge-popup-body" id="conciergePopupBody"></div></div>';
+  conciergePopup.innerHTML = '<div class="concierge-popup-card"><div class="concierge-popup-head"><h2 id="conciergePopupTitle" tabindex="-1">Concierge</h2><div class="concierge-popup-actions"><button class="btn small primary" type="button" data-concierge-helpdesk="1">Visit Help Desk</button><button class="btn small ghost" type="button" data-concierge-close="1" aria-label="Close concierge chat">Close</button></div></div><div class="concierge-popup-body" id="conciergePopupBody"></div></div><button class="popup-float-close hidden" type="button" data-float-close="concierge" aria-label="Close concierge chat">✕</button>';
   conciergePopup.addEventListener('keydown', handleConciergePopupKeydown);
   document.body.appendChild(conciergePopup);
   if(typeof document.addEventListener === 'function'){ document.addEventListener('keydown', handleConciergePopupKeydown); }
@@ -4578,6 +6260,75 @@ function boot(){
   circuitIntroPopup.addEventListener('keydown', handleCircuitIntroKeydown);
   document.body.appendChild(circuitIntroPopup);
   if(typeof document.addEventListener === 'function'){ document.addEventListener('keydown', handleCircuitIntroKeydown); }
+  /* Demo banner and notice (Standard 7, 2026-12-10): the banner
+     is created once, fixed at the top center, and shown for
+     exactly the demo's lifetime (renderDemoBanner): the gold
+     Demo pill and the sample-data line, with the Exit demo
+     control, visible on every screen while the demo runs. The
+     notice overlay is the Circuit intro's idiom (dim layer,
+     centered card), built empty and filled by demoNotice; every
+     inert contact or outbound action in the demo answers with
+     it. The document-level click interceptor is the outbound
+     half of the same gate: while the demo runs, any http(s)
+     anchor (a Calendly booking, a Drive folder, a published
+     site, a board source link) is stopped and answered with
+     the notice, so nothing can leave the demo. Internal
+     navigation (data-screen and friends) is not an anchor and
+     is never touched. */
+  demoBannerEl = document.createElement('div');
+  demoBannerEl.id = 'demoBanner';
+  demoBannerEl.className = 'demo-banner hidden';
+  const demoPill = document.createElement('span');
+  demoPill.className = 'demo-pill';
+  demoPill.textContent = 'Demo';
+  const demoBannerText = document.createElement('span');
+  demoBannerText.className = 'demo-banner-text';
+  demoBannerText.textContent = 'You are viewing a demo with sample data. Nothing here is a real client workspace.';
+  const demoExitBtn = document.createElement('button');
+  demoExitBtn.type = 'button';
+  demoExitBtn.className = 'demo-exit-btn';
+  demoExitBtn.textContent = 'Exit demo';
+  demoExitBtn.addEventListener('click', () => { exitDemo(); });
+  demoBannerEl.appendChild(demoPill);
+  demoBannerEl.appendChild(demoBannerText);
+  demoBannerEl.appendChild(demoExitBtn);
+  document.body.appendChild(demoBannerEl);
+  const demoNoticeRoot = document.createElement('div');
+  demoNoticeRoot.id = 'demoNotice';
+  demoNoticeRoot.className = 'demo-notice hidden';
+  demoNoticeRoot.setAttribute('role', 'dialog');
+  demoNoticeRoot.setAttribute('aria-modal', 'true');
+  demoNoticeRoot.setAttribute('aria-labelledby', 'demoNoticeTitle');
+  const demoNoticeCard = document.createElement('div');
+  demoNoticeCard.className = 'demo-notice-card';
+  const demoNoticeTitle = document.createElement('h2');
+  demoNoticeTitle.id = 'demoNoticeTitle';
+  demoNoticeTitle.textContent = 'Demo';
+  const demoNoticeText = document.createElement('p');
+  demoNoticeText.className = 'demo-notice-text';
+  const demoNoticeClose = document.createElement('button');
+  demoNoticeClose.type = 'button';
+  demoNoticeClose.className = 'btn primary';
+  demoNoticeClose.textContent = 'Close';
+  demoNoticeClose.addEventListener('click', () => { closeDemoNotice(); });
+  demoNoticeCard.appendChild(demoNoticeTitle);
+  demoNoticeCard.appendChild(demoNoticeText);
+  demoNoticeCard.appendChild(demoNoticeClose);
+  demoNoticeRoot.appendChild(demoNoticeCard);
+  demoNoticeRoot.addEventListener('click', (ev) => { if(ev && ev.target === demoNoticeRoot) closeDemoNotice(); });
+  document.body.appendChild(demoNoticeRoot);
+  demoNoticeEls = { root: demoNoticeRoot, text: demoNoticeText, closeBtn: demoNoticeClose };
+  if(typeof document.addEventListener === 'function'){
+    document.addEventListener('keydown', (ev) => { if(ev && ev.key === 'Escape' && isDemoNoticeOpen()) closeDemoNotice(); });
+    document.addEventListener('click', (ev) => {
+      if(!hubDemoMode) return;
+      const target = ev && ev.target;
+      const anchor = target && typeof target.closest === 'function' ? target.closest('a[href]') : null;
+      if(!anchor) return;
+      const href = typeof anchor.getAttribute === 'function' ? String(anchor.getAttribute('href') || '') : '';
+      if(/^https?:\/\//i.test(href)){ ev.preventDefault(); ev.stopPropagation(); demoNotice(DEMO_CONTACT_NOTICE); }
+    }, true);
+  }
   /* App Status + Report cluster (Standard 5, 2026-12-08): created
      once and never removed, so it sits on every screen including
      Login and Hello. The status panel is the cluster's own child,
@@ -4604,7 +6355,7 @@ function boot(){
   appReportPopup.setAttribute('role', 'dialog');
   appReportPopup.setAttribute('aria-modal', 'true');
   appReportPopup.setAttribute('aria-labelledby', 'appReportTitle');
-  appReportPopup.innerHTML = '<div class="concierge-popup-card"><div class="concierge-popup-head"><h2 id="appReportTitle" tabindex="-1">Report</h2><div class="concierge-popup-actions"><button class="btn small ghost" type="button" data-app-report-close="1" aria-label="Close report form">Close</button></div></div><div class="concierge-popup-body" id="appReportPopupBody"></div></div>';
+  appReportPopup.innerHTML = '<div class="concierge-popup-card"><div class="concierge-popup-head"><h2 id="appReportTitle" tabindex="-1">Report</h2><div class="concierge-popup-actions"><button class="btn small ghost" type="button" data-app-report-close="1" aria-label="Close report form">Close</button></div></div><div class="concierge-popup-body" id="appReportPopupBody"></div></div><button class="popup-float-close hidden" type="button" data-float-close="report" aria-label="Close report form">✕</button>';
   appReportPopup.addEventListener('keydown', handleAppClusterKeydown);
   document.body.appendChild(appReportPopup);
   bindAppReportPopupActions();
@@ -4612,6 +6363,36 @@ function boot(){
     document.addEventListener('keydown', handleAppClusterKeydown);
     document.addEventListener('click', handleAppClusterDocumentClick);
   }
+  /* Standard 6 (2026-12-10): the floating Back pill, created once
+     and fixed bottom-left; updateFloatNavVisibility (Standard 6
+     block, top of file) owns when it shows and what it runs.
+     Scroll and resize listeners keep it current at every depth
+     in both scroll regimes (the scene scroller on wide screens,
+     the document scroller on narrow ones), and a resize also
+     re-syncs each popup's floating Close against its card. */
+  floatNavBtn = document.createElement('button');
+  floatNavBtn.id = 'floatNavBtn';
+  floatNavBtn.type = 'button';
+  floatNavBtn.className = 'float-nav-btn hidden';
+  floatNavBtn.textContent = '← Back';
+  floatNavBtn.setAttribute('aria-label', 'Back to the previous screen');
+  floatNavBtn.addEventListener('click', floatNavClick);
+  document.body.appendChild(floatNavBtn);
+  const floatNavRefresh = () => { updateFloatNavVisibility(); };
+  const menuSceneEl = $('scene-menu');
+  if(menuSceneEl && typeof menuSceneEl.addEventListener === 'function') menuSceneEl.addEventListener('scroll', floatNavRefresh, { passive: true });
+  const focusSceneEl = $('scene-focus');
+  if(focusSceneEl && typeof focusSceneEl.addEventListener === 'function') focusSceneEl.addEventListener('scroll', floatNavRefresh, { passive: true });
+  if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+    window.addEventListener('scroll', floatNavRefresh, { passive: true });
+    window.addEventListener('resize', () => {
+      updateFloatNavVisibility();
+      syncPopupFloatClose($('conciergePopup'));
+      syncPopupFloatClose($('appReportPopup'));
+      syncPopupFloatClose($('circuitIntroPopup'));
+    });
+  }
+  updateFloatNavVisibility();
   updateAppClusterVisibility(activeSceneId());
   updateConciergeVisibility(activeSceneId());
   /* Picker release: the Switch brand button lives on the menu scene
