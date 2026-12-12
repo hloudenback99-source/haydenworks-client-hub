@@ -3502,16 +3502,20 @@ function constellationMixHex(hex, other, t){
 }
 /* Corporate stylization (Hayden's ruling, 2026-12-10, Floor Feed
    orb addendum): on the business webapps the orb reads corporate,
-   not gamified. The library carries the feel; this surface consumes
-   it through options only — state colors stay the hub's own hues,
-   desaturated toward their own gray at one uniform ratio; band
-   geometry is flattened (uniform size and brightness, a tightened
-   halo, one slow drift speed) so color and radius carry state and
-   stage, never heat theatre. Library-internal items the options
-   surface cannot reach in HWOrb 1.0.0 (snap-back easing curve,
-   wash colors, ring weight) ride the HWHQ lane's themed library
-   release and arrive by re-vendoring verbatim; see the design
-   record, section 4B. */
+   not gamified. Since HWOrb 1.2.0 the library's business theme
+   (its default, named explicitly in the options below) carries
+   that register natively: flattened band anchor tables, the
+   precise easeOutCubic snap, the business backdrop washes, fine
+   guide rings, tightened core glow, and comets off. The 1.0.0-era
+   host overrides that compensated for the unthemed library
+   (flattened band size/brightness/halo/speed, the explicit
+   comets switch) are retired; the theme owns them now. What
+   stays the host's is its own hues: this surface's states are
+   per-track composites the theme palette cannot key, so state,
+   family, and core colors remain the hub's own, desaturated
+   toward their own gray at one uniform ratio, so color and
+   radius carry state and stage, never heat theatre. See the
+   design record, section 4B. */
 const CONSTELLATION_TONE = 0.5;
 function constellationTone(hex, t){
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
@@ -3545,17 +3549,25 @@ function buildOrbOptions(payloadOverride){
   const brand = (DATA && DATA.client && (DATA.client.client_name || DATA.client.brand_name)) || 'Your journey';
   const firstTrack = payload ? (payload.clusters || []).find(c => c.key !== 'board') : null;
   return {
+    /* The library's corporate register, named rather than ridden
+       (HWOrb 1.2.0): the business theme is the library default;
+       naming it keeps this surface's contract explicit. The
+       painted background is the 1.2.0 backdrop this hero has
+       always rendered (business washes, grain, vignette); the
+       transparent mode is for hosts that own their backdrop. */
+    theme: 'business',
+    background: 'painted',
     /* Bands outermost to innermost carry stage (design 4B); the
-       lo/hi fractions are the design's annuli. The corporate
-       stylization ruling flattens the library's heat anchors via
-       the band overrides: one sizeScale and one brightness for
-       every band (uniform dots), a tightened uniform halo (tight
-       glow), and one slow drift speed (calm motion). */
+       lo/hi fractions are the design's annuli, and they are all
+       the host passes: size, brightness, halo, and drift speed
+       resolve from the business theme's flattened anchor tables
+       per band position (near-uniform dots, tight glow, calm
+       drift), which the library owns since its themed release. */
     bands: [
-      { key: 'ahead', label: 'Ahead', lo: 0.74, hi: 0.98, sizeScale: 1, brightness: 1, halo: 0.55, speed: 0.008 },
-      { key: 'held', label: 'On hold', lo: 0.66, hi: 0.74, sizeScale: 1, brightness: 1, halo: 0.55, speed: 0.008 },
-      { key: 'working', label: 'In progress', lo: 0.56, hi: 0.66, sizeScale: 1, brightness: 1, halo: 0.55, speed: 0.008 },
-      { key: 'done', label: 'Done', lo: 0.36, hi: 0.54, sizeScale: 1, brightness: 1, halo: 0.55, speed: 0.008 },
+      { key: 'ahead', label: 'Ahead', lo: 0.74, hi: 0.98 },
+      { key: 'held', label: 'On hold', lo: 0.66, hi: 0.74 },
+      { key: 'working', label: 'In progress', lo: 0.56, hi: 0.66 },
+      { key: 'done', label: 'Done', lo: 0.36, hi: 0.54 },
     ],
     states,
     defaultState: firstTrack ? 'todo:' + firstTrack.key : 'board:other',
@@ -3564,7 +3576,9 @@ function buildOrbOptions(payloadOverride){
     families: { completion: constellationTone('#7ee2a8', CONSTELLATION_TONE), milestone: constellationTone('#ffe9a8', CONSTELLATION_TONE), attention: constellationTone('#f0c979', CONSTELLATION_TONE) },
     eventFamilies: { 'step-completed': 'completion', 'step-held': 'attention', 'badge-earned': 'milestone', 'board-changed': 'attention' },
     /* The shared tuned constants (ORB-LIBRARY.md), named rather
-       than ridden so this surface's contract is explicit. */
+       than ridden so this surface's contract is explicit. Comets
+       are not named: the business theme's default is off, which
+       is design 4B's calm rule, and the theme owns it now. */
     holdMs: 8000,
     dwellMs: 1000,
     dragThresholdPx: 6,
@@ -3572,7 +3586,6 @@ function buildOrbOptions(payloadOverride){
     hitRadiusPx: 16,
     maxDots: 400,
     expandCap: 60,
-    comets: false, /* the client home stays calm (design 4B) */
     reducedMotion: payload ? payload.motion === 'reduced' : constellationMotion() === 'reduced',
     onSelect: (id, info) => constellationHandleTap(String(id || ''), info && info.kind === 'touch' ? 'touch' : 'mouse'),
     onHover: (id, point) => onConstellationHover(id ? String(id) : null, point),

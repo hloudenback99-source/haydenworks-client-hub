@@ -28,15 +28,35 @@
    - Any dot can be grabbed and dragged (spring weight); held
      settled in one spot past the dwell it re-anchors there
      (view-only, discarded by a band change); any other release
-     snaps elastically home. A press without movement is a tap.
+     snaps home on the active theme's snap ease. A press without
+     movement is a tap.
    - expandRecord(id) renders the nested Orb model: the record
      as the central orb, its own event history orbiting it,
      the field dimmed behind; collapseRecord() returns.
 
-   The tuned constants below are the library defaults, inherited
-   from the reference implementation's tuned build (see
-   ORB-LIBRARY.md for the full table); callers may override the
-   interaction timings through options.
+   Themes (Hayden's stylization ruling, 2026-12-10): the library
+   carries two tuned constant sets. 'business' (the default) is
+   the corporate register for the five business webapps:
+   desaturated palette, calm drift, near-imperceptible twinkle,
+   tightened glow, a precise easeOutCubic snap with no overshoot,
+   comets off. 'vivid' preserves the original proof tuning
+   exactly (saturated palette, easeOutBack snap, comets on) for
+   any consumer that is not a business surface. options.theme
+   selects the preset; HWOrb.DEFAULTS is the business theme's
+   resolved constants, and explicit options still override theme
+   values. See ORB-LIBRARY.md for the full tables.
+
+   Background (library 1.2.0): options.background selects the
+   backdrop. 'painted' (the default, and the fallback for any
+   unknown value) paints the library's own backdrop (near-black
+   base, color washes, grain, vignette) into an offscreen canvas
+   behind the field. 'transparent' paints no backdrop at all:
+   the host page's own background shows through, and only the
+   bands, halos, dots, and core render. Hosts choosing
+   'transparent' own the contrast: the state colors are tuned
+   bright against dark grounds, so a dark host background is
+   the supported case. The expanded mode's dimming scrim is an
+   overlay, not backdrop, and still paints in both modes.
 
    Loading: a plain script tag sets window.HWOrb; in Node the
    same guard fills module.exports under CommonJS, and the repo's
@@ -52,8 +72,13 @@
   var TAU = Math.PI * 2;
   var GOLDEN = 2.399963;
 
-  /* ---- Tuned defaults (the reference build's constants) ---- */
-  var DEFAULTS = Object.freeze({
+  /* ---- Tuned constants: the vivid base and the business theme ----
+     VIVID is the original proof tuning, preserved exactly.
+     BUSINESS is the corporate theme (Hayden's stylization ruling,
+     2026-12-10): the vivid set with the feel overrides below.
+     DEFAULTS resolves to BUSINESS: it is the library default for
+     every consumer that does not name a theme. */
+  var VIVID = Object.freeze({
     FIELD_FRAC: 0.46,          /* field radius = 0.46 x min(w, h) */
     BAND_INNER: 0.24,          /* innermost band's inner edge, x field radius */
     BAND_OUTER: 1.0,           /* outermost band's outer edge */
@@ -78,7 +103,11 @@
     SETTLE_SPEED_PX: 40,       /* px/s under which a drag counts as settled */
     GRAB_PX: 6,                /* movement past this turns a press into a grab */
     TAP_SLOP_PX: 8,            /* a tap stays within this of its press point */
-    SNAP_S: 0.45,              /* elastic snap-back, easeOutBack */
+    SNAP_S: 0.45,              /* snap-back duration */
+    SNAP_EASE: 'back',         /* snap easing: easeOutBack (overshoots) */
+    DRAG_SPRING_K: 11,         /* drag follow spring, 1 - exp(-K dt) */
+    TWINKLE_ALPHA_AMP: 0.16,   /* twinkle: alpha factor (1-A) + A*tw */
+    TWINKLE_RADIUS_AMP: 0.06,  /* twinkle: radius factor (1-A) + A*tw */
     HIT_RADIUS_PX: 16,
     HOVER_THROTTLE_S: 0.08,    /* same-dot hover position updates */
     MAX_DOTS: 400,
@@ -88,18 +117,76 @@
     WASH_LEFT: '#1fe2ff', WASH_LEFT_ALPHA: 0.05,
     WASH_RIGHT: '#b388ff', WASH_RIGHT_ALPHA: 0.04,
     CORE_COLOR: '#1fe2ff',
+    CORE_GLOW_SCALE: 1,        /* core halo blit diameters, x this */
+    RING_ALPHA_EDGE: 0.10,     /* guide rings: outer/inner boundaries */
+    RING_ALPHA_INNER: 0.055,   /* guide rings: between bands */
     LABEL_COLOR: '#e6eefb', SUBLABEL_COLOR: '#9db0c6',
+    LABEL_SIZE: 13, SUBLABEL_SIZE: 11, LABEL_SPACING_PX: 0,
     FALLBACK_COLOR: '#9db0c6',
+    COMETS_DEFAULT: true,      /* ambient comets unless options say no */
     COMET_FIRST_S: 8,          /* no comets before this age */
     COMET_GAP_MIN_S: 7, COMET_GAP_MAX_S: 15,
     COMET_LIFE_S: 1.6, COMET_ALPHA: 0.15,
+    /* The canonical HW state palette for this theme. A caller's
+       state definitions override per state; a state that omits
+       its color (or alpha) inherits the theme's entry here. */
+    STATES: Object.freeze({
+      staged: Object.freeze({ color: '#1fe2ff' }),
+      approved: Object.freeze({ color: '#3ddc84' }),
+      contacted: Object.freeze({ color: '#d7b36a' }),
+      replied: Object.freeze({ color: '#b388ff' }),
+      booked: Object.freeze({ color: '#f4f7fd' }),
+      archived: Object.freeze({ color: '#9db0c6', alpha: 0.5 }),
+    }),
   });
+
+  /* The business theme: desaturated corporate palette (hues keep
+     their identity), drift at half speed, twinkle near-off,
+     glow tightened to roughly half, flattened dot sizing, finer
+     quieter guide rings, a precise cubic snap, a softer drag
+     spring, comets off, and smaller letter-spaced core labels. */
+  var BUSINESS = Object.freeze(Object.assign({}, VIVID, {
+    BAND_SIZE_ANCHORS: Object.freeze([0.92, 0.96, 1.00, 1.04, 1.08, 1.12]),
+    BAND_BRIGHT_ANCHORS: Object.freeze([0.85, 0.90, 0.95, 1.00, 1.03, 1.06]),
+    BAND_HALO_ANCHORS: Object.freeze([0.25, 0.35, 0.43, 0.50, 0.58, 0.65]),
+    BAND_SPEED_ANCHORS: Object.freeze([0.008, 0.015, 0.019, 0.023, 0.027, 0.032]),
+    SNAP_S: 0.5,
+    SNAP_EASE: 'cubic',        /* easeOutCubic: precise, never overshoots */
+    DRAG_SPRING_K: 7,
+    TWINKLE_ALPHA_AMP: 0.04,
+    TWINKLE_RADIUS_AMP: 0.01,
+    WASH_LEFT: '#7fb3c8', WASH_LEFT_ALPHA: 0.04,
+    WASH_RIGHT: '#9a86c4', WASH_RIGHT_ALPHA: 0.03,
+    CORE_COLOR: '#7fb3c8',     /* restrained slate-cyan */
+    CORE_GLOW_SCALE: 0.5,
+    RING_ALPHA_EDGE: 0.067,
+    RING_ALPHA_INNER: 0.037,
+    LABEL_COLOR: '#aeb9c8', SUBLABEL_COLOR: '#8494a7',
+    LABEL_SIZE: 11, SUBLABEL_SIZE: 10, LABEL_SPACING_PX: 2,
+    FALLBACK_COLOR: '#8b98a8',
+    COMETS_DEFAULT: false,
+    STATES: Object.freeze({
+      staged: Object.freeze({ color: '#6fa8bf' }),
+      approved: Object.freeze({ color: '#5da87c' }),
+      contacted: Object.freeze({ color: '#bfa26e' }),
+      replied: Object.freeze({ color: '#9a86c4' }),
+      booked: Object.freeze({ color: '#dfe6f2' }),
+      archived: Object.freeze({ color: '#8b98a8', alpha: 0.45 }),
+    }),
+  }));
+
+  var THEMES = Object.freeze({ business: BUSINESS, vivid: VIVID });
+  var DEFAULTS = BUSINESS;
 
   /* ---- Small utilities ---- */
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function smoothstep(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+  function easeOutCubic(t) {
+    var u = 1 - clamp(t, 0, 1);
+    return 1 - u * u * u;
+  }
   function easeOutBack(t) {
     var u = clamp(t, 0, 1) - 1;
     return 1 + 2.70158 * u * u * u + 1.70158 * u * u;
@@ -210,10 +297,20 @@
       } catch (e) { reduced = false; }
     }
 
+    /* Theme: options.theme names a preset ('business' is the
+       default and the fallback for any unknown name); every
+       constant below resolves through the chosen theme, and
+       explicit options still override theme values. */
+    var D = opts.theme === 'vivid' ? THEMES.vivid : THEMES.business;
+
+    /* Background: 'transparent' skips the backdrop entirely (see
+       the header note); anything else resolves to 'painted'. */
+    var backgroundMode = opts.background === 'transparent' ? 'transparent' : 'painted';
+
     /* ---- Configuration ---- */
     var bandDefsIn = Array.isArray(opts.bands) && opts.bands.length ? opts.bands : [{ key: 'field', label: 'Field' }];
     var bandCount = bandDefsIn.length;
-    var bandWidth = (DEFAULTS.BAND_OUTER - DEFAULTS.BAND_INNER) / bandCount;
+    var bandWidth = (D.BAND_OUTER - D.BAND_INNER) / bandCount;
     /* Band i runs outermost (i = 0) to innermost. The anchor
        curves are indexed by position p = i/(n-1) along that same
        run: anchors[0] is the outermost (coldest) band's value and
@@ -223,14 +320,14 @@
        lo/hi/sizeScale/brightness/halo/speed explicitly. */
     var bands = bandDefsIn.map(function (b, i) {
       var p = bandCount === 1 ? 1 : i / (bandCount - 1);
-      var hi = (typeof b.hi === 'number') ? b.hi : DEFAULTS.BAND_OUTER - i * bandWidth;
+      var hi = (typeof b.hi === 'number') ? b.hi : D.BAND_OUTER - i * bandWidth;
       var lo = (typeof b.lo === 'number') ? b.lo : hi - bandWidth;
       return {
         key: String(b.key), label: b.label || String(b.key), lo: lo, hi: hi,
-        sizeScale: typeof b.sizeScale === 'number' ? b.sizeScale : anchorAt(DEFAULTS.BAND_SIZE_ANCHORS, p),
-        brightness: typeof b.brightness === 'number' ? b.brightness : anchorAt(DEFAULTS.BAND_BRIGHT_ANCHORS, p),
-        halo: typeof b.halo === 'number' ? b.halo : anchorAt(DEFAULTS.BAND_HALO_ANCHORS, p),
-        speed: typeof b.speed === 'number' ? b.speed : anchorAt(DEFAULTS.BAND_SPEED_ANCHORS, p),
+        sizeScale: typeof b.sizeScale === 'number' ? b.sizeScale : anchorAt(D.BAND_SIZE_ANCHORS, p),
+        brightness: typeof b.brightness === 'number' ? b.brightness : anchorAt(D.BAND_BRIGHT_ANCHORS, p),
+        halo: typeof b.halo === 'number' ? b.halo : anchorAt(D.BAND_HALO_ANCHORS, p),
+        speed: typeof b.speed === 'number' ? b.speed : anchorAt(D.BAND_SPEED_ANCHORS, p),
       };
     });
     var bandIndexByKey = {};
@@ -240,10 +337,11 @@
     var stateOrder = Object.keys(opts.states || {});
     stateOrder.forEach(function (key) {
       var s = opts.states[key] || {};
+      var themeState = (D.STATES && D.STATES[key]) || {};
       stateDefs[key] = {
         band: typeof bandIndexByKey[s.band] === 'number' ? bandIndexByKey[s.band] : 0,
-        color: parseColor(s.color) || parseColor(DEFAULTS.FALLBACK_COLOR),
-        alpha: typeof s.alpha === 'number' ? s.alpha : 1,
+        color: parseColor(s.color) || parseColor(themeState.color) || parseColor(D.FALLBACK_COLOR),
+        alpha: typeof s.alpha === 'number' ? s.alpha : (typeof themeState.alpha === 'number' ? themeState.alpha : 1),
       };
     });
     var defaultState = opts.defaultState && stateDefs[opts.defaultState] ? opts.defaultState
@@ -251,26 +349,26 @@
 
     var familyColors = {};
     Object.keys(opts.families || {}).forEach(function (k) {
-      familyColors[k] = parseColor(opts.families[k]) || parseColor(DEFAULTS.FALLBACK_COLOR);
+      familyColors[k] = parseColor(opts.families[k]) || parseColor(D.FALLBACK_COLOR);
     });
     var eventFamilies = opts.eventFamilies || {};
-    var fallbackRGB = parseColor(DEFAULTS.FALLBACK_COLOR);
+    var fallbackRGB = parseColor(D.FALLBACK_COLOR);
 
     var coreOpt = opts.core || {};
-    var coreColor = parseColor(coreOpt.color) || parseColor(DEFAULTS.CORE_COLOR);
+    var coreColor = parseColor(coreOpt.color) || parseColor(D.CORE_COLOR);
     var coreLabel = typeof coreOpt.label === 'string' ? coreOpt.label : '';
     var coreSublabel = typeof coreOpt.sublabel === 'string' ? coreOpt.sublabel : '';
 
     var engagement = {};
     (Array.isArray(opts.engagementTypes) ? opts.engagementTypes : []).forEach(function (t) { engagement[String(t)] = true; });
-    var holdS = (typeof opts.holdMs === 'number' ? opts.holdMs : DEFAULTS.HOLD_MS) / 1000;
-    var dwellS = (typeof opts.dwellMs === 'number' ? opts.dwellMs : DEFAULTS.DWELL_MS) / 1000;
-    var grabPx = typeof opts.dragThresholdPx === 'number' ? opts.dragThresholdPx : DEFAULTS.GRAB_PX;
-    var tapSlopPx = typeof opts.tapSlopPx === 'number' ? opts.tapSlopPx : DEFAULTS.TAP_SLOP_PX;
-    var hitRadiusPx = typeof opts.hitRadiusPx === 'number' ? opts.hitRadiusPx : DEFAULTS.HIT_RADIUS_PX;
-    var maxDots = typeof opts.maxDots === 'number' ? opts.maxDots : DEFAULTS.MAX_DOTS;
-    var expandCap = typeof opts.expandCap === 'number' ? opts.expandCap : DEFAULTS.EXPAND_CAP;
-    var cometsOn = opts.comets !== false && !reduced;
+    var holdS = (typeof opts.holdMs === 'number' ? opts.holdMs : D.HOLD_MS) / 1000;
+    var dwellS = (typeof opts.dwellMs === 'number' ? opts.dwellMs : D.DWELL_MS) / 1000;
+    var grabPx = typeof opts.dragThresholdPx === 'number' ? opts.dragThresholdPx : D.GRAB_PX;
+    var tapSlopPx = typeof opts.tapSlopPx === 'number' ? opts.tapSlopPx : D.TAP_SLOP_PX;
+    var hitRadiusPx = typeof opts.hitRadiusPx === 'number' ? opts.hitRadiusPx : D.HIT_RADIUS_PX;
+    var maxDots = typeof opts.maxDots === 'number' ? opts.maxDots : D.MAX_DOTS;
+    var expandCap = typeof opts.expandCap === 'number' ? opts.expandCap : D.EXPAND_CAP;
+    var cometsOn = (typeof opts.comets === 'boolean' ? opts.comets : D.COMETS_DEFAULT) && !reduced;
 
     var onSelect = typeof opts.onSelect === 'function' ? opts.onSelect : null;
     var onHover = typeof opts.onHover === 'function' ? opts.onHover : null;
@@ -319,7 +417,7 @@
 
     /* ---- Geometry ---- */
     function center() { return { x: cssW / 2, y: cssH / 2 }; }
-    function fieldRadius() { return DEFAULTS.FIELD_FRAC * Math.min(cssW, cssH); }
+    function fieldRadius() { return D.FIELD_FRAC * Math.min(cssW, cssH); }
     function targetRadius(bandIdx, jitter) {
       var b = bands[bandIdx];
       return b.lo + (0.14 + 0.72 * jitter) * (b.hi - b.lo);
@@ -366,17 +464,17 @@
     function dockPosition(d) {
       var c = center(), R = fieldRadius();
       var ang = d.dockSlot * GOLDEN + time * 0.05;
-      return { x: c.x + Math.cos(ang) * R * DEFAULTS.DOCK_FRAC, y: c.y + Math.sin(ang) * R * DEFAULTS.DOCK_FRAC };
+      return { x: c.x + Math.cos(ang) * R * D.DOCK_FRAC, y: c.y + Math.sin(ang) * R * D.DOCK_FRAC };
     }
     /* The position everything renders and picks at. Precedence:
-       an active snap (an easeOutBack chase of home), then a live
+       an active snap (the theme's snap ease chasing home), then a live
        grab's spring position, then the anchor or orbital home;
        engagement lerps the result toward the dock. */
     function renderPosition(d) {
       var home = homePosition(d);
       var base = home;
       if (d.snapT < 1 && d.snapFrom) {
-        var e = easeOutBack(d.snapT);
+        var e = D.SNAP_EASE === 'cubic' ? easeOutCubic(d.snapT) : easeOutBack(d.snapT);
         base = { x: lerp(d.snapFrom.x, home.x, e), y: lerp(d.snapFrom.y, home.y, e) };
       } else if (press && press.dragging && press.id === d.id && d.grabPos) {
         base = d.grabPos;
@@ -392,12 +490,12 @@
       var base = baseColor(d);
       var band = bands[d.band];
       var tw = reduced ? 1 : 0.5 + 0.5 * Math.sin(time * d.twSpeed + d.twPhase);
-      var a = clamp(stateAlpha(d) * d.alpha * (0.84 + 0.16 * tw) * (1 + 0.4 * d.flare), 0, 1);
+      var a = clamp(stateAlpha(d) * d.alpha * ((1 - D.TWINKLE_ALPHA_AMP) + D.TWINKLE_ALPHA_AMP * tw) * (1 + 0.4 * d.flare), 0, 1);
       return {
         pos: d.renderPos,
         rgb: brighten(base, band.brightness),
         alpha: a,
-        radius: d.size * band.sizeScale * (0.94 + 0.06 * tw) * (1 + 1.6 * d.flare),
+        radius: d.size * band.sizeScale * ((1 - D.TWINKLE_RADIUS_AMP) + D.TWINKLE_RADIUS_AMP * tw) * (1 + 1.6 * d.flare),
         flare: d.flare, band: d.band,
       };
     }
@@ -500,7 +598,7 @@
         if (seenEvents[key]) return;
         seenEvents[key] = true;
         seenOrder.push(key);
-        if (seenOrder.length > DEFAULTS.SEEN_EVENTS_CAP) {
+        if (seenOrder.length > D.SEEN_EVENTS_CAP) {
           var old = seenOrder.shift();
           delete seenEvents[old];
         }
@@ -608,7 +706,7 @@
       var d = dotAt(pos);
       var id = d ? d.id : null;
       if (id !== hoverId) emitHover(id, pos);
-      else if (id !== null && time - hoverLastEmit > DEFAULTS.HOVER_THROTTLE_S) emitHover(id, pos);
+      else if (id !== null && time - hoverLastEmit > D.HOVER_THROTTLE_S) emitHover(id, pos);
     }
     function onPointerUp(e, canceled) {
       if (destroyed || !press) return;
@@ -674,7 +772,7 @@
       var tx = press.lastX - press.offsetX, ty = press.lastY - press.offsetY;
       if (!d.grabPos) d.grabPos = { x: tx, y: ty };
       else {
-        var k = 1 - Math.exp(-11 * dt);
+        var k = 1 - Math.exp(-D.DRAG_SPRING_K * dt);
         d.grabPos = { x: lerp(d.grabPos.x, tx, k), y: lerp(d.grabPos.y, ty, k) };
       }
       var speed = 0;
@@ -683,8 +781,8 @@
         speed = Math.sqrt(mdx * mdx + mdy * mdy) / dt;
       }
       press.prevTargetX = tx; press.prevTargetY = ty;
-      if (speed < DEFAULTS.SETTLE_SPEED_PX) {
-        if (!candSpot || Math.sqrt((tx - candSpot.x) * (tx - candSpot.x) + (ty - candSpot.y) * (ty - candSpot.y)) > DEFAULTS.DWELL_RADIUS_PX) {
+      if (speed < D.SETTLE_SPEED_PX) {
+        if (!candSpot || Math.sqrt((tx - candSpot.x) * (tx - candSpot.x) + (ty - candSpot.y) * (ty - candSpot.y)) > D.DWELL_RADIUS_PX) {
           candSpot = { x: tx, y: ty };
           candTime = 0;
           dwellArmed = false;
@@ -712,14 +810,14 @@
         if (comet.age >= comet.life) {
           comet = null;
           cometClock = 0;
-          cometNext = DEFAULTS.COMET_GAP_MIN_S + Math.random() * (DEFAULTS.COMET_GAP_MAX_S - DEFAULTS.COMET_GAP_MIN_S);
+          cometNext = D.COMET_GAP_MIN_S + Math.random() * (D.COMET_GAP_MAX_S - D.COMET_GAP_MIN_S);
           return;
         }
         comet.x += comet.vx * dt;
         comet.y += comet.vy * dt;
         return;
       }
-      if (time < DEFAULTS.COMET_FIRST_S) return;
+      if (time < D.COMET_FIRST_S) return;
       var anyLive = false, anyFlare = false;
       for (var i = 0; i < dots.length; i++) {
         if (!dots[i].leaving) anyLive = true;
@@ -736,8 +834,8 @@
       else { sx = Math.random() * cssW; sy = cssH + 30; tx2 = Math.random() * cssW; ty2 = -30; }
       comet = {
         x: sx, y: sy,
-        vx: (tx2 - sx) / DEFAULTS.COMET_LIFE_S, vy: (ty2 - sy) / DEFAULTS.COMET_LIFE_S,
-        age: 0, life: DEFAULTS.COMET_LIFE_S,
+        vx: (tx2 - sx) / D.COMET_LIFE_S, vy: (ty2 - sy) / D.COMET_LIFE_S,
+        age: 0, life: D.COMET_LIFE_S,
       };
     }
 
@@ -754,29 +852,29 @@
           if (d.anchor) d.anchorAngle = wrapAngle(d.anchorAngle + sp * dt);
         }
         if (d.travel < 1) {
-          d.travel = Math.min(1, d.travel + dt / DEFAULTS.TRAVEL_S);
+          d.travel = Math.min(1, d.travel + dt / D.TRAVEL_S);
           d.radius = lerp(d.radiusFrom, d.radiusTo, smoothstep(d.travel));
         }
-        d.alpha = reduced ? d.alphaTarget : moveToward(d.alpha, d.alphaTarget, dt / DEFAULTS.FADE_S);
+        d.alpha = reduced ? d.alphaTarget : moveToward(d.alpha, d.alphaTarget, dt / D.FADE_S);
         if (d.leaving && d.alpha <= 0.001) dead.push(d);
-        if (d.flare > 0) d.flare = Math.max(0, d.flare - dt / DEFAULTS.FLARE_S);
+        if (d.flare > 0) d.flare = Math.max(0, d.flare - dt / D.FLARE_S);
         if (d.engagedUntil > 0) {
           if (time <= d.engagedUntil) {
-            d.engageT = reduced ? 1 : Math.min(1, d.engageT + dt / DEFAULTS.ENGAGE_TRAVEL_S);
+            d.engageT = reduced ? 1 : Math.min(1, d.engageT + dt / D.ENGAGE_TRAVEL_S);
           } else {
-            d.engageT = reduced ? 0 : Math.max(0, d.engageT - dt / DEFAULTS.ENGAGE_TRAVEL_S);
+            d.engageT = reduced ? 0 : Math.max(0, d.engageT - dt / D.ENGAGE_TRAVEL_S);
             if (d.engageT <= 0) d.engagedUntil = -1;
           }
         }
-        if (d.snapT < 1) d.snapT = Math.min(1, d.snapT + dt / DEFAULTS.SNAP_S);
+        if (d.snapT < 1) d.snapT = Math.min(1, d.snapT + dt / D.SNAP_S);
         d.renderPos = renderPosition(d);
         /* Orbit trail history, kept warm so a flare can draw the
            dot's recent path the moment an event lands on it. */
         d.trailAccum += dt;
-        if (d.trailAccum >= DEFAULTS.TRAIL_SAMPLE_S) {
+        if (d.trailAccum >= D.TRAIL_SAMPLE_S) {
           d.trailAccum = 0;
           d.trail.unshift({ x: d.renderPos.x, y: d.renderPos.y });
-          while (d.trail.length > DEFAULTS.TRAIL_MAX) d.trail.pop();
+          while (d.trail.length > D.TRAIL_MAX) d.trail.pop();
         }
       }
       for (var j = 0; j < dead.length; j++) {
@@ -825,6 +923,7 @@
 
     function buildBackground() {
       bgCanvas = null;
+      if (backgroundMode === 'transparent') return;
       if (!cssW || !cssH) return;
       var w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
       var bg = createCanvasFn(w, h);
@@ -832,20 +931,20 @@
       var g = bg.getContext('2d');
       if (!g) return;
       var cx = w / 2, cy = h / 2;
-      var R = DEFAULTS.FIELD_FRAC * Math.min(w, h);
-      g.fillStyle = DEFAULTS.BG_BASE;
+      var R = D.FIELD_FRAC * Math.min(w, h);
+      g.fillStyle = D.BG_BASE;
       g.fillRect(0, 0, w, h);
       /* Soft color washes: cyan left, purple right, additive. */
-      var left = glowSprite(parseColor(DEFAULTS.WASH_LEFT));
-      var right = glowSprite(parseColor(DEFAULTS.WASH_RIGHT));
+      var left = glowSprite(parseColor(D.WASH_LEFT));
+      var right = glowSprite(parseColor(D.WASH_RIGHT));
       g.globalCompositeOperation = 'lighter';
       if (left) {
-        g.globalAlpha = DEFAULTS.WASH_LEFT_ALPHA;
+        g.globalAlpha = D.WASH_LEFT_ALPHA;
         var ld = R * 2.7;
         g.drawImage(left, cx - R * 1.25 - ld / 2, cy - R * 0.10 - ld / 2, ld, ld);
       }
       if (right) {
-        g.globalAlpha = DEFAULTS.WASH_RIGHT_ALPHA;
+        g.globalAlpha = D.WASH_RIGHT_ALPHA;
         var rd = R * 2.7;
         g.drawImage(right, cx + R * 1.25 - rd / 2, cy + R * 0.16 - rd / 2, rd, rd);
       }
@@ -899,11 +998,11 @@
         ctx.stroke();
       }
       for (var j = 0; j <= bands.length; j++) {
-        var rr = (DEFAULTS.BAND_INNER + j * bandWidth) * R;
-        if (j === bands.length) rr = DEFAULTS.BAND_OUTER * R;
+        var rr = (D.BAND_INNER + j * bandWidth) * R;
+        if (j === bands.length) rr = D.BAND_OUTER * R;
         ctx.beginPath();
         ctx.arc(c.x, c.y, rr, 0, TAU);
-        ctx.strokeStyle = 'rgba(158,191,230,' + ((j === 0 || j === bands.length) ? '0.10' : '0.055') + ')';
+        ctx.strokeStyle = 'rgba(158,191,230,' + ((j === 0 || j === bands.length) ? String(D.RING_ALPHA_EDGE) : String(D.RING_ALPHA_INNER)) + ')';
         ctx.lineWidth = 1;
         ctx.stroke();
       }
@@ -917,7 +1016,7 @@
     function drawCore() {
       var c = center(), R = fieldRadius();
       var ci = coreIntensity();
-      var coreR = R * DEFAULTS.CORE_FRAC;
+      var coreR = R * D.CORE_FRAC;
       /* The core's halo blits live in render()'s additive pass;
          here are the core body and its pulsing ring. */
       ctx.beginPath();
@@ -934,13 +1033,14 @@
       ctx.lineWidth = 1.5;
       ctx.stroke();
       if (coreLabel) {
-        ctx.fillStyle = DEFAULTS.LABEL_COLOR;
-        ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", sans-serif';
+        try { ctx.letterSpacing = D.LABEL_SPACING_PX ? D.LABEL_SPACING_PX + 'px' : '0px'; } catch (e) { /* letterSpacing is a nicety */ }
+        ctx.fillStyle = D.LABEL_COLOR;
+        ctx.font = '600 ' + D.LABEL_SIZE + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(coreLabel, c.x, c.y + coreR * 1.15 + 22);
         if (coreSublabel) {
-          ctx.fillStyle = DEFAULTS.SUBLABEL_COLOR;
-          ctx.font = '11px system-ui, -apple-system, "Segoe UI", sans-serif';
+          ctx.fillStyle = D.SUBLABEL_COLOR;
+          ctx.font = D.SUBLABEL_SIZE + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
           ctx.fillText(coreSublabel, c.x, c.y + coreR * 1.15 + 38);
         }
       }
@@ -994,7 +1094,7 @@
 
     function drawComet() {
       if (!comet) return;
-      var env = Math.sin(Math.PI * clamp(comet.age / comet.life, 0, 1)) * DEFAULTS.COMET_ALPHA;
+      var env = Math.sin(Math.PI * clamp(comet.age / comet.life, 0, 1)) * D.COMET_ALPHA;
       var len = Math.sqrt(comet.vx * comet.vx + comet.vy * comet.vy) || 1;
       var ux = comet.vx / len, uy = comet.vy / len;
       ctx.lineWidth = 1.2;
@@ -1057,13 +1157,14 @@
         ctx.fill();
       });
       if (meta.label) {
-        ctx.fillStyle = DEFAULTS.LABEL_COLOR;
-        ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", sans-serif';
+        try { ctx.letterSpacing = D.LABEL_SPACING_PX ? D.LABEL_SPACING_PX + 'px' : '0px'; } catch (e) { /* letterSpacing is a nicety */ }
+        ctx.fillStyle = D.LABEL_COLOR;
+        ctx.font = '600 ' + D.LABEL_SIZE + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(meta.label, c.x, c.y + R * 0.07 + 24);
         if (meta.statusLine) {
-          ctx.fillStyle = DEFAULTS.SUBLABEL_COLOR;
-          ctx.font = '11px system-ui, -apple-system, "Segoe UI", sans-serif';
+          ctx.fillStyle = D.SUBLABEL_COLOR;
+          ctx.font = D.SUBLABEL_SIZE + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
           ctx.fillText(meta.statusLine, c.x, c.y + R * 0.07 + 40);
         }
       }
@@ -1074,7 +1175,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssW, cssH);
       if (bgCanvas) ctx.drawImage(bgCanvas, 0, 0, cssW, cssH);
-      else { ctx.fillStyle = DEFAULTS.BG_BASE; ctx.fillRect(0, 0, cssW, cssH); }
+      else if (backgroundMode !== 'transparent') { ctx.fillStyle = D.BG_BASE; ctx.fillRect(0, 0, cssW, cssH); }
       if (mode === 'expanded') ctx.save();
       if (mode === 'expanded') ctx.globalAlpha = 0.22;
       drawBands();
@@ -1088,9 +1189,9 @@
       var ci = coreIntensity();
       var c0 = center(), R0 = fieldRadius();
       var coreSprite = glowSprite(coreColor);
-      blit(coreSprite, c0.x, c0.y, R0 * DEFAULTS.CORE_FRAC * 5.4, 0.11 * ci.intensity);
-      blit(coreSprite, c0.x, c0.y, R0 * DEFAULTS.CORE_FRAC * 3.1, 0.17 * ci.intensity);
-      blit(coreSprite, c0.x, c0.y, R0 * DEFAULTS.CORE_FRAC * 1.8, 0.20 * ci.intensity);
+      blit(coreSprite, c0.x, c0.y, R0 * D.CORE_FRAC * 5.4 * D.CORE_GLOW_SCALE, 0.11 * ci.intensity);
+      blit(coreSprite, c0.x, c0.y, R0 * D.CORE_FRAC * 3.1 * D.CORE_GLOW_SCALE, 0.17 * ci.intensity);
+      blit(coreSprite, c0.x, c0.y, R0 * D.CORE_FRAC * 1.8 * D.CORE_GLOW_SCALE, 0.20 * ci.intensity);
       dots.forEach(function (d, i) {
         var r = renders[i];
         var halo = r.radius * 7;
@@ -1208,6 +1309,7 @@
           rendered: dots.filter(function (d) { return !d.leaving; }).length,
           thinned: thinnedCount,
           mode: mode,
+          background: backgroundMode,
           paused: effectivelyPaused(),
           reducedMotion: reduced,
         };
@@ -1228,5 +1330,5 @@
     };
   }
 
-  return { create: create, DEFAULTS: DEFAULTS, VERSION: '1.0.0' };
+  return { create: create, DEFAULTS: DEFAULTS, THEMES: THEMES, VERSION: '1.2.0' };
 });
