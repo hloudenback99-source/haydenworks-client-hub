@@ -45,6 +45,7 @@ function showScene(id){
   updateConciergeVisibility(target);
   updateNotifVisibility(target);
   updateAppClusterVisibility(target);
+  updateHwFeedVisibility(target);
   updateFloatNavVisibility();
   /* The journey road is measured from rendered medallions, which
      only have real positions once the menu scene is visible; redraw
@@ -125,7 +126,7 @@ function updateFloatNavVisibility(){
   if(!btn) return;
   let show = false;
   let mode = null;
-  if(!conciergePopupOpen && !appReportOpen && !circuitIntroIsOpen){
+  if(!conciergePopupOpen && !appReportOpen && !circuitIntroIsOpen && !hwfeedPanelOpen){
     const id = activeSceneId();
     if(id === 'scene-focus'){
       if(sceneOverflowPx($('scene-focus')) > 24){ show = true; mode = 'focus'; }
@@ -155,6 +156,10 @@ function goBackFromFocus(){
      overview; opened from a brand hub it falls through to the
      normal focus-origin return. */
   if(hubFocusScreen === 'notifications' && hubNotifFromPicker){ renderTenantPicker(); return; }
+  /* Settings (DEC-0188): opened from the picker, its Back returns
+     to the picker too; opened from a hub's account stack it falls
+     through to the normal focus-origin return. */
+  if(hubFocusScreen === 'settings' && hwfeedSettingsFromPicker){ renderTenantPicker(); return; }
   showScene(focusOrigin || 'scene-menu'); setStatus('Returning to previous Client Hub screen.'); focusEl($('packageTitle'));
 }
 function floatNavClick(){
@@ -1080,6 +1085,8 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-purchase-option]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { purchaseOptionClick(btn.dataset.purchaseOption || ''); }); });
   document.querySelectorAll('[data-picker-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.pickerTenant); }); });
   document.querySelectorAll('[data-admin-overview]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openAdminOverview(); }); });
+  document.querySelectorAll('[data-settings]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openSettings(); }); });
+  document.querySelectorAll('[data-settings-feed-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleSettingsFeed(); }); });
   document.querySelectorAll('[data-notif-filter-select]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { refreshNotificationsView({ ...hubNotifFilter, type: sel.value || 'all' }); }); });
   document.querySelectorAll('[data-notif-view-select]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { refreshNotificationsView({ ...hubNotifFilter, view: sel.value || 'active' }); }); });
   document.querySelectorAll('[data-notif-read-all]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { markAllNotificationsRead(null); }); });
@@ -1279,6 +1286,17 @@ function renderFocus(screen, origin){
        from. */
     return setFocus('Admin overview', 'HaydenWorks admin', 'Every brand you administer, and where each one stands.', overviewHtml());
   }
+  if(screen === 'settings'){
+    /* Settings (DEC-0188, 2026-12-11): the slim person-scoped
+       screen that carries the account-level HWFeed on/off toggle
+       (the only way back from the component's Ignore Feed) and
+       the user's achievements list. It is shaped to be absorbed
+       by the future Account page build: a simple stacked record
+       of cards, no dashboard density. Data loads through
+       openSettings; this branch renders whatever the last load
+       holds, with honest loading and unavailable states. */
+    return setFocus('Settings', 'Your account', 'Your feed setting and everything you have earned.', settingsHtml());
+  }
   if(screen === 'notifications'){
     /* Notifications center (2026-12-01): rendered from the read the
        opener fetched (openNotifications); state actions re-fetch
@@ -1477,6 +1495,13 @@ function setHubAuthState(name, identity){
   hubAuthIdentity = identity || null;
   hubAuthNotice = null;
   renderAuthPanel();
+  /* HWFeed (DEC-0188): the mount follows the session. A landing
+     on the picker or a hub mounts the feed (mountHwFeed guards
+     demo and token presence itself); leaving the session tears
+     it down so no other identity's feed can survive sign-out. */
+  if(name === 'picker' || name === 'signed-in'){ mountHwFeed(); }
+  else if(name === 'signed-out' || name === 'denied' || name === 'missing-config'){ teardownHwFeed(); }
+  updateSettingsDoorVisibility();
 }
 function getHubAuthMode(){ return hubAuthMode; }
 function getHubAuthNotice(){ return hubAuthNotice; }
@@ -2300,7 +2325,7 @@ async function markAllNotificationsRead(fetchFn){
 function renderTenantPicker(){
   focusOrigin = hubStateTenant ? 'scene-menu' : 'scene-access';
   hubFocusScreen = null;
-  return setFocus('Choose your brand', 'Your HaydenWorks brands and projects', 'Pick the brand or project you want to open.', `<div class="picker-list">${pickerAdminEntryHtml()}${pickerEntriesHtml()}</div>`);
+  return setFocus('Choose your brand', 'Your HaydenWorks brands and projects', 'Pick the brand or project you want to open.', `<div class="picker-list">${pickerAdminEntryHtml()}${pickerSettingsEntryHtml()}${pickerEntriesHtml()}</div>`);
 }
 /* Switch refresh (picker-first build, 2026-11-25): re-resolve the
    memberships through /api/me, the same resolution the session check
@@ -2858,6 +2883,407 @@ function applyHubState(state){
   refreshConstellationHero();
   updateFloatNavVisibility();
 }
+
+/* ------------------------------------------------------------------
+   HWFeed (DEC-0188, 2026-12-11; spec
+   ~/workspace/haydenworks/hwfeed/HWFEED-SPEC-v1-2026-12-11.md;
+   mount survey plan/HWFEED-MOUNT-SURVEY.md): the first mount of
+   the HWHQ lane's shared feed component in this shell, plus the
+   Settings screen that carries the account-level feed toggle and
+   the user's achievements.
+
+   The component (shared/hw-feed.js in opportunityhq-next,
+   dependency-free UMD) owns the forms (desktop floating widget
+   card with pill collapse; mobile full-height left drawer with
+   its edge arrow tab), the filter UI, Ignore Feed, and the
+   unseen pill count. This host owns the session, the transport,
+   and the mount: it creates the root once in boot, lazy-loads
+   the component the way the shell lazy-loads the orb layer, and
+   hands the component its four callbacks (loadFeed, saveState,
+   dismissItem, onNavigate). The feed is account-scoped: the
+   component assumes no tenant context anywhere, the read is
+   session-scoped, and the mount lives on the picker and inside
+   hubs alike. It never mounts in the demo (the demo makes zero
+   API calls) and renders nothing while the account's feed is
+   turned off; the Settings screen below still works then,
+   because it is the only way back on.
+
+   Transport: the ohq function on the same Supabase project (the
+   functions base with the client-hub function name swapped for
+   ohq), the hub session token as the Bearer credential, filters
+   applied server-side from the component's params. */
+
+const HWFEED_COMPONENT_URL = './assets/hw-feed.js';
+const HWFEED_FOCUS_SCREENS = ['opportunity_hq', 'opportunity_board', 'brand_assets', 'brand_concepts', 'website', 'documents', 'helpdesk', 'circuit', 'asset_bank', 'achievements'];
+let hwfeedRootEl = null;
+let settingsBtn = null;
+let hwfeedHandle = null;
+let hwfeedLayerPromise = null;
+let hwfeedMountPromise = null;
+let hwfeedMountSeq = 0;
+let hwfeedPanelOpen = false;
+let hwfeedEnabled = null;
+let hwfeedStateCache = null;
+let hwfeedSettingsFromPicker = false;
+let hwfeedSettingsData = null;
+
+/* The ohq functions base, derived from the client-hub base the
+   shell is configured with (same project, sibling function).
+   Null when the config is missing or the base does not carry
+   the expected shape: every feed call then fails soft. */
+function hwfeedApiBase(){
+  const cfg = authConfig();
+  if(!cfg || !cfg.client_hub_api_base) return null;
+  const base = String(cfg.client_hub_api_base).replace(/\/client-hub\/?$/, '/ohq');
+  return base.endsWith('/ohq') ? base : null;
+}
+
+/* One JSON call against the ohq function with the hub session
+   token. Resolves { status, body } or null on any failure
+   (demo, no session, no config, network): callers render their
+   honest fallback from null. Never called in the demo. */
+async function hwfeedFetchJson(path, init, fetchFn){
+  if(hubDemoMode) return null;
+  const base = hwfeedApiBase();
+  if(!base || !hubSessionToken) return null;
+  const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
+  if(!doFetch) return null;
+  try{
+    const res = await doFetch(`${base}${path}`, {
+      ...(init || {}),
+      headers: { Authorization: `Bearer ${hubSessionToken}`, ...((init && init.headers) || {}) },
+    });
+    let body = null;
+    try{ body = await res.json(); }catch(e){ body = null; }
+    return { status: res.status, body };
+  }catch(e){ return null; }
+}
+
+/* The component's read. The component's params pass through
+   untouched (mine and lanes only; the server applies them);
+   the payload returns as served. A failed read answers the
+   empty payload over the last known state, so the component
+   renders its empty state instead of breaking. A successful
+   read refreshes the host's copy of the account feed state,
+   which is what updateHwFeedVisibility and Settings read. */
+async function hwfeedLoadFeed(params, fetchFn){
+  const fallback = {
+    items: [],
+    unseenCount: 0,
+    state: hwfeedStateCache || { filterPrefs: null, collapsed: false, feedEnabled: hwfeedEnabled !== false },
+  };
+  const p = params && typeof params === 'object' ? params : {};
+  const parts = [];
+  if(p.mine === true || p.mine === 1 || p.mine === '1') parts.push('mine=1');
+  const lanes = Array.isArray(p.lanes) ? p.lanes.filter(Boolean).join(',') : (typeof p.lanes === 'string' ? p.lanes : '');
+  if(lanes) parts.push(`lanes=${encodeURIComponent(lanes)}`);
+  const res = await hwfeedFetchJson(`/api/hwfeed${parts.length ? `?${parts.join('&')}` : ''}`, null, fetchFn);
+  if(!res || res.status !== 200 || !res.body || typeof res.body !== 'object') return fallback;
+  if(res.body.state && typeof res.body.state === 'object'){
+    hwfeedStateCache = res.body.state;
+    hwfeedEnabled = res.body.state.feedEnabled !== false;
+    updateHwFeedVisibility();
+  }
+  return res.body;
+}
+
+/* The component's state write (and the Settings toggle's):
+   a partial patch posted as-is. The host applies the
+   feed_enabled consequence only on a 2xx answer: off hides the
+   widget everywhere; on mounts it if it is not mounted yet. */
+async function hwfeedSaveState(patch, fetchFn){
+  const res = await hwfeedFetchJson('/api/hwfeed/state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch || {}),
+  }, fetchFn);
+  const ok = !!res && res.status >= 200 && res.status < 300;
+  if(ok && patch && Object.prototype.hasOwnProperty.call(patch, 'feed_enabled')){
+    hwfeedEnabled = patch.feed_enabled !== false;
+    if(hwfeedStateCache) hwfeedStateCache = { ...hwfeedStateCache, feedEnabled: hwfeedEnabled };
+    updateHwFeedVisibility();
+    if(hwfeedEnabled){
+      /* Turning the feed back on (the Settings toggle is the
+         only way back, and it lands here): a live, still-enabled
+         handle just re-reads on refresh. But a handle whose
+         component turned itself off for Ignore Feed has already
+         removed its own root node from the document, and a
+         refresh cannot re-attach it, so that handle is destroyed
+         and the mount is rebuilt fresh. With no handle, mount. */
+      if(hwfeedHandle && typeof hwfeedHandle.isEnabled === 'function' && !hwfeedHandle.isEnabled()){
+        try{ hwfeedHandle.destroy(); }catch(e){ /* a broken component cannot block the remount */ }
+        hwfeedHandle = null;
+        mountHwFeed(fetchFn);
+      }
+      else if(hwfeedHandle){ try{ hwfeedHandle.refresh(); }catch(e){ /* the handle re-reads on its own schedule too */ } }
+      else mountHwFeed(fetchFn);
+    }
+  }
+  return { ok, ...(res && res.body && typeof res.body === 'object' ? res.body : {}) };
+}
+
+/* The dismiss adapter (HWFeed contract, confirmed by the HWHQ
+   lane 2026-12-11): POST /api/hwfeed/dismiss on the ohq
+   function, session auth, JSON { id }. Owner-only server-side:
+   it sets dismissed_at only where the event is personal and
+   owned by the caller; anything else answers 404 with no state
+   change. Success answers { ok: true }. Kept as one small named
+   function so the host's dismiss path has exactly one shape. */
+async function HWFEED_DISMISS(id, fetchFn){
+  if(!id) return { ok: false };
+  const res = await hwfeedFetchJson('/api/hwfeed/dismiss', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id }),
+  }, fetchFn);
+  return { ok: !!res && res.status >= 200 && res.status < 300 };
+}
+
+/* Deep links route the way the shell routes its own links: an
+   absolute http(s) link opens in a new tab (the linkCard
+   behavior); an in-app route (a bare focus screen key, or the
+   same key behind a focus: prefix) renders that screen in
+   place. Anything else is not a route this shell knows and is
+   ignored rather than guessed at. */
+function hwfeedNavigate(link){
+  if(!link || typeof link !== 'string') return;
+  const ext = external(link);
+  if(ext){
+    if(typeof window !== 'undefined' && typeof window.open === 'function') window.open(ext, '_blank', 'noopener');
+    return;
+  }
+  const m = /^(?:focus:)?([a-z_]+)$/.exec(link.trim());
+  if(m && HWFEED_FOCUS_SCREENS.includes(m[1])) renderFocus(m[1], activeSceneId());
+}
+
+/* Lazy component load, the orb layer's pattern: one script
+   element, resolved from window.HWFeed, failing soft to null
+   (no mount) when the file or the global is absent, which is
+   the truth until the vendored component ships. A failed load
+   clears the cached promise so a later sign-in can retry. */
+function hwfeedEnsureLayer(){
+  if(typeof window !== 'undefined' && window.HWFeed) return Promise.resolve(window.HWFeed);
+  if(hwfeedLayerPromise) return hwfeedLayerPromise;
+  const promise = new Promise((resolve) => {
+    let settled = false;
+    const done = (lib) => { if(!settled){ settled = true; resolve(lib || null); } };
+    try{
+      if(typeof document === 'undefined' || typeof document.createElement !== 'function'){ done(null); return; }
+      const script = document.createElement('script');
+      script.src = HWFEED_COMPONENT_URL;
+      script.async = true;
+      script.onload = () => done(typeof window !== 'undefined' ? window.HWFeed || null : null);
+      script.onerror = () => done(null);
+      const parent = document.head || document.body;
+      if(!parent || typeof parent.appendChild !== 'function'){ done(null); return; }
+      parent.appendChild(script);
+      setTimeout(() => done(typeof window !== 'undefined' ? window.HWFeed || null : null), 3000);
+    }catch(e){ done(null); }
+  });
+  hwfeedLayerPromise = promise.then((lib) => { if(!lib && hwfeedLayerPromise) hwfeedLayerPromise = null; return lib; });
+  return hwfeedLayerPromise;
+}
+
+/* Mount once per session: created on the boot root with the
+   four host callbacks. Repeat calls while a handle lives just
+   re-apply visibility (tenant switches never remount: the feed
+   is account-scoped). Demo and signed-out states never mount. */
+async function mountHwFeed(fetchFn){
+  if(hubDemoMode){ teardownHwFeed(); return null; }
+  if(!hubSessionToken) return null;
+  if(hwfeedHandle){ updateHwFeedVisibility(); return hwfeedHandle; }
+  if(hwfeedMountPromise) return hwfeedMountPromise;
+  const seq = ++hwfeedMountSeq;
+  hwfeedMountPromise = (async () => {
+    try{
+      const lib = await hwfeedEnsureLayer();
+      if(seq !== hwfeedMountSeq) return null;
+      if(hubDemoMode || !hubSessionToken) return null;
+      if(!lib || typeof lib.create !== 'function' || !hwfeedRootEl) return null;
+      try{
+        hwfeedHandle = lib.create(hwfeedRootEl, {
+          loadFeed: (params) => hwfeedLoadFeed(params, fetchFn),
+          saveState: (patch) => hwfeedSaveState(patch, fetchFn),
+          dismissItem: (id) => HWFEED_DISMISS(id, fetchFn),
+          onNavigate: (link) => hwfeedNavigate(link),
+        });
+      }catch(e){ hwfeedHandle = null; }
+      if(hwfeedHandle) hwfeedStartPanelObserver();
+      updateHwFeedVisibility();
+      return hwfeedHandle;
+    }finally{ hwfeedMountPromise = null; }
+  })();
+  return hwfeedMountPromise;
+}
+
+function teardownHwFeed(){
+  hwfeedStopPanelObserver();
+  hwfeedMountSeq += 1;
+  if(hwfeedHandle){ try{ hwfeedHandle.destroy(); }catch(e){ /* a broken component cannot block sign-out */ } hwfeedHandle = null; }
+  hwfeedPanelOpen = false;
+  hwfeedEnabled = null;
+  hwfeedStateCache = null;
+  hwfeedSettingsData = null;
+  if(hwfeedRootEl){
+    hwfeedRootEl.innerHTML = '';
+    hwfeedRootEl.classList.add('hidden');
+  }
+}
+
+/* The one visibility hook, called from showScene with the
+   target like its siblings: the root shows only on the picker,
+   menu, and focus scenes, only while a live mount exists under
+   a signed-in session, never in the demo, and never while the
+   account's feed is off (the read state is the authority; the
+   component self-hides too, and the host enforces it so an off
+   account shows no pill, tab, or signal anywhere). */
+function updateHwFeedVisibility(sceneId){
+  const root = hwfeedRootEl;
+  if(!root) return;
+  const scene = sceneId || activeSceneId();
+  let show = false;
+  if(hwfeedHandle && hubSessionToken && !hubDemoMode && hwfeedEnabled !== false){
+    if(scene === 'scene-access' || scene === 'scene-menu' || scene === 'scene-focus') show = true;
+  }
+  root.classList.toggle('hidden', !show);
+}
+
+/* The component signals its panel open state by toggling the
+   'hwf-open' class on its own root node (the node it appends
+   inside this host root); it emits no custom events. A
+   MutationObserver on the host root (wired in boot, re-armed on
+   mount, disconnected on teardown) watches the subtree's class
+   changes and feeds the verdict here. While the panel is open
+   the Standard 6 floating Back pill hides: the panel owns the
+   left edge until it closes. */
+function hwfeedSetPanelOpen(open){
+  hwfeedPanelOpen = !!open;
+  updateFloatNavVisibility();
+}
+let hwfeedPanelObserver = null;
+function hwfeedSyncPanelOpen(){
+  if(!hwfeedRootEl || typeof hwfeedRootEl.querySelector !== 'function') return;
+  const open = !!hwfeedRootEl.querySelector('.hwf-open');
+  if(open !== hwfeedPanelOpen) hwfeedSetPanelOpen(open);
+}
+function hwfeedStartPanelObserver(){
+  if(hwfeedPanelObserver || !hwfeedRootEl || typeof MutationObserver === 'undefined') return;
+  try{
+    hwfeedPanelObserver = new MutationObserver(() => { hwfeedSyncPanelOpen(); });
+    hwfeedPanelObserver.observe(hwfeedRootEl, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
+  }catch(e){ hwfeedPanelObserver = null; }
+}
+function hwfeedStopPanelObserver(){
+  if(!hwfeedPanelObserver) return;
+  try{ hwfeedPanelObserver.disconnect(); }catch(e){ /* already gone */ }
+  hwfeedPanelObserver = null;
+}
+function isHwfeedPanelOpen(){ return hwfeedPanelOpen; }
+function getHwfeedHandle(){ return hwfeedHandle; }
+
+/* ---------------- Settings (Build 2) ----------------
+   The slim person-scoped screen: door label "Settings", entered
+   from the picker entry every signed-in user gets and from the
+   menu scene's account stack. Sections, in order: the HWFeed
+   toggle, then "Your achievements". The screen is shaped to be
+   absorbed by the future Account page build (a simple stacked
+   record, one focus per screen). In the demo there is no door:
+   the demo has no account. */
+
+function pickerSettingsEntryHtml(){
+  if(hubDemoMode) return '';
+  return `<button type="button" class="picker-entry" data-settings="1"><strong>Settings</strong><span class="picker-admin-sub">Feed and your achievements</span></button>`;
+}
+
+function updateSettingsDoorVisibility(){
+  if(!settingsBtn) return;
+  const show = !hubDemoMode && !!hubSessionToken && (hubAuthStateName === 'signed-in' || hubAuthStateName === 'picker');
+  settingsBtn.classList.toggle('hidden', !show);
+}
+
+/* The achievements read: the viewer's own, all time, newest
+   first. Resolves the item list, or null when the read did not
+   land (the screen renders its honest unavailable state). */
+async function loadHwfeedAchievements(fetchFn){
+  const res = await hwfeedFetchJson('/api/hwfeed/achievements', null, fetchFn);
+  if(!res || res.status !== 200) return null;
+  if(Array.isArray(res.body)) return res.body;
+  if(res.body && Array.isArray(res.body.items)) return res.body.items;
+  return null;
+}
+
+async function openSettings(fetchFn){
+  if(hubDemoMode) return null;
+  hwfeedSettingsFromPicker = activeSceneId() !== 'scene-menu';
+  hwfeedSettingsData = { feedEnabled: null, achievements: null, loading: true };
+  renderFocus('settings', activeSceneId());
+  /* The toggle's current state comes from a feed read payload,
+     per the contract; a read that does not land leaves the
+     toggle in its honest could-not-be-loaded state. */
+  const res = await hwfeedFetchJson('/api/hwfeed', null, fetchFn);
+  let enabled = null;
+  if(res && res.status === 200 && res.body && res.body.state && typeof res.body.state === 'object'){
+    hwfeedStateCache = res.body.state;
+    hwfeedEnabled = res.body.state.feedEnabled !== false;
+    enabled = hwfeedEnabled;
+  }
+  const achievements = await loadHwfeedAchievements(fetchFn);
+  hwfeedSettingsData = { feedEnabled: enabled, achievements, loading: false };
+  if(hubFocusScreen === 'settings') renderFocus('settings', focusOrigin);
+  return hwfeedSettingsData;
+}
+
+/* The toggle: writes feed_enabled through the same state
+   endpoint the component's Ignore Feed uses, and applies the
+   answer locally only when the write landed. Turning the feed
+   back on remounts the widget (hwfeedSaveState carries that);
+   turning it off hides it in every scene at once. */
+async function toggleSettingsFeed(fetchFn){
+  const d = hwfeedSettingsData;
+  if(!d || d.feedEnabled === null) return;
+  const next = !d.feedEnabled;
+  const res = await hwfeedSaveState({ feed_enabled: next }, fetchFn);
+  if(res && res.ok){
+    d.feedEnabled = next;
+    if(hubFocusScreen === 'settings') renderFocus('settings', focusOrigin);
+  }
+}
+
+function hwfeedRelativeTime(iso){
+  const t = Date.parse(iso || '');
+  if(!Number.isFinite(t)) return '';
+  const diff = Date.now() - t;
+  if(diff < 60 * 1000) return 'just now';
+  if(diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)}m ago`;
+  if(diff < 24 * 60 * 60 * 1000) return `${Math.floor(diff / 3600000)}h ago`;
+  if(diff < 7 * 24 * 60 * 60 * 1000) return `${Math.floor(diff / 86400000)}d ago`;
+  try{ return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }catch(e){ return ''; }
+}
+
+function settingsHtml(){
+  const d = hwfeedSettingsData || { feedEnabled: null, achievements: null, loading: false };
+  /* While the reads are in flight both sections show neutral
+     loading copy only; the could-not-be-loaded states below are
+     reserved for a read that actually failed, so the screen
+     never flashes an error that flips to content a beat later
+     (the HWHQ lane's flag, 2026-12-11). */
+  if(d.loading){
+    return `<div class="screen-grid"><article class="card"><h2>HWFeed</h2><p>Loading…</p></article></div><div class="screen-grid" style="margin-top:16px"><article class="card"><h2>Your achievements</h2><p>Loading…</p></article></div>`;
+  }
+  const feedCard = d.feedEnabled === null
+    ? `<article class="card"><h2>HWFeed</h2><p>Your feed setting could not be loaded just now. Head back and try Settings again in a moment.</p></article>`
+    : `<article class="card"><h2>HWFeed</h2><p>The HWFeed is the live stream of finished HaydenWorks activity: client milestones, new brands launching, and app updates as they ship.</p><p>${d.feedEnabled ? 'Your feed is on.' : 'Your feed is off. While it is off, the feed stays hidden in every HaydenWorks app, with no widget, pill, or tab, until you turn it back on here.'}</p><div class="screen-actions"><button class="btn" type="button" data-settings-feed-toggle="1">${d.feedEnabled ? 'Turn the feed off' : 'Turn the feed on'}</button></div></article>`;
+  let achCard;
+  if(d.achievements === null){
+    achCard = `<article class="card"><h2>Your achievements</h2><p>Your achievements could not be loaded just now.</p></article>`;
+  } else if(!d.achievements.length){
+    achCard = `<article class="card"><h2>Your achievements</h2><p>No achievements yet. As your milestones complete, they will be listed here.</p></article>`;
+  } else {
+    achCard = `<article class="card"><h2>Your achievements</h2>${d.achievements.map(a => `<div class="hd-entry"><b>${esc((a && a.headline) || '')}</b><span>${esc(hwfeedRelativeTime(a && a.createdAt))}${a && a.lane ? ` · ${esc(a.lane)}` : ''}</span></div>`).join('')}</article>`;
+  }
+  return `<div class="screen-grid">${feedCard}</div><div class="screen-grid" style="margin-top:16px">${achCard}</div>`;
+}
+function getHwfeedSettingsData(){ return hwfeedSettingsData; }
 /* ------------------------------------------------------------------
    Constellation hero (2026-12-10, the constellation design record in plan/):
    the HWOrb canvas layer (the shared orb library, vendored
@@ -3707,6 +4133,7 @@ async function signOutHub(fetchFn){
   updateNotifVisibility('scene-access');
   DATA = SHELL_PLACEHOLDER_STATE;
   teardownConstellationHero();
+  teardownHwFeed();
   renderBase();
   clearAuthPasswordFields();
   /* The action toast leaves with the session too (toast hygiene,
@@ -6519,6 +6946,39 @@ function boot(){
   assetBankBtn.addEventListener('click', () => { renderFocus('asset_bank', 'scene-menu'); });
   if(menuScene){ menuScene.appendChild(assetBankBtn); }
   updateAssetBankVisibility();
+  /* Settings control (DEC-0188, 2026-12-11): fourth in the
+     dashboard's bottom-left account stack, appended after Asset
+     Bank so it stacks above the three (its CSS offset sits at
+     the top of the stack). It opens the person-scoped Settings
+     screen (the HWFeed toggle and the achievements list);
+     updateSettingsDoorVisibility governs when it shows: a
+     signed-in user only, and never in the demo, which has no
+     account. */
+  settingsBtn = document.createElement('button');
+  settingsBtn.id = 'settingsBtn';
+  settingsBtn.type = 'button';
+  settingsBtn.className = 'btn ghost hidden';
+  settingsBtn.textContent = 'Settings';
+  settingsBtn.addEventListener('click', () => { openSettings(); });
+  if(menuScene){ menuScene.appendChild(settingsBtn); }
+  updateSettingsDoorVisibility();
+  /* HWFeed root (DEC-0188): the shared component's mount point,
+     created once here like every floating control and appended
+     to the body; the stylesheet anchors it upper-left below the
+     fixed brand mark. It starts hidden: updateHwFeedVisibility
+     shows it only while a signed-in session holds a live mount
+     and the feed is enabled for the account. The component
+     signals its mobile panel state by toggling the 'hwf-open'
+     class on its own root node inside this root; the panel
+     observer armed here watches for that class, which is what
+     lets the shell hide the Standard 6 Back pill while the
+     panel is open. */
+  hwfeedRootEl = document.createElement('div');
+  hwfeedRootEl.id = 'hwfeedRoot';
+  hwfeedRootEl.className = 'hwfeed-root hidden';
+  document.body.appendChild(hwfeedRootEl);
+  hwfeedStartPanelObserver();
+  updateHwFeedVisibility('scene-hello');
   const focusSignOutBtn = document.createElement('button');
   focusSignOutBtn.id = 'focusSignOutBtn';
   focusSignOutBtn.type = 'button';

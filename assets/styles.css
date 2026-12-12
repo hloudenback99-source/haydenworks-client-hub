@@ -573,3 +573,18 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .demo-notice-card h2{margin:0 0 10px;font-size:var(--font-title);letter-spacing:-.03em}
 .demo-notice-text{margin:0 0 14px}
 @media(max-width:560px){.demo-notice{padding:10px}}
+
+/* HWFeed (DEC-0188, 2026-12-11): the host owns only the mount
+   anchor; the shared component brings its own card, pill, and
+   panel chrome inside this root. The anchor sits upper-left
+   BELOW the fixed brand mark (the brand row rides at top 20px
+   with a 28px mark, so 76px clears it with margin), at the
+   survey's layer: 65 on desktop, inside the 68-72 band on
+   mobile where the component takes its full-height panel form.
+   The bottom-left corner stays exclusively the Standard 6 Back
+   pill's. Settings is the fourth control in the menu scene's
+   account stack: Asset Bank at 20px, Switch brand at 76px,
+   Sign out at 132px, Settings at 188px. */
+.hwfeed-root{position:fixed;left:22px;top:calc(76px + var(--safe-top));z-index:65}
+@media(max-width:480px){.hwfeed-root{left:12px;z-index:70}}
+#settingsBtn{position:absolute;left:22px;bottom:calc(188px + var(--safe-bottom));z-index:60}
