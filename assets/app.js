@@ -1087,6 +1087,7 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-admin-overview]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openAdminOverview(); }); });
   document.querySelectorAll('[data-settings]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openSettings(); }); });
   document.querySelectorAll('[data-settings-feed-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleSettingsFeed(); }); });
+  document.querySelectorAll('[data-conn-settings]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return; } openSettings(); }); });
   document.querySelectorAll('[data-notif-filter-select]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { refreshNotificationsView({ ...hubNotifFilter, type: sel.value || 'all' }); }); });
   document.querySelectorAll('[data-notif-view-select]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { refreshNotificationsView({ ...hubNotifFilter, view: sel.value || 'active' }); }); });
   document.querySelectorAll('[data-notif-read-all]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { markAllNotificationsRead(null); }); });
@@ -1297,6 +1298,21 @@ function renderFocus(screen, origin){
        holds, with honest loading and unavailable states. */
     return setFocus('Settings', 'Your account', 'Your feed setting and everything you have earned.', settingsHtml());
   }
+  if(screen === 'connections'){
+    /* Connections (Canonical UI Standard 11, DEC-0195/DEC-0196,
+       2026-12-12; plan/CONNECTIONS-SURFACE-DESIGN.md): the full
+       catalog for this brand: every service and partner the hub
+       can connect, each with its honest state derived from the
+       served state, and every action landing on the existing
+       screen that owns the real flow. The static entries render
+       from DATA at once; the two live lines (the Help Desk
+       balance and the account feed switch) load on arrival
+       through loadConnectionsDynamic, the Help Desk screen's
+       load-on-arrival pattern. */
+    const rendered = setFocus('Connections', 'Your services and partners', 'Everything this hub connects to, and where each one stands.', connectionsHtml());
+    loadConnectionsDynamic(null);
+    return rendered;
+  }
   if(screen === 'notifications'){
     /* Notifications center (2026-12-01): rendered from the read the
        opener fetched (openNotifications); state actions re-fetch
@@ -1432,6 +1448,7 @@ function renderAuthPanel(){
   updateSwitchBrandVisibility();
   updateSignOutVisibility();
   updateAssetBankVisibility();
+  updateConnectionsDoorVisibility();
 }
 /* The Switch brand control is the in-hub route back to the picker.
    It originally showed only for multi-brand accounts, when the
@@ -2914,7 +2931,7 @@ function applyHubState(state){
    applied server-side from the component's params. */
 
 const HWFEED_COMPONENT_URL = './assets/hw-feed.js';
-const HWFEED_FOCUS_SCREENS = ['opportunity_hq', 'opportunity_board', 'brand_assets', 'brand_concepts', 'website', 'documents', 'helpdesk', 'circuit', 'asset_bank', 'achievements'];
+const HWFEED_FOCUS_SCREENS = ['opportunity_hq', 'opportunity_board', 'brand_assets', 'brand_concepts', 'website', 'documents', 'helpdesk', 'circuit', 'asset_bank', 'achievements', 'connections'];
 let hwfeedRootEl = null;
 let settingsBtn = null;
 let hwfeedHandle = null;
@@ -3284,6 +3301,288 @@ function settingsHtml(){
   return `<div class="screen-grid">${feedCard}</div><div class="screen-grid" style="margin-top:16px">${achCard}</div>`;
 }
 function getHwfeedSettingsData(){ return hwfeedSettingsData; }
+
+/* ---------------- Connections (Standard 11) ----------------
+   The full-catalog connections view (Canonical UI Standard 11,
+   Hayden 2026-12-12, DEC-0195 as corrected by DEC-0196; design
+   plan/CONNECTIONS-SURFACE-DESIGN.md). One focus screen,
+   `connections`, listing every connection this brand's hub has
+   or could have: the HaydenWorks services, the White Label
+   Circuit's capital partners, and the one account-level entry
+   (the activity feed, whose switch lives in Settings). Every
+   state derives from data the function already serves (the hub
+   state, the Help Desk balance read, the HWFeed read); no
+   function change, no invented integration, and no dead button:
+   each entry's action opens the existing screen that owns the
+   real flow (Standard 11's no-dead-buttons rule). States are
+   exactly the standard's three (Connected, Available,
+   Unavailable / Coming soon with the reason); partner progress
+   (applied, link submitted, approved) rides under Available
+   with the progress word on the line (lane decision under the
+   standard, recorded in the design file). Within each group,
+   entries sort Connected first, then Available, then
+   Unavailable, catalog order preserved inside a state. The door
+   is the fifth control in the hub's bottom-left account stack;
+   connection state is per-brand, so the screen is NOT inside
+   the person-scoped Settings screen. In the demo the surface
+   renders from the canned state like every demo screen: the
+   entries navigate, the Help Desk line reads the demo balance,
+   no feed read happens, and the feed entry's action answers
+   with the demo notice. */
+
+let connectionsBtn = null;
+/* The feed entry's read state: 'loading' until the read lands,
+   then true/false (the account's feed switch), or 'error' when
+   the read did not land; the entry then keeps an honest
+   could-not-be-loaded line and its action still opens Settings.
+   connectionsFeedKey remembers which session the landed read
+   belongs to, so a state-refresh re-render of this screen does
+   not refetch what it already knows. */
+let connectionsFeedState = 'loading';
+let connectionsFeedKey = null;
+let connectionsFeedSeq = 0;
+
+function updateConnectionsDoorVisibility(){
+  if(!connectionsBtn) return;
+  /* The Asset Bank rule: connection state is per-tenant, so the
+     door shows only once a tenant hub is actually open (the
+     demo's fictional hub included). */
+  const show = hubAuthStateName === 'signed-in' && !!hubStateTenant;
+  connectionsBtn.classList.toggle('hidden', !show);
+}
+
+const CONN_STATE_ORDER = { connected: 0, available: 1, unavailable: 2 };
+const CONN_STATE_LABELS = { connected: 'Connected', available: 'Available', unavailable: 'Unavailable' };
+function connChipHtml(state, stateLabel){
+  return `<span class="conn-chip ${esc(state)}">${esc(stateLabel || CONN_STATE_LABELS[state] || state)}</span>`;
+}
+function connEntryHtml(e){
+  const chip = e.dynamic === 'feed'
+    ? `<span id="connFeedChip">${connChipHtml(e.state, e.stateLabel)}</span>`
+    : connChipHtml(e.state, e.stateLabel);
+  const line = e.dynamic === 'helpdesk'
+    ? `<p id="connHelpdeskLine">${esc(e.line)}</p>`
+    : e.dynamic === 'feed'
+      ? `<p id="connFeedLine">${esc(e.line)}</p>`
+      : `<p>${esc(e.line)}</p>`;
+  const action = e.actionSettings
+    ? `<div class="screen-actions"><button class="btn small" type="button" data-conn-settings="1">${esc(e.actionLabel)}</button></div>`
+    : `<div class="screen-actions"><button class="btn small" type="button" data-screen="${esc(e.actionScreen)}">${esc(e.actionLabel)}</button></div>`;
+  return `<article class="card conn-entry"><div class="conn-head"><h3>${esc(e.name)}</h3>${chip}</div>${line}${action}</article>`;
+}
+function connSortEntries(entries){
+  return entries.map((e, i) => ({ e, i }))
+    .sort((a, b) => ((CONN_STATE_ORDER[a.e.state] ?? 3) - (CONN_STATE_ORDER[b.e.state] ?? 3)) || (a.i - b.i))
+    .map(x => x.e);
+}
+function connGroupHtml(title, entries, note){
+  if(!entries.length) return '';
+  return `<h2 class="conn-group-title">${esc(title)}</h2>${note ? `<p class="quiet conn-group-note">${esc(note)}</p>` : ''}<div class="conn-list">${connSortEntries(entries).map(connEntryHtml).join('')}</div>`;
+}
+function connectionsHasHqBuildTrack(){
+  const fromJourney = Array.isArray(DATA.journey && DATA.journey.tracks) && DATA.journey.tracks.some(t => t && t.track === 'hqbuild');
+  const fromClient = Array.isArray(DATA.client && DATA.client.journey_tracks) && DATA.client.journey_tracks.some(t => t && t.track === 'hqbuild');
+  return !!(fromJourney || fromClient);
+}
+function connectionsHelpdeskLineText(){
+  if(helpdeskBalanceData && helpdeskDataTenant === activeTenantSlug() && helpdeskBalanceData.totalAvailable != null){
+    return `You have ${helpdeskBalanceData.totalAvailable} credit${helpdeskBalanceData.totalAvailable === 1 ? '' : 's'} available${helpdeskBalanceData.totalHeld ? `, ${helpdeskBalanceData.totalHeld} on hold` : ''}. Book a session or check your credits in Help Desk.`;
+  }
+  if(!hubSessionToken && !hubDemoMode) return 'Sign in to see your credit balance.';
+  return 'Loading your credit balance…';
+}
+function connectionsServiceEntries(){
+  const L = DATA.links || {}, S = DATA.source_summary || {}, N = DATA.native_display || {};
+  const entries = [];
+  /* Opportunity HQ: connected when the hub carries the live HQ
+     link; the status line is the served HQ status text, with
+     the board count as the fallback line. */
+  if(external(L.opportunity_hq_lite)){
+    const opps = Array.isArray(N.opportunities) ? N.opportunities : [];
+    const statusText = typeof S.opportunity_hq_status === 'string' && S.opportunity_hq_status.trim() ? S.opportunity_hq_status.trim()
+      : opps.length ? `${opps.length} record${opps.length === 1 ? '' : 's'} on your board.`
+      : 'Your Opportunity HQ is live.';
+    entries.push({ name: 'Opportunity HQ', state: 'connected', line: statusText, actionScreen: 'opportunity_hq', actionLabel: 'Open Opportunity HQ' });
+  } else if(connectionsHasHqBuildTrack()){
+    entries.push({ name: 'Opportunity HQ', state: 'unavailable', stateLabel: 'Coming soon', line: 'Your Opportunity HQ is in build. It connects here when it goes live.', actionScreen: 'opportunity_hq', actionLabel: 'See HQ status' });
+  } else {
+    entries.push({ name: 'Opportunity HQ', state: 'unavailable', line: 'Not part of your current package.', actionScreen: 'opportunity_hq', actionLabel: 'See HQ status' });
+  }
+  /* Help Desk: connected for every tenant while the contract is
+     present (the shell's own presence rule); the live status
+     line is the loaded balance, refreshed by
+     loadConnectionsDynamic into #connHelpdeskLine. */
+  if(!helpdeskContractPresent()){
+    entries.push({ name: 'Help Desk', state: 'unavailable', line: 'Not configured for this hub.', actionScreen: 'helpdesk', actionLabel: 'Open Help Desk' });
+  } else {
+    entries.push({ name: 'Help Desk', state: 'connected', line: connectionsHelpdeskLineText(), actionScreen: 'helpdesk', actionLabel: 'Open Help Desk', dynamic: 'helpdesk' });
+  }
+  /* Your website: the website screen's own two states. */
+  if(external(L.site_public)){
+    entries.push({ name: 'Your website', state: 'connected', line: 'Your published website is connected to this hub.', actionScreen: 'website', actionLabel: 'Open Website' });
+  } else {
+    entries.push({ name: 'Your website', state: 'unavailable', stateLabel: 'Coming soon', line: 'In build; it connects here when published.', actionScreen: 'website', actionLabel: 'See Website status' });
+  }
+  /* Brand files: the tenant's own Drive folder, or the
+     brand_assets screen's configuration-needed state. */
+  if(external(L.assets_folder)){
+    entries.push({ name: 'Brand files (Google Drive)', state: 'connected', line: 'Your finalized brand files live in your Drive folder.', actionScreen: 'brand_assets', actionLabel: 'Open Brand Assets' });
+  } else {
+    entries.push({ name: 'Brand files (Google Drive)', state: 'unavailable', line: 'Not connected yet.', actionScreen: 'brand_assets', actionLabel: 'Open Brand Assets' });
+  }
+  return entries;
+}
+/* Why every partner is unavailable while the Circuit's gates
+   stand: the Circuit screen's own gate wording, derived from
+   the same gates the screen reads. */
+function connectionsGateReason(){
+  const gates = (DATA.white_label && DATA.white_label.gates) || {};
+  const eligible = gates.bonus_in_package === true && gates.approved === true;
+  if(!eligible) return 'Your White Label Bonus has not been approved yet, so the Circuit stays closed.';
+  const status = circuitTrackStatus();
+  if(status === 'gathering_site') return 'First, your website: HaydenWorks obtains or connects the site your partner links will live on. The Circuit opens right after.';
+  if(status === 'gates_unmet'){
+    const unmet = whiteLabelUnmetGatesShell();
+    if(unmet.includes('payment') && unmet.includes('website')) return 'Two gates are still open: your payment standing and your website. Open the Circuit to see exactly what unblocks it.';
+    if(unmet.includes('payment')) return 'One gate is still open: your payment standing. Open the Circuit to see exactly what unblocks it.';
+    if(unmet.includes('website')) return 'One gate is still open: your website. Open the Circuit to see exactly what unblocks it.';
+    return 'One gate is still open before the Circuit starts. Open the Circuit to see exactly what unblocks it.';
+  }
+  return 'The Circuit is not open yet.';
+}
+const CONN_PARTNER_PROGRESS = { applied: 'Applied', link_submitted: 'Link submitted', approved: 'Approved' };
+function connectionsPartnerGroups(){
+  const wl = DATA.white_label;
+  if(!wl || typeof wl !== 'object'){
+    /* No Circuit record at all: one honest entry in place of
+       the twenty, exactly the case the circuit screen's own
+       not-on-your-package card covers. */
+    return [{ title: 'Capital partners', entries: [{ name: 'White Label Circuit', state: 'unavailable', line: 'Not part of your current package.', actionScreen: 'circuit', actionLabel: 'See the Circuit' }] }];
+  }
+  const gates = wl.gates || {};
+  const eligible = gates.bonus_in_package === true && gates.approved === true;
+  const status = circuitTrackStatus();
+  const gated = !eligible || status === 'not_eligible' || status === 'gates_unmet' || status === 'gathering_site';
+  const gateReason = gated ? connectionsGateReason() : '';
+  const groupDefs = [
+    { category: 'real_estate', title: 'Capital partners · Real estate lending' },
+    { category: 'business', title: 'Capital partners · Business lending' },
+  ];
+  return groupDefs.map(({ category, title }) => ({
+    title,
+    entries: circuitCategoryPartners(category).map(p => {
+      if(gated) return { name: p.name, state: 'unavailable', line: gateReason, actionScreen: 'circuit', actionLabel: 'Open the Circuit' };
+      const s = circuitPartnerStatus(p.id);
+      if(s === 'link_live') return { name: p.name, state: 'connected', line: 'Live on your site under your brand.', actionScreen: 'circuit', actionLabel: 'Open in the Circuit' };
+      if(CONN_PARTNER_PROGRESS[s]) return { name: p.name, state: 'available', line: `${CONN_PARTNER_PROGRESS[s]}. Continue in the Circuit to pick up where you left off.`, actionScreen: 'circuit', actionLabel: 'Continue in the Circuit' };
+      if(s === 'closed') return { name: p.name, state: 'unavailable', line: 'This pathway is closed.', actionScreen: 'circuit', actionLabel: 'Open the Circuit' };
+      return { name: p.name, state: 'available', line: p.description || 'You can apply with this partner through the Circuit.', actionScreen: 'circuit', actionLabel: 'Open in the Circuit' };
+    }),
+  }));
+}
+/* The feed entry's chip and line for each read state. In the
+   demo the view is the demo's: no read stands behind it, and
+   the copy says where the switch lives in a live hub. */
+function connectionsFeedView(){
+  if(hubDemoMode) return { state: 'available', stateLabel: null, line: 'Account setting. In your live hub, the feed switch lives in Settings.' };
+  if(connectionsFeedState === true) return { state: 'connected', stateLabel: null, line: 'Account setting. Your feed is on; manage it in Settings.' };
+  if(connectionsFeedState === false) return { state: 'available', stateLabel: null, line: 'Account setting. Your feed is off; turn it back on in Settings.' };
+  if(connectionsFeedState === 'error') return { state: 'available', stateLabel: null, line: 'Account setting. Your feed setting could not be loaded just now; open Settings to check.' };
+  return { state: 'available', stateLabel: null, line: 'Account setting. Loading your current setting…' };
+}
+function connectionsFeedEntry(){
+  const v = connectionsFeedView();
+  return { name: 'HaydenWorks activity feed', state: v.state, stateLabel: v.stateLabel, line: v.line, actionSettings: true, actionLabel: 'Open Settings', dynamic: 'feed' };
+}
+function connectionsHtml(){
+  const partnerGroups = connectionsPartnerGroups();
+  const wl = DATA.white_label;
+  const wiringNote = wl && typeof wl === 'object' && wl.integration && wl.integration.complete === true
+    ? 'Integration complete: HaydenWorks is wiring your routes.'
+    : '';
+  const parts = [connGroupHtml('Your HaydenWorks services', connectionsServiceEntries())];
+  partnerGroups.forEach((g, idx) => { parts.push(connGroupHtml(g.title, g.entries, idx === 0 ? wiringNote : '')); });
+  parts.push(connGroupHtml('Your account', [connectionsFeedEntry()]));
+  return parts.join('');
+}
+function updateConnectionsHelpdeskLine(){
+  const el = $('connHelpdeskLine');
+  if(!el) return;
+  if(helpdeskBalanceData && helpdeskDataTenant === activeTenantSlug() && helpdeskBalanceData.totalAvailable != null){
+    el.textContent = connectionsHelpdeskLineText();
+    return;
+  }
+  if(getHelpDeskState() === 'failure') el.textContent = 'Your credit balance could not be loaded just now. Open Help Desk to check your credits.';
+  else if(getHelpDeskState() === 'missing-config') el.textContent = 'Not configured for this hub.';
+}
+function updateConnectionsFeedEntry(){
+  const chip = $('connFeedChip');
+  const line = $('connFeedLine');
+  if(!chip && !line) return;
+  const v = connectionsFeedView();
+  if(chip) chip.innerHTML = connChipHtml(v.state, v.stateLabel);
+  if(line) line.textContent = v.line;
+}
+/* The screen's two live reads, kicked on arrival by the
+   renderFocus branch (and re-kicked harmlessly by a
+   state-refresh re-render: the balance comes from the Help
+   Desk tenant-tagged cache when it already stands, and the
+   feed read is keyed to the session so a landed read is not
+   refetched). Both updaters re-check that the connections
+   screen is still the one showing before they touch it. */
+async function loadConnectionsDynamic(fetchFn){
+  if(helpdeskContractPresent()){
+    if(helpdeskBalanceData && helpdeskDataTenant === activeTenantSlug()){
+      if(hubFocusScreen === 'connections') updateConnectionsHelpdeskLine();
+    } else {
+      await loadHelpDesk(fetchFn || null);
+      if(hubFocusScreen === 'connections') updateConnectionsHelpdeskLine();
+    }
+  }
+  if(hubDemoMode){
+    connectionsFeedState = 'demo';
+    if(hubFocusScreen === 'connections') updateConnectionsFeedEntry();
+    return connectionsFeedState;
+  }
+  const key = `${activeTenantSlug()}|${hubSessionToken ? 'session' : 'none'}`;
+  if(connectionsFeedKey === key && connectionsFeedState !== 'loading'){
+    if(hubFocusScreen === 'connections') updateConnectionsFeedEntry();
+    return connectionsFeedState;
+  }
+  connectionsFeedKey = key;
+  /* A later kick supersedes this one: the renderFocus branch
+     kicks with the ambient fetch and an opener may immediately
+     re-kick with an explicit one, and the slower answer must
+     not overwrite the fresher state. */
+  const feedSeq = ++connectionsFeedSeq;
+  const res = await hwfeedFetchJson('/api/hwfeed', null, fetchFn);
+  if(feedSeq !== connectionsFeedSeq) return connectionsFeedState;
+  if(res && res.status === 200 && res.body && res.body.state && typeof res.body.state === 'object'){
+    hwfeedStateCache = res.body.state;
+    hwfeedEnabled = res.body.state.feedEnabled !== false;
+    connectionsFeedState = hwfeedEnabled;
+  } else {
+    /* A read that did not land does not hold the key: the entry
+       shows its could-not-be-loaded line, and a later arrival
+       on this screen retries the read. */
+    connectionsFeedState = 'error';
+    connectionsFeedKey = null;
+  }
+  if(hubFocusScreen === 'connections') updateConnectionsFeedEntry();
+  return connectionsFeedState;
+}
+function openConnections(fetchFn){
+  connectionsFeedState = hubDemoMode ? 'demo' : 'loading';
+  connectionsFeedKey = null;
+  renderFocus('connections', activeSceneId());
+  /* The renderFocus branch already kicked the dynamic loads
+     with the ambient fetch; an explicit fetch (the harness's
+     spy) re-runs them so the injected transport is the one the
+     reads land through. */
+  if(fetchFn) return loadConnectionsDynamic(fetchFn);
+  return connectionsFeedState;
+}
+function getConnectionsFeedState(){ return connectionsFeedState; }
 /* ------------------------------------------------------------------
    Constellation hero (2026-12-10, the constellation design record in plan/):
    the HWOrb canvas layer (the shared orb library, vendored
@@ -6975,6 +7274,22 @@ function boot(){
   settingsBtn.addEventListener('click', () => { openSettings(); });
   if(menuScene){ menuScene.appendChild(settingsBtn); }
   updateSettingsDoorVisibility();
+  /* Connections control (Standard 11, 2026-12-12): fifth in the
+     dashboard's bottom-left account stack, appended after
+     Settings so it stacks above the four (its CSS offset sits
+     at the top of the stack). It opens the per-brand Connections
+     screen (the full catalog with honest states);
+     updateConnectionsDoorVisibility governs when it shows: a
+     tenant hub actually open, the Asset Bank rule, the demo's
+     fictional hub included. */
+  connectionsBtn = document.createElement('button');
+  connectionsBtn.id = 'connectionsBtn';
+  connectionsBtn.type = 'button';
+  connectionsBtn.className = 'btn ghost hidden';
+  connectionsBtn.textContent = 'Connections';
+  connectionsBtn.addEventListener('click', () => { openConnections(); });
+  if(menuScene){ menuScene.appendChild(connectionsBtn); }
+  updateConnectionsDoorVisibility();
   /* HWFeed root (DEC-0188): the shared component's mount point,
      created once here like every floating control and appended
      to the body; the stylesheet anchors it upper-left below the

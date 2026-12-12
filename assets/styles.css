@@ -588,3 +588,27 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .hwfeed-root{position:fixed;left:22px;top:calc(76px + var(--safe-top));z-index:65}
 @media(max-width:480px){.hwfeed-root{left:12px;z-index:70}}
 #settingsBtn{position:absolute;left:22px;bottom:calc(188px + var(--safe-bottom));z-index:60}
+
+/* Connections (Canonical UI Standard 11, 2026-12-12): the door
+   is the fifth control in the menu scene's account stack
+   (Asset Bank 20px, Switch brand 76px, Sign out 132px,
+   Settings 188px, Connections 244px). The screen is a grouped
+   catalog of entry cards; the only new vocabulary is the group
+   title and the three state chips, one per state the standard
+   names, each visually distinct: green Connected, cyan
+   Available, gold Unavailable / Coming soon (its label carries
+   which, with the reason on the entry's line). */
+#connectionsBtn{position:absolute;left:22px;bottom:calc(244px + var(--safe-bottom));z-index:60}
+.conn-group-title{font-size:15px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);margin:26px 0 4px}
+.conn-group-title:first-child{margin-top:0}
+.conn-group-note{margin:0 0 4px}
+.conn-list{display:grid;gap:12px;margin-top:12px}
+.conn-entry{padding:18px}
+.conn-head{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
+.conn-head h3{margin:0;font-size:19px;color:#f1fbff}
+.conn-entry p{margin:8px 0 0}
+.conn-entry .screen-actions{margin-top:14px}
+.conn-chip{display:inline-flex;align-items:center;border:1px solid var(--line);background:rgba(255,255,255,.06);border-radius:999px;padding:6px 11px;color:#e8f7ff;font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.conn-chip.connected{border-color:rgba(116,227,160,.4);background:rgba(116,227,160,.1);color:#dbffe9}
+.conn-chip.available{border-color:rgba(54,204,255,.42);background:rgba(54,204,255,.09);color:#dff5ff}
+.conn-chip.unavailable{border-color:rgba(231,199,109,.38);background:rgba(231,199,109,.08);color:#f7e8bd}
