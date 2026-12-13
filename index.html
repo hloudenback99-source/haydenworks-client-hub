@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>HaydenWorks Client Hub v1.2.2</title>
   <meta name="description" content="HaydenWorks Client Hub v1.2.2: a private multi-screen workspace for HaydenWorks clients. Sign in to load your own project tracker, documents, website status, and support.">
-  <meta name="theme-color" content="#04070d">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#04070d">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9eff7">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192">
+  <script>(function(){try{var c=null;try{c=window.localStorage.getItem('clienthub.ui_theme')}catch(e){}if(c!=='light'&&c!=='dark'&&c!=='system')c='system';var r=c==='system'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):c;document.documentElement.dataset.theme=r;document.documentElement.setAttribute('data-theme',r);}catch(e){}})();</script>
   <link rel="stylesheet" href="./assets/styles.css">
 </head>
 <body>
