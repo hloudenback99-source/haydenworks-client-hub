@@ -424,7 +424,6 @@
       pillEl.setAttribute('type', 'button');
       pillEl.setAttribute('aria-label', 'Open HWFeed');
       pillEl.appendChild(el('span', 'hwf-pill-mark', 'HW'));
-      pillEl.appendChild(el('span', null, 'Feed'));
       pillBadge = el('span', 'hwf-badge', '');
       pillEl.appendChild(pillBadge);
       pillEl.addEventListener('click', function () { setOpen(true); });

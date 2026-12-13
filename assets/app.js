@@ -23,6 +23,118 @@ const esc = (str='') => String(str).replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'
 const INTRO_UNTOUCHED_MS = 4000;
 const INTRO_POST_TAP_MS = 800;
 const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* ---------------- Theme (Canonical UI Standard 12, 2026-12-12;
+   design plan/THEME-MODE-DESIGN.md) ----------------
+   The choice (light, dark, system) lives on the hwfeed person
+   state (Contract A, ruled 2026-12-12): read as state.uiTheme on
+   GET /api/hwfeed, written as { ui_theme } through the same state
+   endpoint the feed component uses. The platform side verified
+   live 2026-12-12 (migration 044 applied; GET returns uiTheme,
+   POST accepts ui_theme), so THEME_PROFILE_SYNC ships ON; a
+   non-2xx answer on a ui_theme post flips it off for the session
+   and the device-local mirror stands alone, per the design's
+   fail-soft. The mirror (localStorage, the CHOICE only) exists
+   for one job: the pre-paint script in index.html reads it so a
+   returning user never flashes the wrong theme. The profile wins
+   on every read: hwfeedLoadFeed and openSettings adopt
+   state.uiTheme over the mirror. The demo never touches the
+   store: no Settings door, no adoption, no posts. */
+const THEME_CHOICES = ['light', 'dark', 'system'];
+const THEME_MIRROR_KEY = 'clienthub.ui_theme';
+const THEME_META_COLORS = { dark: '#04070d', light: '#e9eff7' };
+let themeChoice = 'system';
+let themeResolved = 'dark';
+let THEME_PROFILE_SYNC = true;
+let themeMediaQuery = null;
+function themeNormalize(choice){ return THEME_CHOICES.includes(choice) ? choice : 'system'; }
+function themeSystemResolved(){
+  try{
+    const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+    return mq && mq.matches ? 'dark' : 'light';
+  }catch(e){ return 'dark'; }
+}
+function themeResolve(choice){
+  const c = themeNormalize(choice);
+  return c === 'system' ? themeSystemResolved() : c;
+}
+function themeMirrorRead(){
+  try{
+    const ls = window.localStorage;
+    if(!ls || typeof ls.getItem !== 'function') return null;
+    const v = ls.getItem(THEME_MIRROR_KEY);
+    return THEME_CHOICES.includes(v) ? v : null;
+  }catch(e){ return null; }
+}
+function themeMirrorWrite(choice){
+  try{
+    const ls = window.localStorage;
+    if(ls && typeof ls.setItem === 'function') ls.setItem(THEME_MIRROR_KEY, themeNormalize(choice));
+  }catch(e){ /* the mirror is a pre-paint convenience only */ }
+}
+function themeApplyMeta(){
+  if(typeof document.querySelectorAll !== 'function') return;
+  const color = THEME_META_COLORS[themeResolved] || THEME_META_COLORS.dark;
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  if(metas && typeof metas.forEach === 'function') metas.forEach(m => { if(m && typeof m.setAttribute === 'function') m.setAttribute('content', color); });
+}
+function themeApply(choice){
+  themeChoice = themeNormalize(choice);
+  themeResolved = themeResolve(themeChoice);
+  const root = document.documentElement;
+  if(root){
+    if(root.dataset) root.dataset.theme = themeResolved;
+    if(typeof root.setAttribute === 'function') root.setAttribute('data-theme', themeResolved);
+  }
+  themeApplyMeta();
+  return themeResolved;
+}
+function getThemeChoice(){ return themeChoice; }
+function getThemeResolved(){ return themeResolved; }
+function getThemeProfileSync(){ return THEME_PROFILE_SYNC; }
+/* Boot resolution: the mirror's choice, else System. The
+   pre-paint script has already applied the same rule before
+   first paint; this re-asserts it once the shell is running and
+   arms the OS-change listener (System only: a fixed Light or
+   Dark choice ignores the OS, per the design). */
+function themeInit(){
+  themeApply(themeMirrorRead() || 'system');
+  try{
+    if(window.matchMedia){
+      themeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      const onChange = () => { if(themeChoice === 'system'){ themeApply('system'); refreshConstellationHero(); } };
+      if(themeMediaQuery && typeof themeMediaQuery.addEventListener === 'function') themeMediaQuery.addEventListener('change', onChange);
+      else if(themeMediaQuery && typeof themeMediaQuery.addListener === 'function') themeMediaQuery.addListener(onChange);
+    }
+  }catch(e){ /* a host without matchMedia keeps the boot resolution */ }
+  return themeResolved;
+}
+/* Profile adoption: the served uiTheme replaces the mirror's
+   choice on every feed or Settings read. Never runs in the demo
+   (the demo makes no reads). */
+function themeAdoptProfile(uiTheme){
+  if(hubDemoMode) return themeResolved;
+  if(typeof uiTheme !== 'string' || !uiTheme) return themeResolved;
+  themeApply(themeNormalize(uiTheme));
+  themeMirrorWrite(themeChoice);
+  return themeResolved;
+}
+/* The Settings Appearance control's act: apply at once, mirror
+   for pre-paint, post to the profile when sync is on. A failed
+   post keeps the local application and flips sync off for the
+   session (the design's fail-soft); it never blocks the choice. */
+async function setThemeChoice(choice, fetchFn){
+  const next = themeNormalize(choice);
+  themeApply(next);
+  themeMirrorWrite(next);
+  refreshConstellationHero();
+  if(hubDemoMode) return { ok: true, demo: true };
+  if(THEME_PROFILE_SYNC){
+    const res = await hwfeedSaveState({ ui_theme: next }, fetchFn);
+    if(!res || !res.ok) THEME_PROFILE_SYNC = false;
+  }
+  if(hubFocusScreen === 'settings') renderFocus('settings', focusOrigin);
+  return { ok: true };
+}
 let focusOrigin = 'scene-menu';
 let helloTimer = null;
 let statusTimer = null;
@@ -204,8 +316,10 @@ function updateNotifVisibility(sceneId){
   const id = sceneId || activeSceneId();
   /* Demo mode (Standard 7): the bell arms on the in-memory demo
      notifications instead of a session token (there is none). */
-  const show = hubNotifAvailable && (!!hubSessionToken || hubDemoMode) && (id === 'scene-menu' || id === 'scene-focus');
+  const show = (hubNotifAvailable || hubNotifFailed) && (!!hubSessionToken || hubDemoMode) && (id === 'scene-menu' || id === 'scene-focus');
   btn.classList.toggle('hidden', !show);
+  btn.classList.toggle('unavailable', !hubNotifAvailable && hubNotifFailed);
+  btn.setAttribute('aria-label', !hubNotifAvailable && hubNotifFailed ? 'Notifications: updates could not be loaded' : 'Notifications: open your updates');
   renderNotifBadge();
 }
 function renderNotifBadge(){
@@ -915,6 +1029,90 @@ function journeySortedAchievements(){
   };
   return journeyAchievements().map((a, i) => ({ a, i, r: rank(a) })).sort((x, y) => (x.r[0] - y.r[0]) || (x.r[1] - y.r[1]) || (x.r[2] - y.r[2]) || (x.i - y.i)).map(o => o.a);
 }
+/* Verdict-first home line (RES-0001 Phase 3, 2026-12-12): one
+   composed line above the journey hero: what is in motion, what
+   is waiting on the client, what completed most recently. Every
+   clause traces to a served field: the in-motion clause is the
+   hero's own next step; the waiting clause exists only for a
+   step whose own action surface belongs to the client (a call to
+   book, concepts to review, a kit or documents to open, exactly
+   the steps journeyStepActionHtml renders an action for); the
+   latest clause is the done step with the newest served date. A
+   source that is missing contributes nothing, and no clause is
+   ever inferred: no composite score, no guessed state. The demo
+   composes the same line from its fictional state. */
+function journeyVerdictClauses(){
+  const clauses = [];
+  if(isJourneyV13()){
+    const entries = journeyTrackEntries();
+    const next = journeyNextStep(entries);
+    let waiting = null;
+    for(const e of entries){
+      if(e.track.key === 'white_label') continue;
+      for(const st of e.steps){
+        if(st && st.status !== 'done' && journeyStepActionHtml(st, e.track.key)){
+          if(!waiting || st.status === 'current') waiting = { entry: e, step: st };
+          if(waiting && waiting.step.status === 'current') break;
+        }
+      }
+      if(waiting && waiting.step.status === 'current') break;
+    }
+    if(waiting) clauses.push({ kind: 'waiting', label: 'Waiting on you', text: `${waiting.step.title} (${waiting.entry.track.label})` });
+    if(next && (!waiting || next.step !== waiting.step)) clauses.push({ kind: 'now', label: 'In motion', text: `${next.step.title} (${next.entry.track.label})` });
+    let latest = null;
+    for(const e of entries){
+      for(const st of e.steps){
+        if(st && st.status === 'done' && st.date){
+          const t = Date.parse(st.date);
+          if(Number.isFinite(t) && (!latest || t > latest.t)) latest = { t, title: st.title, date: st.date };
+        }
+      }
+    }
+    if(latest) clauses.push({ kind: 'latest', label: 'Most recently completed', text: `${latest.title} (${notifDateLabel(latest.date)})` });
+    return clauses;
+  }
+  const entries = journeyEntries();
+  let latest = null;
+  for(const e of entries){
+    for(const m of (e.milestones || [])){
+      if(m && m.status === 'done' && m.date){
+        const t = Date.parse(m.date);
+        if(Number.isFinite(t) && (!latest || t > latest.t)) latest = { t, title: m.title, date: m.date };
+      }
+    }
+  }
+  if(latest) clauses.push({ kind: 'latest', label: 'Most recently completed', text: `${latest.title} (${notifDateLabel(latest.date)})` });
+  return clauses;
+}
+function journeyVerdictHtml(){
+  const clauses = journeyVerdictClauses();
+  if(!clauses.length) return '';
+  return `<p class="home-verdict" data-home-verdict>${clauses.map(c => `<strong>${esc(c.label)}:</strong> ${esc(c.text)}`).join(' · ')}</p>`;
+}
+/* Journey freshness (RES-0001 Phase 3): the as-of line under the
+   verdict, computed from the served state's own timestamps: the
+   state's generated_at when it parses, else the newest step or
+   milestone date it carries. The cadence named is the honest one
+   (the journey convergence runs hourly). A payload with no
+   usable timestamp shows no line rather than a fabricated one. */
+function journeyFreshnessText(){
+  let t = DATA && DATA.generated_at ? Date.parse(DATA.generated_at) : NaN;
+  if(!Number.isFinite(t)){
+    const dates = [];
+    if(isJourneyV13()){
+      for(const e of journeyTrackEntries()) for(const st of e.steps) if(st && st.date) dates.push(st.date);
+    } else {
+      for(const e of journeyEntries()) for(const m of (e.milestones || [])) if(m && m.date) dates.push(m.date);
+    }
+    for(const d of dates){ const p = Date.parse(d); if(Number.isFinite(p) && (!Number.isFinite(t) || p > t)) t = p; }
+  }
+  if(!Number.isFinite(t)) return '';
+  return `Journey status as of ${notifDateLabel(new Date(t).toISOString())} · Updates hourly`;
+}
+function journeyFreshnessHtml(){
+  const text = journeyFreshnessText();
+  return text ? `<p class="home-freshness" data-journey-freshness>${esc(text)}</p>` : '';
+}
 function journeyTrophyHtml(){
   const list = journeyAchievements();
   const earned = list.filter(a => a && a.status === 'earned').length;
@@ -925,9 +1123,9 @@ function renderJourney(){
   if(!host) return;
   if(isJourneyV13()){
     const entries = journeyTrackEntries();
-    host.innerHTML = journeyHeroHtml(entries) + journeyViewSelectorHtml() + journeyShownEntries(entries).map(journeyTrackWorldHtml).join('') + journeyTrophyHtml();
+    host.innerHTML = journeyVerdictHtml() + journeyFreshnessHtml() + journeyHeroHtml(entries) + journeyViewSelectorHtml() + journeyShownEntries(entries).map(journeyTrackWorldHtml).join('') + journeyTrophyHtml();
   } else {
-    host.innerHTML = journeyEntries().map(journeyWorldHtml).join('') + journeyTrophyHtml();
+    host.innerHTML = journeyVerdictHtml() + journeyFreshnessHtml() + journeyEntries().map(journeyWorldHtml).join('') + journeyTrophyHtml();
   }
   bindScreenButtons();
   bindJourneyViewSelect();
@@ -1087,6 +1285,7 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-admin-overview]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openAdminOverview(); }); });
   document.querySelectorAll('[data-settings]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openSettings(); }); });
   document.querySelectorAll('[data-settings-feed-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleSettingsFeed(); }); });
+  document.querySelectorAll('[data-theme-select]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setThemeChoice(sel.value); }); });
   document.querySelectorAll('[data-conn-settings]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { if(hubDemoMode){ demoNotice(DEMO_CONTACT_NOTICE); return; } openSettings(); }); });
   document.querySelectorAll('[data-notif-filter-select]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { refreshNotificationsView({ ...hubNotifFilter, type: sel.value || 'all' }); }); });
   document.querySelectorAll('[data-notif-view-select]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { refreshNotificationsView({ ...hubNotifFilter, view: sel.value || 'active' }); }); });
@@ -1660,6 +1859,15 @@ function pickerAdminEntryHtml(){
   return `<button type="button" class="picker-entry picker-admin" data-admin-overview="1"><strong>Admin overview</strong><span class="picker-admin-sub">All brands you administer</span></button>`;
 }
 let hubOverviewEntries = null;
+let hubOverviewLoading = false;
+function getHubOverviewLoading(){ return hubOverviewLoading; }
+/* Reserved-space loading frame (RES-0001 Phase 4): the Board's
+   column geometry, held while the overview read is in flight, so
+   the screen never sits blank through a long read. */
+function overviewSkeletonHtml(){
+  const col = `<div class="skel-col"><div class="skel-line w70"></div><div class="skel-line w40"></div><div class="skel-line"></div><div class="skel-line w55"></div><div class="skel-line"></div></div>`;
+  return `<div class="skel-board" data-overview-skeleton="1" role="status" aria-label="Loading the overview">${col}${col}${col}</div>`;
+}
 let hubStepGuide = null;
 let hubJourneyProblems = [];
 function getHubOverviewEntries(){ return hubOverviewEntries; }
@@ -1688,7 +1896,12 @@ async function loadHubOverview(fetchFn){
   return hubOverviewEntries;
 }
 async function openAdminOverview(fetchFn){
+  /* The screen opens at once on the reserved-space frame; the
+     read then lands and the screen re-renders with its rows. */
+  hubOverviewLoading = true;
+  renderFocus('admin-overview', activeSceneId());
   await loadHubOverview(fetchFn || null);
+  hubOverviewLoading = false;
   return renderFocus('admin-overview', activeSceneId());
 }
 /* The overview entry's legacy phase arrives in the served state's
@@ -1766,6 +1979,7 @@ function overviewCardHtml(entry){
   return `<article class="card overview-card"><h2>${name}</h2>${statusLine ? `<p>${statusLine}</p>` : ''}${phaseName ? `<p class="quiet">Phase: ${esc(phaseName)}</p>` : ''}<p>Progress ${progress}%</p><div class="progress"><div class="bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}" style="width:${progress}%"></div></div><p>Milestones ${milestonesDone} of ${milestonesTotal}${current}</p><p>Badges ${badgesEarned} of ${badgesTotal}</p><div class="screen-actions"><button class="btn primary" type="button" data-overview-tenant="${esc(entry.tenant)}">Open hub</button></div></article>`;
 }
 function overviewHtml(){
+  if(hubOverviewLoading) return overviewSkeletonHtml();
   if(Array.isArray(hubOverviewEntries)){
     if(!hubOverviewEntries.length){
       return `<article class="card"><h2>No brands to administer</h2><p>This account does not administer any Client Hub brand yet.</p></article>`;
@@ -2141,6 +2355,38 @@ function boardDragClickGuard(strip){
 let hubNotifications = null;
 let hubNotifUnread = 0;
 let hubNotifAvailable = false;
+/* A read that was attempted and failed (not the 501 feature-off
+   answer): the bell shows its honest unavailable state instead of
+   vanishing, so a broken read never reads as no news (RES-0001
+   Phase 4, 2026-12-12). */
+let hubNotifFailed = false;
+function getNotifFailed(){ return hubNotifFailed; }
+/* Ranked order (RES-0001 Phase 4): needs-attention first (list
+   deadlines, going-stale, payment/term), then unread, then the
+   rest; the served order stands inside each rank. Duplicates
+   collapse on type + tenant + ref where the payload carries a
+   ref (the subject key); a payload without one is never merged
+   on a guess. Pure: the harness exercises it directly. */
+const NOTIF_ATTENTION_TYPES = ['list_deadline', 'stale_lead', 'payment_term'];
+function notifRank(n){
+  if(n && NOTIF_ATTENTION_TYPES.includes(n.type)) return 0;
+  if(n && n.state === 'unread') return 1;
+  return 2;
+}
+function rankedNotifications(list){
+  const seen = new Set();
+  const kept = [];
+  for(const n of (Array.isArray(list) ? list : [])){
+    if(!n) continue;
+    if(typeof n.ref === 'string' && n.ref){
+      const key = `${n.type || ''}|${n.tenant || ''}|${n.ref}`;
+      if(seen.has(key)) continue;
+      seen.add(key);
+    }
+    kept.push(n);
+  }
+  return kept.map((n, i) => ({ n, i, r: notifRank(n) })).sort((a, b) => (a.r - b.r) || (a.i - b.i)).map(o => o.n);
+}
 let hubNotifFilter = { type: 'all', view: 'active' };
 let hubNotifScope = 'all';
 let hubNotifFromPicker = false;
@@ -2178,6 +2424,7 @@ async function loadNotifications(fetchFn, scope){
   }
   if(!hubSessionToken){
     hubNotifAvailable = false;
+    hubNotifFailed = false;
     hubNotifications = null;
     hubNotifUnread = 0;
     updateNotifVisibility(activeSceneId());
@@ -2193,18 +2440,20 @@ async function loadNotifications(fetchFn, scope){
     const res = await doFetch(`${cfg.client_hub_api_base}/api/notifications?${query}`, { headers: { Authorization: `Bearer ${hubSessionToken}` } });
     if(res.status === 501){
       hubNotifAvailable = false;
+      hubNotifFailed = false;
       hubNotifications = null;
       hubNotifUnread = 0;
       updateNotifVisibility(activeSceneId());
       return null;
     }
-    if(res.status !== 200) return hubNotifications;
+    if(res.status !== 200){ hubNotifFailed = true; updateNotifVisibility(activeSceneId()); return hubNotifications; }
     const body = await res.json();
     hubNotifAvailable = true;
+    hubNotifFailed = false;
     hubNotifications = Array.isArray(body.notifications) ? body.notifications : [];
     hubNotifUnread = Number(body.unreadCount) || 0;
     hubNotifScope = tenantScope;
-  }catch(e){ /* a failed read changes nothing */ }
+  }catch(e){ hubNotifFailed = true; }
   updateNotifVisibility(activeSceneId());
   return hubNotifications;
 }
@@ -2234,6 +2483,9 @@ function notificationRowHtml(n){
 }
 function notificationsHtml(){
   if(!hubNotifAvailable){
+    if(hubNotifFailed){
+      return `<article class="card"><h2>Notifications could not be loaded</h2><p>Your updates could not be loaded just now. Head back and open Notifications again in a moment.</p></article>`;
+    }
     return `<article class="card"><h2>Notifications are not available yet</h2><p>Your updates will appear here once notifications are switched on for your hub.</p></article>`;
   }
   /* Canonical filter standard (Hayden, 2026-12-03): any filter with
@@ -2245,7 +2497,7 @@ function notificationsHtml(){
   const typeSelect = `<label class="notif-filter-label">Type <select class="notif-filter-select" data-notif-filter-select aria-label="Filter notifications by type">${typeOptions}</select></label>`;
   const viewSelect = `<label class="notif-filter-label">View <select class="notif-filter-select" data-notif-view-select aria-label="Choose active or archived notifications"><option value="active"${hubNotifFilter.view === 'active' ? ' selected' : ''}>Active</option><option value="archived"${hubNotifFilter.view === 'archived' ? ' selected' : ''}>Archived</option></select></label>`;
   const readAll = hubNotifUnread > 0 ? `<button class="btn small ghost" type="button" data-notif-read-all="1">Mark all read</button>` : '';
-  const rows = (hubNotifications || []).map(notificationRowHtml).join('');
+  const rows = rankedNotifications(hubNotifications || []).map(notificationRowHtml).join('');
   const empty = hubNotifFilter.view === 'archived'
     ? `<article class="card"><h2>Nothing archived</h2><p>Updates you archive will be kept here.</p></article>`
     : `<article class="card"><h2>You are all caught up</h2><p>New updates from your brands and the HaydenWorks team will appear here.</p></article>`;
@@ -2290,14 +2542,37 @@ async function setNotificationState(id, state, fetchFn){
   if(!cfg || !cfg.client_hub_api_base || !hubSessionToken || !id) return false;
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
   if(!doFetch) return false;
+  /* Optimistic apply (RES-0001 Phase 4): the row and the badge
+     move at once; the snapshot restores them whole if the write
+     does not land. In the Active view an archived row leaves the
+     list at once, as the server's own filter would show it. */
+  const snapshot = { list: hubNotifications, unread: hubNotifUnread };
+  if(Array.isArray(hubNotifications)){
+    const target = hubNotifications.find(n => n && n.id === id);
+    if(target){
+      const wasUnread = target.state === 'unread';
+      hubNotifications = hubNotifications
+        .map(n => (n && n.id === id) ? { ...n, state } : n)
+        .filter(n => !(hubNotifFilter.view === 'active' && n && n.id === id && state === 'archived'));
+      if(wasUnread && state !== 'unread') hubNotifUnread = Math.max(0, hubNotifUnread - 1);
+      updateNotifVisibility(activeSceneId());
+      if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
+    }
+  }
   try{
     const res = await doFetch(`${cfg.client_hub_api_base}/api/notifications/${encodeURIComponent(id)}/state`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${hubSessionToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ state }),
     });
-    if(res.status !== 200) return false;
-  }catch(e){ return false; }
+    if(res.status !== 200) throw new Error('state write did not land');
+  }catch(e){
+    hubNotifications = snapshot.list;
+    hubNotifUnread = snapshot.unread;
+    updateNotifVisibility(activeSceneId());
+    if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
+    return false;
+  }
   await loadNotifications(doFetch, hubNotifScope);
   if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
   return true;
@@ -2317,14 +2592,28 @@ async function markAllNotificationsRead(fetchFn){
   if(!cfg || !cfg.client_hub_api_base || !hubSessionToken) return false;
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
   if(!doFetch) return false;
+  /* Optimistic apply, same discipline as the single-row change. */
+  const snapshot = { list: hubNotifications, unread: hubNotifUnread };
+  if(Array.isArray(hubNotifications)){
+    hubNotifications = hubNotifications.map(n => (n && n.state === 'unread') ? { ...n, state: 'read' } : n);
+    hubNotifUnread = 0;
+    updateNotifVisibility(activeSceneId());
+    if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
+  }
   try{
     const res = await doFetch(`${cfg.client_hub_api_base}/api/notifications/read-all`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${hubSessionToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(hubNotifScope === 'all' ? {} : { tenant: hubNotifScope }),
     });
-    if(res.status !== 200) return false;
-  }catch(e){ return false; }
+    if(res.status !== 200) throw new Error('read-all did not land');
+  }catch(e){
+    hubNotifications = snapshot.list;
+    hubNotifUnread = snapshot.unread;
+    updateNotifVisibility(activeSceneId());
+    if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
+    return false;
+  }
   await loadNotifications(doFetch, hubNotifScope);
   if(hubFocusScreen === 'notifications') renderFocus('notifications', focusOrigin);
   return true;
@@ -2999,6 +3288,7 @@ async function hwfeedLoadFeed(params, fetchFn){
   if(res.body.state && typeof res.body.state === 'object'){
     hwfeedStateCache = res.body.state;
     hwfeedEnabled = res.body.state.feedEnabled !== false;
+    themeAdoptProfile(res.body.state.uiTheme);
     updateHwFeedVisibility();
   }
   return res.body;
@@ -3015,6 +3305,9 @@ async function hwfeedSaveState(patch, fetchFn){
     body: JSON.stringify(patch || {}),
   }, fetchFn);
   const ok = !!res && res.status >= 200 && res.status < 300;
+  if(ok && patch && typeof patch.ui_theme === 'string' && hwfeedStateCache){
+    hwfeedStateCache = { ...hwfeedStateCache, uiTheme: themeNormalize(patch.ui_theme) };
+  }
   if(ok && patch && Object.prototype.hasOwnProperty.call(patch, 'feed_enabled')){
     hwfeedEnabled = patch.feed_enabled !== false;
     if(hwfeedStateCache) hwfeedStateCache = { ...hwfeedStateCache, feedEnabled: hwfeedEnabled };
@@ -3209,7 +3502,7 @@ function getHwfeedHandle(){ return hwfeedHandle; }
 
 function pickerSettingsEntryHtml(){
   if(hubDemoMode) return '';
-  return `<button type="button" class="picker-entry" data-settings="1"><strong>Settings</strong><span class="picker-admin-sub">Feed and your achievements</span></button>`;
+  return `<button type="button" class="picker-entry" data-settings="1"><strong>Settings</strong><span class="picker-admin-sub">Appearance, feed, and your achievements</span></button>`;
 }
 
 function updateSettingsDoorVisibility(){
@@ -3232,7 +3525,7 @@ async function loadHwfeedAchievements(fetchFn){
 async function openSettings(fetchFn){
   if(hubDemoMode) return null;
   hwfeedSettingsFromPicker = activeSceneId() !== 'scene-menu';
-  hwfeedSettingsData = { feedEnabled: null, achievements: null, loading: true };
+  hwfeedSettingsData = { feedEnabled: null, achievements: null, loading: true, theme: themeChoice };
   renderFocus('settings', activeSceneId());
   /* The toggle's current state comes from a feed read payload,
      per the contract; a read that does not land leaves the
@@ -3243,9 +3536,10 @@ async function openSettings(fetchFn){
     hwfeedStateCache = res.body.state;
     hwfeedEnabled = res.body.state.feedEnabled !== false;
     enabled = hwfeedEnabled;
+    themeAdoptProfile(res.body.state.uiTheme);
   }
   const achievements = await loadHwfeedAchievements(fetchFn);
-  hwfeedSettingsData = { feedEnabled: enabled, achievements, loading: false };
+  hwfeedSettingsData = { feedEnabled: enabled, achievements, loading: false, theme: themeChoice };
   if(hubFocusScreen === 'settings') renderFocus('settings', focusOrigin);
   return hwfeedSettingsData;
 }
@@ -3285,8 +3579,9 @@ function settingsHtml(){
      never flashes an error that flips to content a beat later
      (the HWHQ lane's flag, 2026-12-11). */
   if(d.loading){
-    return `<div class="screen-grid"><article class="card"><h2>HWFeed</h2><p>Loading…</p></article></div><div class="screen-grid" style="margin-top:16px"><article class="card"><h2>Your achievements</h2><p>Loading…</p></article></div>`;
+    return `<div class="screen-grid"><article class="card"><h2>HWFeed</h2><p>Loading…</p></article></div><div class="screen-grid" style="margin-top:16px"><article class="card"><h2>Appearance</h2><p>Loading…</p></article></div><div class="screen-grid" style="margin-top:16px"><article class="card"><h2>Your achievements</h2><p>Loading…</p></article></div>`;
   }
+  const appearanceCard = `<article class="card"><h2>Appearance</h2><p>Choose how the hub looks. Your choice is saved to your profile and honored on every HaydenWorks app you sign into. System follows your device setting.</p><label class="quiet" for="themeSelect">Theme</label><select id="themeSelect" class="theme-select" data-theme-select aria-label="Theme">${[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}"${(d.theme || themeChoice) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></article>`;
   const feedCard = d.feedEnabled === null
     ? `<article class="card"><h2>HWFeed</h2><p>Your feed setting could not be loaded just now. Head back and try Settings again in a moment.</p></article>`
     : `<article class="card"><h2>HWFeed</h2><p>The HWFeed is the live stream of finished HaydenWorks activity: client milestones, new brands launching, and app updates as they ship.</p><p>${d.feedEnabled ? 'Your feed is on.' : 'Your feed is off. While it is off, the feed stays hidden in every HaydenWorks app, with no widget, pill, or tab, until you turn it back on here.'}</p><div class="screen-actions"><button class="btn" type="button" data-settings-feed-toggle="1">${d.feedEnabled ? 'Turn the feed off' : 'Turn the feed on'}</button></div></article>`;
@@ -3298,7 +3593,7 @@ function settingsHtml(){
   } else {
     achCard = `<article class="card"><h2>Your achievements</h2>${d.achievements.map(a => `<div class="hd-entry"><b>${esc((a && a.headline) || '')}</b><span>${esc(hwfeedRelativeTime(a && a.createdAt))}${a && a.lane ? ` · ${esc(a.lane)}` : ''}</span></div>`).join('')}</article>`;
   }
-  return `<div class="screen-grid">${feedCard}</div><div class="screen-grid" style="margin-top:16px">${achCard}</div>`;
+  return `<div class="screen-grid">${feedCard}</div><div class="screen-grid" style="margin-top:16px">${appearanceCard}</div><div class="screen-grid" style="margin-top:16px">${achCard}</div>`;
 }
 function getHwfeedSettingsData(){ return hwfeedSettingsData; }
 
@@ -3856,6 +4151,14 @@ function buildOrbOptions(payloadOverride){
        transparent mode is for hosts that own their backdrop. */
     theme: 'business',
     background: 'painted',
+    /* Standard 12 (2026-12-12): the library's ground signal is
+       the host's RESOLVED theme. HWOrb 1.3.0 accepts the option
+       and ignores it (its themes key on `theme` alone); the
+       value rides so the 1.4.0 light treatment consumes it with
+       no host change. Until then the hero stage stays a
+       deliberate dark panel in light mode (interim posture,
+       plan/THEME-MODE-DESIGN.md). */
+    ground: themeResolved,
     /* Bands outermost to innermost carry stage (design 4B); the
        lo/hi fractions are the design's annuli, and they are all
        the host passes: size, brightness, halo, and drift speed
@@ -5153,7 +5456,17 @@ function conceptRoundOf(item){
   if(typeof item.round === 'number' && Number.isFinite(item.round)) return String(item.round);
   return null;
 }
+/* Optimistic concept pick (RES-0001 Phase 4, 2026-12-12): the
+   pick the client just made, held locally while its write is in
+   flight. activeConceptPick reads it ahead of the served state,
+   so the pick shows at once; the server's journal receipt stays
+   the only recorded fact (the state reload on success replaces
+   the overlay with the projection, and a failure clears the
+   overlay and reopens the form with the draft intact). */
+let conceptPickOptimistic = null;
+let conceptPickDraftNote = '';
 function activeConceptPick(){
+  if(conceptPickOptimistic && conceptPickOptimistic.conceptLabel) return conceptPickOptimistic;
   const N = DATA.native_display || {};
   if(N.concept_pick && typeof N.concept_pick === 'object' && N.concept_pick.conceptLabel) return N.concept_pick;
   const items = Array.isArray(N.concept_assets) ? N.concept_assets : [];
@@ -5187,7 +5500,7 @@ function setConceptPickState(name, receipt){
 function conceptPickFormHtml(){
   const item = conceptAssetByLabel(conceptPickDraftLabel);
   const batch = conceptBatchOf(item);
-  return `<article class="card"><h2>Confirm your pick</h2><p>Your pick: <strong>${esc(conceptPickDraftLabel)}</strong>${batch ? ` <span class="quiet">(Batch ${esc(batch)})</span>` : ''}</p><div class="concierge-form"><label class="quiet" for="conceptPickNote">Note (optional)</label><textarea id="conceptPickNote" rows="3" placeholder="Finalists, element callouts, anything we should know"></textarea><div class="screen-actions"><button class="btn primary" type="button" id="conceptPickConfirmBtn" data-concept-pick-confirm="1">Confirm pick</button><button class="btn ghost" type="button" data-concept-pick-cancel="1">Cancel</button></div><p class="concierge-status" id="conceptPickStatus" data-concept-pick-state="${esc(conceptPickStateName)}">${esc(conceptPickStatusMessage())}</p></div></article>`;
+  return `<article class="card"><h2>Confirm your pick</h2><p>Your pick: <strong>${esc(conceptPickDraftLabel)}</strong>${batch ? ` <span class="quiet">(Batch ${esc(batch)})</span>` : ''}</p><div class="concierge-form"><label class="quiet" for="conceptPickNote">Note (optional)</label><textarea id="conceptPickNote" rows="3" placeholder="Finalists, element callouts, anything we should know">${esc(conceptPickDraftNote)}</textarea><div class="screen-actions"><button class="btn primary" type="button" id="conceptPickConfirmBtn" data-concept-pick-confirm="1">Confirm pick</button><button class="btn ghost" type="button" data-concept-pick-cancel="1">Cancel</button></div><p class="concierge-status" id="conceptPickStatus" data-concept-pick-state="${esc(conceptPickStateName)}">${esc(conceptPickStatusMessage())}</p></div></article>`;
 }
 function conceptScreenHtml(){
   const items = (DATA.native_display && DATA.native_display.concept_assets) || [];
@@ -5212,6 +5525,7 @@ function openConceptPick(label){
 }
 function cancelConceptPick(){
   conceptPickDraftLabel = null;
+  conceptPickDraftNote = '';
   renderFocus('brand_concepts', activeSceneId());
 }
 async function submitConceptPick(fetchFn){
@@ -5227,13 +5541,20 @@ async function submitConceptPick(fetchFn){
   if(!doFetch){ setConceptPickState('failure'); return conceptPickStateName; }
   const field = $('conceptPickNote');
   const note = field ? String(field.value || '').trim() : '';
+  conceptPickDraftNote = note;
   const item = conceptAssetByLabel(label);
   const data = { conceptLabel: label, batch: conceptBatchOf(item), round: conceptRoundOf(item), source: 'hub' };
   if(note) data.note = note;
   const draftText = `${label}\n${note}`;
   if(conceptPickDraftKey === null || conceptPickDraftText !== draftText){ conceptPickDraftKey = newConciergeKey(); conceptPickDraftText = draftText; }
   conceptPickPending = true;
+  /* Optimistic apply: the pick shows at once (the form closes,
+     the recorded-pick line carries the new label under the
+     pending status), and reconciles when the write lands. */
+  conceptPickOptimistic = { conceptLabel: label, pending: true };
+  conceptPickDraftLabel = null;
   setConceptPickState('pending');
+  renderFocus('brand_concepts', activeSceneId());
   try{
     const cfg = authConfig();
     const res = await doFetch(`${cfg.client_hub_api_base}/api/hub/writes`, {
@@ -5244,9 +5565,10 @@ async function submitConceptPick(fetchFn){
     let body = {};
     try{ body = await res.json(); }catch(e){ body = {}; }
     if(res.status === 201 || res.status === 200){
+      conceptPickOptimistic = null;
       conceptPickDraftKey = null;
       conceptPickDraftText = null;
-      conceptPickDraftLabel = null;
+      conceptPickDraftNote = '';
       setConceptPickState('recorded', body.receipt || null);
       /* The Chosen label renders only from the backend: reload the
          active tenant's state (the same post-write refresh the
@@ -5257,17 +5579,29 @@ async function submitConceptPick(fetchFn){
       await loadHubState(activeTenantSlug(), doFetch);
       renderFocus('brand_concepts', activeSceneId());
     } else if(res.status === 401 || res.status === 403){
+      conceptPickOptimistic = null;
+      conceptPickDraftLabel = label;
       setConceptPickState('unauthorized');
+      renderFocus('brand_concepts', activeSceneId());
     } else {
+      /* Rollback: the overlay clears, the form reopens with the
+         draft (label and note) intact, and no receipt exists. */
+      conceptPickOptimistic = null;
+      conceptPickDraftLabel = label;
       setConceptPickState('failure');
+      renderFocus('brand_concepts', activeSceneId());
     }
   }catch(e){
+    conceptPickOptimistic = null;
+    conceptPickDraftLabel = label;
     setConceptPickState('failure');
+    renderFocus('brand_concepts', activeSceneId());
   }
   conceptPickPending = false;
   renderConceptPickStatus();
   return conceptPickStateName;
 }
+function getConceptPickOptimistic(){ return conceptPickOptimistic; }
 
 /* White Label Circuit client (Journey Remodel, 2026-12-04;
    plan/JOURNEY-REMODEL-DESIGN.md section 3, D1 ruled Option A,
@@ -5448,10 +5782,10 @@ function backToCircuitStatus(){
 function circuitIntegrationHtml(){
   const wl = DATA.white_label || {};
   const integration = wl.integration && typeof wl.integration === 'object' ? wl.integration : {};
-  const entries = Array.isArray(integration.entries) ? integration.entries : [];
+  const entries = circuitIntegrationEntries();
   const complete = integration.complete === true;
   const canAct = circuitCanAct();
-  const rows = entries.map(e => `<div class="circuit-entry"><span class="circuit-entry-name">${esc(circuitPartnerName(e.partner_id))}</span><span class="circuit-entry-link">${esc(e.link || '')}</span><span class="circuit-entry-meta">${e.submitted_date ? `Received ${esc(e.submitted_date)}` : ''}${e.intake_ref === 'hub' ? ' · Added in your hub' : ' · Added by the HaydenWorks team'}</span>${canAct && e.intake_ref === 'hub' ? `<button type="button" class="btn small ghost" data-circuit-remove="${esc(e.partner_id)}">Remove</button>` : ''}</div>`).join('');
+  const rows = entries.map(e => `<div class="circuit-entry"><span class="circuit-entry-name">${esc(circuitPartnerName(e.partner_id))}</span><span class="circuit-entry-link">${esc(e.link || '')}</span><span class="circuit-entry-meta">${e.optimistic ? 'Recording…' : `${e.submitted_date ? `Received ${esc(e.submitted_date)}` : ''}${e.intake_ref === 'hub' ? ' · Added in your hub' : ' · Added by the HaydenWorks team'}`}</span>${canAct && !e.optimistic && e.intake_ref === 'hub' ? `<button type="button" class="btn small ghost" data-circuit-remove="${esc(e.partner_id)}">Remove</button>` : ''}</div>`).join('');
   /* The add control (WLC flow, 2026-12-04): approvals are added
      from this list, as they were from the partner cards before
      the flow rework, with the partner chosen from a dropdown
@@ -5640,6 +5974,21 @@ function cancelCircuitAdd(){
   circuitDraftPartnerId = null;
   renderFocus('circuit', activeSceneId());
 }
+/* Optimistic Circuit entries (RES-0001 Phase 4, 2026-12-12):
+   links added in this session whose writes are still in flight.
+   The integration list renders the served entries plus these;
+   an entry drops out of the overlay the moment the served
+   projection carries it (same partner and link), and a failed
+   write removes it and reopens the form. */
+let circuitOptimisticEntries = [];
+function circuitIntegrationEntries(){
+  const wl = DATA.white_label || {};
+  const integration = wl.integration && typeof wl.integration === 'object' ? wl.integration : {};
+  const served = Array.isArray(integration.entries) ? integration.entries : [];
+  const extra = circuitOptimisticEntries.filter(o => !served.some(e => e && e.partner_id === o.partner_id && e.link === o.link));
+  return [...served, ...extra];
+}
+function getCircuitOptimisticEntries(){ return circuitOptimisticEntries; }
 async function circuitWrite(fetchFn, action, data, draftText, opts){
   /* Demo mode (Standard 7): every Circuit act (add or remove a
      link, the Integration complete toggle, a pathway mark, the
@@ -5653,7 +6002,19 @@ async function circuitWrite(fetchFn, action, data, draftText, opts){
   if(!doFetch){ setCircuitState('failure'); return circuitStateName; }
   if(circuitDraftKey === null || circuitDraftText !== draftText){ circuitDraftKey = newConciergeKey(); circuitDraftText = draftText; }
   circuitPending = true;
+  /* Optimistic apply (link adds only): the entry joins the
+     integration list at once under a Recording note, and the
+     form closes. Reconciliation is the state reload on success;
+     a failure removes the entry and reopens the form. */
+  const optimisticEntry = opts && opts.optimisticLink
+    ? { partner_id: opts.optimisticLink.partnerId, link: opts.optimisticLink.link, note: opts.optimisticLink.note || null, submitted_date: null, intake_ref: 'hub', optimistic: true }
+    : null;
+  if(optimisticEntry){
+    circuitOptimisticEntries = [...circuitOptimisticEntries, optimisticEntry];
+    circuitDraftPartnerId = null;
+  }
   setCircuitState('pending');
+  if(optimisticEntry) renderFocus('circuit', activeSceneId());
   try{
     const cfg = authConfig();
     const res = await doFetch(`${cfg.client_hub_api_base}/api/hub/writes`, {
@@ -5664,6 +6025,7 @@ async function circuitWrite(fetchFn, action, data, draftText, opts){
     let body = {};
     try{ body = await res.json(); }catch(e){ body = {}; }
     if(res.status === 201 || res.status === 200){
+      if(optimisticEntry) circuitOptimisticEntries = circuitOptimisticEntries.filter(o => o !== optimisticEntry);
       circuitDraftKey = null;
       circuitDraftText = null;
       circuitDraftPartnerId = null;
@@ -5681,12 +6043,18 @@ async function circuitWrite(fetchFn, action, data, draftText, opts){
       await loadHubState(activeTenantSlug(), doFetch);
       if(!opts || opts.stay !== true) renderFocus('circuit', activeSceneId());
     } else if(res.status === 401 || res.status === 403){
+      if(optimisticEntry){ circuitOptimisticEntries = circuitOptimisticEntries.filter(o => o !== optimisticEntry); circuitDraftPartnerId = optimisticEntry.partner_id; }
       setCircuitState('unauthorized');
+      if(optimisticEntry) renderFocus('circuit', activeSceneId());
     } else {
+      if(optimisticEntry){ circuitOptimisticEntries = circuitOptimisticEntries.filter(o => o !== optimisticEntry); circuitDraftPartnerId = optimisticEntry.partner_id; }
       setCircuitState('failure');
+      if(optimisticEntry) renderFocus('circuit', activeSceneId());
     }
   }catch(e){
+    if(optimisticEntry){ circuitOptimisticEntries = circuitOptimisticEntries.filter(o => o !== optimisticEntry); circuitDraftPartnerId = optimisticEntry.partner_id; }
     setCircuitState('failure');
+    if(optimisticEntry) renderFocus('circuit', activeSceneId());
   }
   circuitPending = false;
   renderCircuitStatus();
@@ -5702,7 +6070,7 @@ async function submitCircuitAdd(fetchFn){
   const note = noteField ? String(noteField.value || '').trim() : '';
   const data = { partnerId, link };
   if(note) data.note = note;
-  return circuitWrite(fetchFn, 'circuit.link.submit', data, `${partnerId}\n${link}\n${note}`);
+  return circuitWrite(fetchFn, 'circuit.link.submit', data, `${partnerId}\n${link}\n${note}`, { optimisticLink: { partnerId, link, note } });
 }
 async function submitCircuitRemove(fetchFn, partnerId){
   if(!partnerId) return circuitStateName;
@@ -5787,6 +6155,10 @@ function handleCircuitIntroKeydown(event){
     if(typeof event.preventDefault === 'function') event.preventDefault();
     closeCircuitIntro();
   }
+  if(event && event.key === 'Tab' && circuitIntroIsOpen){
+    return trapDialogTab(event, $('circuitIntroPopup'));
+  }
+  return false;
 }
 function maybeOpenCircuitIntro(){
   if(circuitIntroIsOpen) return;
@@ -5908,10 +6280,48 @@ function closeConciergePopup(options){
   if(wasOpen && !(options && options.restoreFocus === false)) focusEl($('conciergeBtn'));
   return { closed: wasOpen };
 }
+/* Dialog focus trap (RES-0001 Phase 1, 2026-12-12): Tab and
+   Shift+Tab cycle inside an open dialog instead of escaping to
+   the page behind it. The cycle is the dialog's focusable
+   controls in document order, the dialog title included (it is
+   the landing focus on open). Hidden and disabled controls are
+   skipped. Hosts without a real focus model (test stubs) simply
+   skip the move. */
+function dialogFocusable(container){
+  if(!container || typeof container.querySelectorAll !== 'function') return [];
+  const nodes = container.querySelectorAll('a[href], button, input, select, textarea, [tabindex]');
+  const out = [];
+  if(nodes && typeof nodes.forEach === 'function'){
+    nodes.forEach(el => {
+      if(!el || el.disabled) return;
+      if(el.classList && el.classList.contains('hidden')) return;
+      const ti = typeof el.getAttribute === 'function' ? el.getAttribute('tabindex') : null;
+      if(ti !== null && Number(ti) < -1) return;
+      out.push(el);
+    });
+  }
+  return out;
+}
+function trapDialogTab(event, container){
+  if(!event || event.key !== 'Tab' || !container) return false;
+  const items = dialogFocusable(container);
+  if(!items.length) return true;
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  const idx = items.indexOf(active);
+  let next;
+  if(event.shiftKey) next = idx <= 0 ? items[items.length - 1] : items[idx - 1];
+  else next = (idx < 0 || idx === items.length - 1) ? items[0] : items[idx + 1];
+  if(typeof event.preventDefault === 'function') event.preventDefault();
+  focusEl(next);
+  return true;
+}
 function handleConciergePopupKeydown(event){
   if(event && event.key === 'Escape' && conciergePopupOpen){
     closeConciergePopup();
     return true;
+  }
+  if(event && event.key === 'Tab' && conciergePopupOpen){
+    return trapDialogTab(event, $('conciergePopup'));
   }
   return false;
 }
@@ -6043,6 +6453,9 @@ function closeAppStatusPanel(){
   renderAppCluster();
 }
 function handleAppClusterKeydown(event){
+  if(event && event.key === 'Tab' && appReportOpen){
+    return trapDialogTab(event, $('appReportPopup'));
+  }
   if(!event || event.key !== 'Escape') return false;
   if(appReportOpen){ closeAppReportPopup(); return true; }
   if(appStatusOpen){ closeAppStatusPanel(); focusEl($('appStatusBtn')); return true; }
@@ -6464,6 +6877,28 @@ function helpdeskInitialState(){
   if(!hubSessionToken) return 'unauthorized';
   return 'ready';
 }
+/* Balance freshness (HD-GUI-20261212-001 Change 3, 2026-12-12):
+   the moment the balance on screen was read, and whether a
+   reserve or release is in flight. The Your credits card and
+   booking step 2 both render them, so the two surfaces never
+   disagree silently. */
+let helpdeskBalanceAsOf = null;
+let helpdeskActPending = false;
+function getHelpDeskBalanceAsOf(){ return helpdeskBalanceAsOf; }
+function getHelpDeskActPending(){ return helpdeskActPending; }
+function helpdeskAsOfLabel(){
+  if(!helpdeskBalanceAsOf) return '';
+  const d = new Date(helpdeskBalanceAsOf);
+  if(Number.isNaN(d.getTime())) return '';
+  return `Balance as of ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+}
+function helpdeskFreshnessHtml(){
+  const bits = [];
+  const asof = helpdeskAsOfLabel();
+  if(asof) bits.push(`<p class="hd-asof">${esc(asof)}</p>`);
+  if(helpdeskActPending || helpdeskPending) bits.push('<p class="hd-pending">Update pending…</p>');
+  return bits.join('');
+}
 function getHelpDeskState(){ return helpdeskStateName; }
 function getHelpDeskBalance(){ return helpdeskBalanceData; }
 function getHelpDeskHistory(){ return helpdeskHistoryData; }
@@ -6483,10 +6918,10 @@ function renderHelpDeskBuckets(balance){
      tenant's payload still carries the bucket at zero, and
      rendering the block for them would show a "0 of 4" line for
      an allowance they do not have. */
-  let html = prem.assigned === true ? `<div class="hd-bucket premium"><div class="hd-bucket-head"><strong>${esc(prem.label || 'Help Desk Premium')}</strong><span class="badge gold">Separate allowance</span></div><p>${prem.available != null ? prem.available : 0} of ${prem.monthlyAllowance != null ? prem.monthlyAllowance : 4} call credits remain for ${esc(serviceMonthLabel(prem.serviceMonth))}.</p><p class="quiet">This allowance resets each service month and never rolls over. It is kept separate from every other credit balance.</p>${prem.expiresAt ? `<p class="quiet">This service month ends ${esc(String(prem.expiresAt).slice(0, 10))}; unused Premium calls expire then.</p>` : ''}</div>` : '';
+  let html = prem.assigned === true ? `<div class="hd-bucket premium"><div class="hd-bucket-head"><strong>${esc(prem.label || 'Help Desk Premium')}</strong><span class="hd-tag gold">Premium</span><span class="badge gold">Separate allowance</span></div><p>${prem.available != null ? prem.available : 0} of ${prem.monthlyAllowance != null ? prem.monthlyAllowance : 4} call credits remain for ${esc(serviceMonthLabel(prem.serviceMonth))}.</p><p class="quiet">This allowance resets each service month and never rolls over. It is kept separate from every other credit balance.</p>${prem.expiresAt ? `<p class="quiet">This service month ends ${esc(String(prem.expiresAt).slice(0, 10))}; unused Premium calls expire then.</p>` : ''}</div>` : '';
   const row = (label, bucket, meta) => {
     const avail = bucket && bucket.available != null ? bucket.available : 0;
-    const held = bucket && bucket.held ? `, ${bucket.held} on hold` : '';
+    const held = bucket && bucket.held ? ` <span class="hd-tag">On hold ${bucket.held}</span>` : '';
     return `<div class="hd-bucket"><strong>${label}</strong><span>${avail} available${held}</span>${meta ? `<span class="hd-meta">${esc(meta)}</span>` : ''}</div>`;
   };
   const expiryMeta = (bucket) => (bucket && bucket.nextExpiresAt ? `Next expiry ${String(bucket.nextExpiresAt).slice(0, 10)}` : '');
@@ -6504,6 +6939,7 @@ function renderHelpDeskBuckets(balance){
   }
   html += `<p class="quiet">Total available: ${balance.totalAvailable != null ? balance.totalAvailable : 0} credits${balance.totalHeld ? `, ${balance.totalHeld} on hold` : ''}.</p>`;
   if(balance.overdraftOutstanding > 0) html += `<p class="quiet">An emergency overdraft of ${balance.overdraftOutstanding} credit${balance.overdraftOutstanding === 1 ? '' : 's'} is outstanding. New credits repay it first.</p>`;
+  html += helpdeskFreshnessHtml();
   return html;
 }
 function renderHelpDeskHistory(entries){
@@ -6511,13 +6947,20 @@ function renderHelpDeskHistory(entries){
   if(!entries.length) return '<p class="quiet">No credit activity yet.</p>';
   return entries.map(e => `<div class="hd-entry"><b>${esc(e.explanation || e.kind || 'Entry')}</b><span>${esc(String(e.effectiveAt || '').slice(0, 10))}</span></div>`).join('');
 }
-/* The credit rules in one short paragraph (simplified flow
-   standard, 2026-12-10): the standing DEC-0056 wording, in the
-   client's own terms. */
-const HELPDESK_RULES_TEXT = 'How credits work: 1 credit books a standard call of up to 30 minutes; 2 credits book an extended call of up to 60 minutes. Your credits are held when you book and used when the call happens. Cancel or reschedule free up to 4 business hours before your session; inside that window, or if you do not show, the held credits are used. Purchased and granted credits expire 12 months after they are added. If a session is about a verified HaydenWorks defect, it is on us: the credits come back in full.';
+/* The credit rules (DEC-0182 as amended by HD-GUI-20261212-001,
+   2026-12-12): no standing rules paragraph on the glance screen.
+   Each rule surfaces at the moment it governs: the free-cancel
+   window at cancel and reschedule, the shortfall terms at
+   booking step 2, the emergency overdraft note on emergency
+   session kinds only. Credit expiry already surfaces per bucket
+   in the balance render (the Next expiry lines). The session
+   lengths and hold mechanics ride the step copy itself. */
+const HELPDESK_RULE_CANCEL = 'Cancel or reschedule free up to 4 business hours before your session; inside that window, or if you do not show, the held credits are used.';
+const HELPDESK_RULE_SHORTFALL = 'A shortfall means the credits this session holds are more than your available balance, so the session cannot book yet. Add credits and you can pick your time right here.';
+const HELPDESK_RULE_OVERDRAFT = 'If your balance runs short, an emergency session can use the one-credit emergency overdraft; new credits repay it first.';
 function helpdeskCardsHtml(){
   helpdeskStateName = checkoutReturnState(currentCheckoutSearch()) || helpdeskInitialState();
-  return `<article class="card"><h2>Your credits</h2><p class="concierge-status" id="helpdeskStatus" data-helpdesk-state="${helpdeskStateName}">${esc(HELPDESK_STATE_MESSAGES[helpdeskStateName])}</p><div id="helpdeskBuckets">${renderHelpDeskBuckets(null)}</div><div class="screen-actions"><button class="btn ghost" type="button" data-helpdesk-load="1">Check credit balance</button></div>${purchaseControlState().enabled ? `<div class="hd-purchase"><h3>Buy more credits</h3>${purchaseOptionsHtml()}</div>` : ''}<p class="hd-rules">${esc(HELPDESK_RULES_TEXT)}</p></article><article class="card"><h2>Credit history</h2><div id="helpdeskHistoryList">${renderHelpDeskHistory(null)}</div></article><article class="card"><h2>Concierge sessions</h2><p>Your past concierge messages and how each was resolved.</p><p class="concierge-status" data-concierge-sessions-status="1">${esc(CONCIERGE_SESSIONS_STATE_MESSAGES[conciergeSessionsInitialState()])}</p><div class="screen-actions"><button class="btn ghost" type="button" data-concierge-sessions-load="1">View concierge sessions</button></div><div data-concierge-sessions-list="1"></div><div data-concierge-session-detail="1"></div></article>`;
+  return `<article class="card"><h2>Your credits</h2><p class="concierge-status" id="helpdeskStatus" data-helpdesk-state="${helpdeskStateName}">${esc(HELPDESK_STATE_MESSAGES[helpdeskStateName])}</p><div id="helpdeskBuckets">${renderHelpDeskBuckets(null)}</div><div class="screen-actions"><button class="btn ghost" type="button" data-helpdesk-load="1">Check credit balance</button></div>${purchaseControlState().enabled ? `<div class="hd-purchase"><h3>Buy more credits</h3>${purchaseOptionsHtml()}</div>` : ''}</article><article class="card"><h2>Credit history</h2><div id="helpdeskHistoryList">${renderHelpDeskHistory(null)}</div></article><article class="card"><h2>Concierge sessions</h2><p>Your past concierge messages and how each was resolved.</p><p class="concierge-status" data-concierge-sessions-status="1">${esc(CONCIERGE_SESSIONS_STATE_MESSAGES[conciergeSessionsInitialState()])}</p><div class="screen-actions"><button class="btn ghost" type="button" data-concierge-sessions-load="1">View concierge sessions</button></div><div data-concierge-sessions-list="1"></div><div data-concierge-session-detail="1"></div></article>`;
 }
 function renderHelpDeskStatus(){
   const el = $('helpdeskStatus');
@@ -6543,6 +6986,8 @@ function setHelpDeskState(name){
    loads the new tenant's own record from the function. */
 function resetHelpDeskState(){
   helpdeskBalanceData = null;
+  helpdeskBalanceAsOf = null;
+  helpdeskActPending = false;
   helpdeskHistoryData = null;
   helpdeskBookingsData = null;
   helpdeskBookingsStateName = 'idle';
@@ -6559,6 +7004,7 @@ async function loadHelpDesk(fetchFn){
   if(hubDemoMode){
     helpdeskBalanceData = demoHelpDeskBalance();
     helpdeskHistoryData = demoHelpDeskHistory();
+    helpdeskBalanceAsOf = new Date().toISOString();
     helpdeskDataTenant = activeTenantSlug();
     setHelpDeskState('loaded');
     return helpdeskStateName;
@@ -6604,6 +7050,7 @@ async function loadHelpDesk(fetchFn){
   if(outcome === 'loaded'){
     helpdeskBalanceData = loadedBalance;
     helpdeskHistoryData = loadedHistory;
+    helpdeskBalanceAsOf = new Date().toISOString();
     helpdeskDataTenant = slugAtStart;
   }
   setHelpDeskState(outcome);
@@ -6726,8 +7173,8 @@ function renderHelpDeskNextSession(){
   return msg + upcoming.map(b => {
     const armed = helpdeskCancelArmedId === b.bookingId;
     const late = !!(b.cancelPreview && b.cancelPreview.withinFreeWindow === false);
-    const confirmHtml = armed ? `<div class="hd-cancel-confirm"><p>${late ? `This session starts in under 4 business hours, so cancelling now uses the ${b.credits} credit${b.credits === 1 ? '' : 's'} held for it.` : `Cancel this session? The ${b.credits} credit${b.credits === 1 ? '' : 's'} held for it go back to your balance.`}</p><div class="screen-actions"><button class="btn small primary" type="button" data-hd-cancel-yes="${esc(b.bookingId)}">Yes, cancel it</button><button class="btn small ghost" type="button" data-hd-cancel-no="1">Keep it</button></div></div>` : '';
-    return `<div class="hd-booking"><div class="hd-booking-main"><strong>${esc(helpdeskKindLabel(b.sessionKind))}</strong><span>${esc(helpdeskWhenLabel(b.scheduledFor))}</span><span class="hd-meta">${b.credits} credit${b.credits === 1 ? '' : 's'} held</span></div><div class="screen-actions"><button class="btn small" type="button" data-hd-reschedule="${esc(b.bookingId)}">Reschedule</button><button class="btn small ghost" type="button" data-hd-cancel="${esc(b.bookingId)}">Cancel</button></div>${confirmHtml}</div>`;
+    const confirmHtml = armed ? `<div class="hd-cancel-confirm"><p>${late ? `This session starts in under 4 business hours, so cancelling now uses the ${b.credits} credit${b.credits === 1 ? '' : 's'} held for it.` : `Cancel this session? It is more than 4 business hours before it starts, so the ${b.credits} credit${b.credits === 1 ? '' : 's'} held for it go back to your balance.`}</p><div class="screen-actions"><button class="btn small primary" type="button" data-hd-cancel-yes="${esc(b.bookingId)}">Yes, cancel it</button><button class="btn small ghost" type="button" data-hd-cancel-no="1">Keep it</button></div></div>` : '';
+    return `<div class="hd-booking"><div class="hd-booking-main"><strong>${esc(helpdeskKindLabel(b.sessionKind))}</strong><span>${esc(helpdeskWhenLabel(b.scheduledFor))}</span><span class="hd-meta">${b.credits} credit${b.credits === 1 ? '' : 's'} held</span> <span class="hd-tag">On hold</span></div><div class="screen-actions"><button class="btn small" type="button" data-hd-reschedule="${esc(b.bookingId)}">Reschedule</button><button class="btn small ghost" type="button" data-hd-cancel="${esc(b.bookingId)}">Cancel</button></div>${confirmHtml}</div>`;
   }).join('');
 }
 function renderHelpDeskNextSessionInto(){
@@ -6746,7 +7193,7 @@ function helpdeskStep1Html(flow){
   const choice = (c) => `<button class="hd-kind${flow.kind === c.kind ? ' selected' : ''}" type="button" data-hd-kind="${c.kind}"><strong>${esc(c.label)}</strong><span>${esc(c.detail)} · ${c.cost} credit${c.cost === 1 ? '' : 's'}</span></button>`;
   const main = HELPDESK_KIND_CHOICES.filter(c => !c.emergency).map(choice).join('');
   const emg = HELPDESK_KIND_CHOICES.filter(c => c.emergency).map(choice).join('');
-  return `<div class="hd-step"><h3>Step 1: What do you need?</h3><div class="hd-kinds">${main}</div><div class="hd-kinds">${emg}</div><p class="quiet">Emergency sessions get scheduling-queue priority inside business hours.</p><div class="hd-intake"><label class="quiet" for="hdIntakePurpose">What is this session for?</label><input id="hdIntakePurpose" type="text" value="${esc(flow.intake.purpose)}"><label class="quiet" for="hdIntakeRelated">Which brand or system does this relate to?</label><input id="hdIntakeRelated" type="text" value="${esc(flow.intake.relatedTo)}"><label class="quiet" for="hdIntakeDescription">Describe what you need help with</label><textarea id="hdIntakeDescription" rows="3">${esc(flow.intake.description)}</textarea><label class="quiet" for="hdIntakePriority">Priority</label><select id="hdIntakePriority"><option value="1"${flow.intake.priority === 1 ? ' selected' : ''}>Highest</option><option value="2"${flow.intake.priority === 2 ? ' selected' : ''}>Normal</option><option value="3"${flow.intake.priority === 3 ? ' selected' : ''}>Low</option></select></div>${flow.message ? `<p class="hd-flow-msg">${esc(flow.message)}</p>` : ''}<div class="screen-actions"><button class="btn primary" type="button" data-hd-to-step2="1">Pick a time</button></div></div>`;
+  return `<div class="hd-step"><h3>Step 1: What do you need?</h3><div class="hd-kinds">${main}</div><div class="hd-kinds">${emg}</div><p class="quiet">Emergency sessions get scheduling-queue priority inside business hours. ${esc(HELPDESK_RULE_OVERDRAFT)}</p><div class="hd-intake"><label class="quiet" for="hdIntakePurpose">What is this session for?</label><input id="hdIntakePurpose" type="text" value="${esc(flow.intake.purpose)}"><label class="quiet" for="hdIntakeRelated">Which brand or system does this relate to?</label><input id="hdIntakeRelated" type="text" value="${esc(flow.intake.relatedTo)}"><label class="quiet" for="hdIntakeDescription">Describe what you need help with</label><textarea id="hdIntakeDescription" rows="3">${esc(flow.intake.description)}</textarea><label class="quiet" for="hdIntakePriority">Priority</label><select id="hdIntakePriority"><option value="1"${flow.intake.priority === 1 ? ' selected' : ''}>Highest</option><option value="2"${flow.intake.priority === 2 ? ' selected' : ''}>Normal</option><option value="3"${flow.intake.priority === 3 ? ' selected' : ''}>Low</option></select></div>${flow.message ? `<p class="hd-flow-msg">${esc(flow.message)}</p>` : ''}<div class="screen-actions"><button class="btn primary" type="button" data-hd-to-step2="1">Pick a time</button></div></div>`;
 }
 function helpdeskShortfallHtml(flow){
   const cost = helpdeskKindCost(flow.kind);
@@ -6755,13 +7202,13 @@ function helpdeskShortfallHtml(flow){
   const purchase = purchaseConfig();
   const packs = (Array.isArray(purchase.options) ? purchase.options : []).filter(o => o.kind === 'pack');
   const rows = packs.map(o => `<div class="hd-purchase-row"><span>${esc(o.label || o.id || 'Credits')}</span><span>${esc(formatPrice(o.price_cents))}</span></div>`).join('');
-  return `<div class="hd-shortfall"><p>This session holds ${cost} credit${cost === 1 ? '' : 's'} and you have ${have}. Add credits and you can pick your time right here.</p>${rows}<p class="quiet">To add credits today, tell us which pack you want and we will record your purchase and confirm by email. The Concierge button in the corner is the fastest way to tell us.</p></div>`;
+  return `<div class="hd-shortfall"><p class="hd-shortfall-label"><span class="hd-tag gold">Shortfall</span></p><p>This session holds ${cost} credit${cost === 1 ? '' : 's'} and you have ${have}. Add credits and you can pick your time right here.</p><p class="quiet">${esc(HELPDESK_RULE_SHORTFALL)}</p>${rows}<p class="quiet">To add credits today, tell us which pack you want and we will record your purchase and confirm by email. The Concierge button in the corner is the fastest way to tell us.</p></div>`;
 }
 function helpdeskStep2Html(flow){
   const cost = helpdeskKindCost(flow.kind);
   const bal = helpdeskBalanceData;
   const balLine = flow.mode === 'reschedule'
-    ? `<p class="hd-balance-line">Your ${cost} held credit${cost === 1 ? '' : 's'} carry across to the new time.</p>`
+    ? `<p class="hd-balance-line">Your ${cost} held credit${cost === 1 ? '' : 's'} carry across to the new time.</p><p class="quiet">${esc(HELPDESK_RULE_CANCEL)}</p>`
     : bal && bal.totalAvailable != null
       ? `<p class="hd-balance-line">You have ${bal.totalAvailable} credit${bal.totalAvailable === 1 ? '' : 's'}; this session holds ${cost}.</p>`
       : '<p class="hd-balance-line">Loading your balance.</p>';
@@ -6783,8 +7230,8 @@ function helpdeskStep2Html(flow){
     }
     body = [...groups.entries()].map(([day, slots]) => `<p class="hd-slot-day">${esc(day)}</p><div class="hd-slot-row">${slots.map(s => `<button class="hd-slot${flow.slot === s.startTime ? ' selected' : ''}" type="button" data-hd-slot="${esc(s.startTime)}">${esc(helpdeskTimeLabel(s.startTime))}</button>`).join('')}</div>`).join('');
   }
-  const emgNote = flow.mode !== 'reschedule' && helpdeskIsEmergency(flow.kind) ? '<p class="quiet">If your balance runs short, an emergency session can use the one-credit emergency overdraft.</p>' : '';
-  return `<div class="hd-step"><h3>Step 2: Pick a time</h3>${balLine}${emgNote}${body}<div class="screen-actions"><button class="btn ghost" type="button" data-hd-back-step1="1">Back</button></div></div>`;
+  const emgNote = flow.mode !== 'reschedule' && helpdeskIsEmergency(flow.kind) ? `<p class="quiet">${esc(HELPDESK_RULE_OVERDRAFT)}</p>` : '';
+  return `<div class="hd-step"><h3>Step 2: Pick a time</h3>${balLine}${helpdeskFreshnessHtml()}${emgNote}${body}<div class="screen-actions"><button class="btn ghost" type="button" data-hd-back-step1="1">Back</button></div></div>`;
 }
 function helpdeskStep3Html(flow){
   const cost = helpdeskKindCost(flow.kind);
@@ -6887,6 +7334,28 @@ async function submitHelpDeskBooking(fetchFn){
   flow.pending = true;
   flow.message = '';
   renderHelpDeskFlowInto();
+  /* Optimistic hold (HD-GUI-20261212-001 Change 2, 2026-12-12):
+     the held credit visibly moves into the reservation at once:
+     the balance line drops and the on-hold total rises before
+     the booking act answers, under the plain pending state. The
+     snapshot restores the exact prior balance if the act does
+     not land; the per-bucket draw stays the server's to plan and
+     reconciles on the reload that follows a landed booking.
+     Reschedules carry their credits across, so only the pending
+     state applies there. */
+  const isMoveEarly = flow.mode === 'reschedule';
+  let balanceSnapshot = null;
+  if(!isMoveEarly && helpdeskBalanceData && helpdeskBalanceData.totalAvailable != null){
+    balanceSnapshot = helpdeskBalanceData;
+    const cost = helpdeskKindCost(flow.kind);
+    helpdeskBalanceData = {
+      ...helpdeskBalanceData,
+      totalAvailable: helpdeskBalanceData.totalAvailable - cost,
+      totalHeld: (helpdeskBalanceData.totalHeld || 0) + cost,
+    };
+  }
+  helpdeskActPending = true;
+  renderHelpDeskStatus();
   let outcome = 'failure';
   try{
     const cfg = authConfig();
@@ -6902,6 +7371,7 @@ async function submitHelpDeskBooking(fetchFn){
     try{ body = await res.json(); }catch(e){ body = {}; }
     if(res.status === 200 || res.status === 201){
       outcome = 'booked';
+      balanceSnapshot = null;
       const cost = helpdeskKindCost(flow.kind);
       helpdeskActMessage = isMove
         ? 'Moved. Your session now shows the new time above.'
@@ -6915,7 +7385,14 @@ async function submitHelpDeskBooking(fetchFn){
   }catch(e){
     flow.message = 'That booking did not go through. Nothing was held. Try again.';
   }
+  if(balanceSnapshot){
+    /* Rollback: the optimistic hold never landed, so the exact
+       prior balance returns. */
+    helpdeskBalanceData = balanceSnapshot;
+  }
+  helpdeskActPending = false;
   flow.pending = false;
+  renderHelpDeskStatus();
   renderHelpDeskFlowInto();
   renderHelpDeskNextSessionInto();
   return outcome;
@@ -6925,6 +7402,26 @@ async function cancelHelpDeskBooking(bookingId, fetchFn){
   if(!hubSessionToken){ helpdeskActMessage = 'Secure access is not active, so this cancel cannot be recorded.'; renderHelpDeskNextSessionInto(); return 'unauthorized'; }
   const doFetch = fetchFn || (typeof window !== 'undefined' ? window.fetch : null);
   if(!doFetch){ helpdeskActMessage = 'That cancel did not go through. Nothing changed. Try again.'; renderHelpDeskNextSessionInto(); return 'failure'; }
+  /* Optimistic release (HD-GUI-20261212-001 Changes 2 and 3):
+     the session leaves the list and its held credits return to
+     the balance at once (a late cancel's credits are used, per
+     its preview, so only the hold drops there), under the plain
+     pending state. The snapshots restore both surfaces whole if
+     the act does not land. */
+  const cancelSnapshot = { balance: helpdeskBalanceData, bookings: helpdeskBookingsData };
+  const cancelTarget = (helpdeskBookingsData || []).find(b => b && b.bookingId === bookingId);
+  if(cancelTarget && helpdeskBalanceData && helpdeskBalanceData.totalAvailable != null){
+    const late = !!(cancelTarget.cancelPreview && cancelTarget.cancelPreview.withinFreeWindow === false);
+    helpdeskBalanceData = {
+      ...helpdeskBalanceData,
+      totalAvailable: late ? helpdeskBalanceData.totalAvailable : helpdeskBalanceData.totalAvailable + (cancelTarget.credits || 0),
+      totalHeld: Math.max(0, (helpdeskBalanceData.totalHeld || 0) - (cancelTarget.credits || 0)),
+    };
+    helpdeskBookingsData = (helpdeskBookingsData || []).filter(b => b !== cancelTarget);
+  }
+  helpdeskActPending = true;
+  renderHelpDeskStatus();
+  renderHelpDeskNextSessionInto();
   let outcome = 'failure';
   try{
     const cfg = authConfig();
@@ -6932,6 +7429,7 @@ async function cancelHelpDeskBooking(bookingId, fetchFn){
     let body = {};
     try{ body = await res.json(); }catch(e){ body = {}; }
     if(res.status === 200){
+      helpdeskActPending = false;
       outcome = body.outcome || 'cancelled';
       helpdeskActMessage = body.outcome === 'cancelled_late'
         ? `Cancelled. The ${body.creditsUsed} credit${body.creditsUsed === 1 ? '' : 's'} held for it were used, per the late-cancel rule.`
@@ -6944,6 +7442,12 @@ async function cancelHelpDeskBooking(bookingId, fetchFn){
     }
   }catch(e){
     helpdeskActMessage = 'That cancel did not go through. Nothing changed. Try again.';
+  }
+  if(outcome === 'failure'){
+    helpdeskBalanceData = cancelSnapshot.balance;
+    helpdeskBookingsData = cancelSnapshot.bookings;
+    helpdeskActPending = false;
+    renderHelpDeskStatus();
   }
   renderHelpDeskNextSessionInto();
   return outcome;
@@ -6963,59 +7467,12 @@ function startHelpDeskReschedule(bookingId){
 }
 
 function setupHelloPhysics(){
-  const scene = $('scene-hello');
-  const obj = $('helloObject');
-  if(!scene || !obj){ scheduleHello(INTRO_UNTOUCHED_MS); return; }
-  let state = {active:false, initialized:false, x:0, y:0, vx:0, vy:0, rot:0, vr:0, last:0, raf:0};
-  function apply(){ obj.style.transform = `translate3d(${state.x}px, ${state.y}px, 0) rotate(${state.rot}deg)`; }
-  function initialize(){
-    const sr = scene.getBoundingClientRect();
-    const r = obj.getBoundingClientRect();
-    state.x = r.left - sr.left; state.y = r.top - sr.top;
-    obj.style.left = '0px'; obj.style.top = '0px'; obj.style.transform = `translate3d(${state.x}px, ${state.y}px, 0)`;
-    state.initialized = true; scene.classList.add('physics-on');
-  }
-  function tick(ts){
-    if(!state.active) return;
-    if(!state.last) state.last = ts;
-    const dt = Math.min((ts - state.last) / 1000, 0.034);
-    state.last = ts;
-    const sr = scene.getBoundingClientRect();
-    const r = obj.getBoundingClientRect();
-    const w = r.width, h = r.height;
-    const maxX = Math.max(0, sr.width - w);
-    const maxY = Math.max(0, sr.height - h);
-    state.vy += 1500 * dt;
-    state.x += state.vx * dt;
-    state.y += state.vy * dt;
-    state.rot += state.vr * dt;
-    const bounce = 0.66;
-    if(state.x < 0){ state.x = 0; state.vx = Math.abs(state.vx) * bounce; state.vr *= .88; }
-    if(state.x > maxX){ state.x = maxX; state.vx = -Math.abs(state.vx) * bounce; state.vr *= .88; }
-    if(state.y < 0){ state.y = 0; state.vy = Math.abs(state.vy) * bounce; }
-    if(state.y > maxY){ state.y = maxY; state.vy = -Math.abs(state.vy) * bounce; state.vx *= .965; state.vr *= .93; }
-    state.vx *= .996; state.vr *= .997;
-    apply();
-    state.raf = requestAnimationFrame(tick);
-  }
-  function activate(ev){
-    ev.preventDefault();
-    scheduleHello(INTRO_POST_TAP_MS);
-    setStatus('Hello is live. Secure access will open after a short pause.');
-    if(reduceMotion){ return; }
-    if(!state.initialized) initialize();
-    const sr = scene.getBoundingClientRect();
-    const r = obj.getBoundingClientRect();
-    const cx = r.left + r.width/2;
-    const clientX = ev.clientX || cx;
-    const nudge = Math.max(-360, Math.min(360, (clientX - cx) * 3));
-    state.vx += nudge + (Math.random() * 180 - 90);
-    state.vy = -720 - Math.random() * 180;
-    state.vr += (Math.random() > .5 ? 1 : -1) * (160 + Math.random() * 220);
-    if(!state.active){ state.active = true; state.last = 0; state.raf = requestAnimationFrame(tick); }
-  }
-  obj.addEventListener('pointerdown', activate);
-  obj.addEventListener('keydown', ev => { if(ev.key === 'Enter' || ev.key === ' '){ activate(ev); } });
+  /* Hello restraint (RES-0001 Phase 2, 2026-12-12): the intro
+     physics interaction is retired. The Hello veil is the
+     state-load cover only: it shows, then yields to Secure
+     Access on the standing untouched timer. No tap-to-play, no
+     physics. (The function's name is the boot hook's; the
+     behavior it names is gone on purpose.) */
   scheduleHello(INTRO_UNTOUCHED_MS);
 }
 function scheduleHello(ms){
@@ -7023,6 +7480,7 @@ function scheduleHello(ms){
   helloTimer = setTimeout(()=>showScene('scene-access'), ms);
 }
 function boot(){
+  themeInit();
   renderBase();
   setupHelloPhysics();
   /* The generated journey road follows the rendered layout, so a
