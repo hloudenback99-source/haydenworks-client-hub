@@ -126,6 +126,15 @@ async function setThemeChoice(choice, fetchFn){
   const next = themeNormalize(choice);
   themeApply(next);
   themeMirrorWrite(next);
+  /* Keep the Settings snapshot in step: the post below lands
+     asynchronously and its completion re-renders the Settings
+     screen from hwfeedSettingsData, whose theme field was
+     captured when the screen opened. Without this sync the
+     re-render rebuilt the Appearance select from the stale
+     opening value, so the control showed the previous choice
+     while the applied (and persisted) theme was the new one
+     (live defect, 2026-12-12). */
+  if(hwfeedSettingsData) hwfeedSettingsData.theme = next;
   refreshConstellationHero();
   if(hubDemoMode) return { ok: true, demo: true };
   if(THEME_PROFILE_SYNC){
@@ -3581,7 +3590,7 @@ function settingsHtml(){
   if(d.loading){
     return `<div class="screen-grid"><article class="card"><h2>HWFeed</h2><p>Loading…</p></article></div><div class="screen-grid" style="margin-top:16px"><article class="card"><h2>Appearance</h2><p>Loading…</p></article></div><div class="screen-grid" style="margin-top:16px"><article class="card"><h2>Your achievements</h2><p>Loading…</p></article></div>`;
   }
-  const appearanceCard = `<article class="card"><h2>Appearance</h2><p>Choose how the hub looks. Your choice is saved to your profile and honored on every HaydenWorks app you sign into. System follows your device setting.</p><label class="quiet" for="themeSelect">Theme</label><select id="themeSelect" class="theme-select" data-theme-select aria-label="Theme">${[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}"${(d.theme || themeChoice) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></article>`;
+  const appearanceCard = `<article class="card"><h2>Appearance</h2><p>Choose how the hub looks. Your choice is saved to your profile and honored on every HaydenWorks app you sign into. System follows your device setting.</p><label class="quiet" for="themeSelect">Theme</label><select id="themeSelect" class="theme-select" data-theme-select aria-label="Theme">${[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}"${(themeChoice || d.theme) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></article>`;
   const feedCard = d.feedEnabled === null
     ? `<article class="card"><h2>HWFeed</h2><p>Your feed setting could not be loaded just now. Head back and try Settings again in a moment.</p></article>`
     : `<article class="card"><h2>HWFeed</h2><p>The HWFeed is the live stream of finished HaydenWorks activity: client milestones, new brands launching, and app updates as they ship.</p><p>${d.feedEnabled ? 'Your feed is on.' : 'Your feed is off. While it is off, the feed stays hidden in every HaydenWorks app, with no widget, pill, or tab, until you turn it back on here.'}</p><div class="screen-actions"><button class="btn" type="button" data-settings-feed-toggle="1">${d.feedEnabled ? 'Turn the feed off' : 'Turn the feed on'}</button></div></article>`;
