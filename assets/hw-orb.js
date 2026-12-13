@@ -58,6 +58,28 @@
    the supported case. The expanded mode's dimming scrim is an
    overlay, not backdrop, and still paints in both modes.
 
+   Fit and the living pass (library 1.3.0): options.fit selects
+   the field layout: 'contain' (the default, and the fallback
+   for any unknown value) sizes the field from the smaller
+   canvas dimension, as the library always has; 'cover' sizes
+   it from the larger dimension, so the constellation covers
+   the whole canvas and bleeds off the short edges. Every
+   geometry consumer (placement, hit-testing, the nested
+   model) reads the same fieldRadius(), so a dot you see is
+   the dot you can click in both modes. The rendering is
+   softened throughout: dots and the core carry gaussian-soft
+   rims from pre-rendered radial sprites (never a per-frame
+   filter blur, never shadowBlur in the frame path), every dot
+   wears a slight glow in its own state color whose pulse runs
+   faster and deeper toward the hot bands, the band tints are
+   feathered radial gradients breathing as one slow system,
+   and the core itself breathes: a slow inhale/exhale whose
+   glow swells on the inhale, deepening and quickening while
+   floor activity (recent events, volume) is fresh, settling
+   back as the floor quiets. Reduced motion stills every
+   pulse; the static frame keeps the soft edges and a fixed
+   gentle glow.
+
    Loading: a plain script tag sets window.HWOrb; in Node the
    same guard fills module.exports under CommonJS, and the repo's
    suites (ESM packages) evaluate the file in a vm context and
@@ -127,6 +149,25 @@
     COMET_FIRST_S: 8,          /* no comets before this age */
     COMET_GAP_MIN_S: 7, COMET_GAP_MAX_S: 15,
     COMET_LIFE_S: 1.6, COMET_ALPHA: 0.15,
+    /* The living pass (1.3.0): soft edges, per-dot glow, the
+       band pulse, and the breathing core. Anchor curves run
+       outermost (coldest) to innermost (hottest), sampled like
+       the other band curves. */
+    SOFT_DISC_SCALE: 1.7,      /* soft-rim sprite diameter, x body diameter */
+    GLOW_DIAMETER: 6.0,        /* per-dot glow sprite diameter, x dot radius */
+    GLOW_ALPHA: 0.48,          /* per-dot glow strength (before band halo and pulse) */
+    BAND_GLOW_PERIOD_ANCHORS: Object.freeze([8.0, 6.8, 5.7, 4.8, 4.0, 3.2]), /* glow pulse period, s */
+    BAND_GLOW_DEPTH_ANCHORS: Object.freeze([0.30, 0.35, 0.40, 0.46, 0.52, 0.58]), /* glow pulse depth */
+    BAND_TINT_ALPHA: 0.05,     /* band annulus tint peak alpha (feathered gradient) */
+    BAND_FEATHER_FRAC: 0.30,   /* band edge feather, x band width */
+    BAND_PULSE_PERIOD_S: 6.0,  /* the bands breathe as one system */
+    BAND_PULSE_DEPTH: 0.26,    /* band tint intensity oscillation depth */
+    BREATH_PERIOD_S: 4.4,      /* the core's breath at rest, s */
+    BREATH_PERIOD_ACTIVE_S: 3.0, /* the core's breath while the floor is active, s */
+    BREATH_DEPTH: 0.45,        /* core glow swell depth at rest */
+    BREATH_DEPTH_ACTIVE: 0.70, /* core glow swell depth while active */
+    BREATH_SWELL: 0.24,        /* core halo diameter swell across the breath */
+    ACTIVITY_WINDOW_S: 20,     /* a first-sight event keeps the floor active this long, s */
     /* The canonical HW state palette for this theme. A caller's
        state definitions override per state; a state that omits
        its color (or alpha) inherits the theme's entry here. */
@@ -165,6 +206,22 @@
     LABEL_SIZE: 11, SUBLABEL_SIZE: 10, LABEL_SPACING_PX: 2,
     FALLBACK_COLOR: '#8b98a8',
     COMETS_DEFAULT: false,
+    /* The living pass, corporate register: the glow stays
+       slight, the band pulse slower and shallower, the breath
+       slower and calmer than the vivid set. */
+    SOFT_DISC_SCALE: 1.5,
+    GLOW_DIAMETER: 5.0,
+    GLOW_ALPHA: 0.30,
+    BAND_GLOW_PERIOD_ANCHORS: Object.freeze([9.0, 7.6, 6.4, 5.4, 4.5, 3.6]),
+    BAND_GLOW_DEPTH_ANCHORS: Object.freeze([0.22, 0.27, 0.32, 0.38, 0.44, 0.50]),
+    BAND_TINT_ALPHA: 0.06,
+    BAND_PULSE_PERIOD_S: 7.0,
+    BAND_PULSE_DEPTH: 0.16,
+    BREATH_PERIOD_S: 4.8,
+    BREATH_PERIOD_ACTIVE_S: 3.4,
+    BREATH_DEPTH: 0.35,
+    BREATH_DEPTH_ACTIVE: 0.60,
+    BREATH_SWELL: 0.16,
     STATES: Object.freeze({
       staged: Object.freeze({ color: '#6fa8bf' }),
       approved: Object.freeze({ color: '#5da87c' }),
@@ -177,6 +234,15 @@
 
   var THEMES = Object.freeze({ business: BUSINESS, vivid: VIVID });
   var DEFAULTS = BUSINESS;
+
+  /* The soft-rim sprite profile (1.3.0): a radial gradient that
+     holds full strength through the body's heart, then falls
+     away gaussian-style to nothing at the sprite's edge. Dots
+     and cores blit it under their body disc at SOFT_DISC_SCALE
+     times the body diameter, so the visible rim feathers out
+     past the disc instead of ending on a hard circle. Stops are
+     [offset, alpha] pairs; shared by both themes. */
+  var SOFT_STOPS = Object.freeze([[0, 1], [0.55, 1], [0.78, 0.40], [1, 0]]);
 
   /* ---- Small utilities ---- */
 
@@ -307,6 +373,13 @@
        the header note); anything else resolves to 'painted'. */
     var backgroundMode = opts.background === 'transparent' ? 'transparent' : 'painted';
 
+    /* Fit (1.3.0): 'contain' sizes the field from the smaller
+       canvas dimension, as the library always has; 'cover'
+       sizes it from the larger, so the constellation covers
+       the whole canvas and bleeds off the short edges. Any
+       other value resolves to 'contain'. */
+    var fitMode = opts.fit === 'cover' ? 'cover' : 'contain';
+
     /* ---- Configuration ---- */
     var bandDefsIn = Array.isArray(opts.bands) && opts.bands.length ? opts.bands : [{ key: 'field', label: 'Field' }];
     var bandCount = bandDefsIn.length;
@@ -328,6 +401,8 @@
         brightness: typeof b.brightness === 'number' ? b.brightness : anchorAt(D.BAND_BRIGHT_ANCHORS, p),
         halo: typeof b.halo === 'number' ? b.halo : anchorAt(D.BAND_HALO_ANCHORS, p),
         speed: typeof b.speed === 'number' ? b.speed : anchorAt(D.BAND_SPEED_ANCHORS, p),
+        glowPeriod: typeof b.glowPeriod === 'number' ? b.glowPeriod : anchorAt(D.BAND_GLOW_PERIOD_ANCHORS, p),
+        glowDepth: typeof b.glowDepth === 'number' ? b.glowDepth : anchorAt(D.BAND_GLOW_DEPTH_ANCHORS, p),
       };
     });
     var bandIndexByKey = {};
@@ -356,6 +431,7 @@
 
     var coreOpt = opts.core || {};
     var coreColor = parseColor(coreOpt.color) || parseColor(D.CORE_COLOR);
+    var coreInkRGB = parseColor('#f4f7fd'); /* the core's bright heart, both themes */
     var coreLabel = typeof coreOpt.label === 'string' ? coreOpt.label : '';
     var coreSublabel = typeof coreOpt.sublabel === 'string' ? coreOpt.sublabel : '';
 
@@ -383,6 +459,7 @@
     var totalRecords = 0;
     var thinnedCount = 0;
     var volume = 0;
+    var lastEventAt = null;      /* library time of the most recent first-sight field event */
     var time = 0;                /* seconds, accumulated frame time */
     var seenEvents = {};         /* dedupe key -> true */
     var seenOrder = [];          /* FIFO for the dedupe cap */
@@ -392,7 +469,9 @@
 
     var cssW = 0, cssH = 0, dpr = 1;
     var bgCanvas = null;
+    var bandGradients = [];      /* band index -> feathered tint gradient, rebuilt on resize */
     var sprites = {};            /* color key -> glow sprite canvas */
+    var softSprites = {};        /* color key -> soft-rim sprite canvas */
 
     var rafId = null;
     var lastNow = null;
@@ -417,7 +496,14 @@
 
     /* ---- Geometry ---- */
     function center() { return { x: cssW / 2, y: cssH / 2 }; }
-    function fieldRadius() { return D.FIELD_FRAC * Math.min(cssW, cssH); }
+    /* The one layout input every consumer shares: placement,
+       hit-testing, docking, and the nested model all read this,
+       so 'cover' and 'contain' can never disagree about where
+       a dot is. */
+    function fieldRadius() {
+      var dim = fitMode === 'cover' ? Math.max(cssW, cssH) : Math.min(cssW, cssH);
+      return D.FIELD_FRAC * dim;
+    }
     function targetRadius(bandIdx, jitter) {
       var b = bands[bandIdx];
       return b.lo + (0.14 + 0.72 * jitter) * (b.hi - b.lo);
@@ -486,6 +572,20 @@
       }
       return base;
     }
+    /* The dot glow's pulse factor for this dot's band: a sine
+       between (1 - depth) and 1 at the band's own period, phased
+       per dot so the field never pulses in lockstep. The period
+       shortens and the depth grows toward the hot bands (the
+       BAND_GLOW anchors run outer to inner), so a booked dot's
+       glow visibly breathes faster than an archived one's.
+       Reduced motion parks the factor at its midpoint: a fixed
+       gentle glow, no oscillation. */
+    function glowPulseFor(d) {
+      var band = bands[d.band];
+      if (reduced) return 1 - band.glowDepth / 2;
+      var wave = 0.5 + 0.5 * Math.sin(TAU * time / band.glowPeriod + d.twPhase);
+      return (1 - band.glowDepth) + band.glowDepth * wave;
+    }
     function dotRender(d) {
       var base = baseColor(d);
       var band = bands[d.band];
@@ -497,6 +597,7 @@
         alpha: a,
         radius: d.size * band.sizeScale * ((1 - D.TWINKLE_RADIUS_AMP) + D.TWINKLE_RADIUS_AMP * tw) * (1 + 1.6 * d.flare),
         flare: d.flare, band: d.band,
+        glow: glowPulseFor(d),
       };
     }
 
@@ -597,6 +698,11 @@
         var key = rid + '|' + String(ev.type || '') + '|' + String(ev.at || '');
         if (seenEvents[key]) return;
         seenEvents[key] = true;
+        /* A first-sight event is floor activity: it wakes the
+           core's breath (see coreIntensity) for the activity
+           window. Re-sends of the same event do not count,
+           which is what the dedupe above guarantees. */
+        lastEventAt = time;
         seenOrder.push(key);
         if (seenOrder.length > D.SEEN_EVENTS_CAP) {
           var old = seenOrder.shift();
@@ -911,6 +1017,29 @@
       sprites[key] = c;
       return c;
     }
+    /* The soft-rim sprite: a radial disc that holds full
+       strength through its heart and falls away gaussian-style
+       to its edge (SOFT_STOPS). Blitted under a dot or core body
+       at SOFT_DISC_SCALE times the body diameter, it feathers
+       the body's rim into the field. Pre-rendered once per
+       color, like the glow sprite: no blur ever runs in the
+       frame path. */
+    function softSprite(rgb) {
+      var key = Math.round(rgb.r * 255) + ',' + Math.round(rgb.g * 255) + ',' + Math.round(rgb.b * 255);
+      if (softSprites[key]) return softSprites[key];
+      var c = createCanvasFn(256, 256);
+      if (!c) return null;
+      var g = c.getContext('2d');
+      if (!g) return null;
+      var grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+      for (var i = 0; i < SOFT_STOPS.length; i++) {
+        grad.addColorStop(SOFT_STOPS[i][0], rgba(rgb, SOFT_STOPS[i][1]));
+      }
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 256, 256);
+      softSprites[key] = c;
+      return c;
+    }
     function blit(sprite, x, y, diameter, alpha) {
       if (!sprite || !(diameter > 0)) return;
       ctx.save();
@@ -931,7 +1060,7 @@
       var g = bg.getContext('2d');
       if (!g) return;
       var cx = w / 2, cy = h / 2;
-      var R = D.FIELD_FRAC * Math.min(w, h);
+      var R = D.FIELD_FRAC * (fitMode === 'cover' ? Math.max(w, h) : Math.min(w, h));
       g.fillStyle = D.BG_BASE;
       g.fillRect(0, 0, w, h);
       /* Soft color washes: cyan left, purple right, additive. */
@@ -980,23 +1109,65 @@
     }
 
     /* ---- Rendering ---- */
-    function drawBands() {
+    /* The band tints as feathered radial gradients, built once
+       per resize: each band's tint rises from nothing at its
+       inner edge, holds across the annulus, and falls away past
+       its outer edge (the feather runs BAND_FEATHER_FRAC of the
+       band's width on each side), so no band edge is a hard
+       circle. The gradients depend only on the layout, never on
+       the frame, which keeps the per-frame cost at one fill per
+       band. */
+    function bandTintColor(i) {
+      for (var s = 0; s < stateOrder.length; s++) {
+        if (stateDefs[stateOrder[s]].band === i) return stateDefs[stateOrder[s]].color;
+      }
+      return fallbackRGB;
+    }
+    function buildBandGradients() {
+      bandGradients = [];
+      if (!cssW || !cssH) return;
       var c = center(), R = fieldRadius();
       for (var i = 0; i < bands.length; i++) {
         var b = bands[i];
-        /* A whisper of the band's own first state color across
-           its annulus. */
-        var tint = null;
-        for (var s = 0; s < stateOrder.length; s++) {
-          if (stateDefs[stateOrder[s]].band === i) { tint = stateDefs[stateOrder[s]].color; break; }
-        }
-        if (!tint) tint = fallbackRGB;
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, (b.lo + b.hi) / 2 * R, 0, TAU);
-        ctx.strokeStyle = rgba(tint, 0.045);
-        ctx.lineWidth = (b.hi - b.lo) * R;
-        ctx.stroke();
+        var tint = bandTintColor(i);
+        var feather = (b.hi - b.lo) * R * D.BAND_FEATHER_FRAC;
+        var outer = b.hi * R + feather;
+        if (!(outer > 0) || typeof ctx.createRadialGradient !== 'function') { bandGradients.push(null); continue; }
+        var grad = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, outer);
+        if (!grad) { bandGradients.push(null); continue; }
+        var a = D.BAND_TINT_ALPHA;
+        grad.addColorStop(0, rgba(tint, 0));
+        grad.addColorStop(clamp((b.lo * R - feather) / outer, 0, 1), rgba(tint, 0));
+        grad.addColorStop(clamp((b.lo * R + feather * 0.4) / outer, 0, 1), rgba(tint, a));
+        grad.addColorStop(clamp((b.hi * R - feather * 0.4) / outer, 0, 1), rgba(tint, a));
+        grad.addColorStop(1, rgba(tint, 0));
+        bandGradients.push(grad);
       }
+    }
+    /* The bands breathe as one system: a slow sine swells the
+       tint intensity up and lets it settle, period
+       BAND_PULSE_PERIOD_S, depth BAND_PULSE_DEPTH. Reduced
+       motion parks the pulse at its midpoint. */
+    function bandPulse() {
+      if (reduced) return 1 - D.BAND_PULSE_DEPTH / 2;
+      var wave = 0.5 + 0.5 * Math.sin(TAU * time / D.BAND_PULSE_PERIOD_S);
+      return (1 - D.BAND_PULSE_DEPTH) + D.BAND_PULSE_DEPTH * wave;
+    }
+
+    function drawBands() {
+      var c = center(), R = fieldRadius();
+      ctx.save();
+      ctx.globalAlpha = clamp(bandPulse() * ctx.globalAlpha, 0, 1);
+      for (var i = 0; i < bands.length; i++) {
+        var b = bands[i];
+        var grad = bandGradients[i];
+        if (!grad) continue;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, b.hi * R + (b.hi - b.lo) * R * D.BAND_FEATHER_FRAC, 0, TAU);
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+      ctx.restore();
       for (var j = 0; j <= bands.length; j++) {
         var rr = (D.BAND_INNER + j * bandWidth) * R;
         if (j === bands.length) rr = D.BAND_OUTER * R;
@@ -1008,25 +1179,54 @@
       }
     }
 
+    /* The core's breath: a smooth inhale/exhale wave (smoothstep
+       up, smoothstep down) over the breath period. */
+    function breathWave(periodS) {
+      var ph = (time % periodS) / periodS;
+      return ph < 0.5 ? smoothstep(ph * 2) : 1 - smoothstep((ph - 0.5) * 2);
+    }
+    /* Floor activity, from the data setData already receives:
+       the recency of the last first-sight field event (full
+       weight inside ACTIVITY_WINDOW_S, fading linearly past it)
+       blended with the caller's volume. While activity is high
+       the breath deepens and quickens slightly; as the floor
+       quiets it settles back to the slow calm breath. */
+    function activityLevel(volumeNorm) {
+      var recency = lastEventAt == null ? 0 : clamp(1 - (time - lastEventAt) / D.ACTIVITY_WINDOW_S, 0, 1);
+      return clamp(0.7 * recency + 0.5 * volumeNorm, 0, 1);
+    }
     function coreIntensity() {
       var volumeNorm = clamp(volume / 40, 0, 1);
-      var pulse = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(time * 1.4);
-      return { volumeNorm: volumeNorm, pulse: pulse, intensity: 0.35 + 0.55 * volumeNorm + 0.10 * pulse };
+      var activity = activityLevel(volumeNorm);
+      var period = lerp(D.BREATH_PERIOD_S, D.BREATH_PERIOD_ACTIVE_S, activity);
+      var depth = lerp(D.BREATH_DEPTH, D.BREATH_DEPTH_ACTIVE, activity);
+      var wave = reduced ? 0.5 : breathWave(period);
+      /* The breath factor swells the core's glow: (1 - depth) at
+         the bottom of the exhale, 1 at the top of the inhale.
+         Reduced motion parks the wave at its midpoint, so the
+         glow sits fixed and gentle. */
+      var breath = (1 - depth) + depth * wave;
+      return {
+        volumeNorm: volumeNorm, pulse: wave, breath: breath, activity: activity,
+        intensity: 0.35 + 0.55 * volumeNorm + 0.10 * wave,
+      };
     }
     function drawCore() {
       var c = center(), R = fieldRadius();
       var ci = coreIntensity();
       var coreR = R * D.CORE_FRAC;
+      var bodyAlpha = 0.55 + 0.30 * ci.intensity;
       /* The core's halo blits live in render()'s additive pass;
-         here are the core body and its pulsing ring. */
+         here are the core body and its pulsing ring. The body
+         wears the soft rim like every dot, and its bright heart
+         is a soft glow blit rather than a hard disc, so the
+         whole core face is gaussian-soft. */
+      blit(softSprite(coreColor), c.x, c.y, coreR * 0.62 * 2 * D.SOFT_DISC_SCALE, bodyAlpha);
       ctx.beginPath();
       ctx.arc(c.x, c.y, coreR * 0.62, 0, TAU);
-      ctx.fillStyle = rgba(coreColor, 0.55 + 0.30 * ci.intensity);
+      ctx.fillStyle = rgba(coreColor, bodyAlpha);
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, coreR * 0.34, 0, TAU);
-      ctx.fillStyle = 'rgba(244,247,253,0.85)';
-      ctx.fill();
+      blit(glowSprite(coreInkRGB), c.x, c.y, coreR * 0.34 * 2 * 1.6, 0.85);
       ctx.beginPath();
       ctx.arc(c.x, c.y, coreR * (1.15 + 0.10 * ci.pulse), 0, TAU);
       ctx.strokeStyle = rgba(coreColor, 0.25 + 0.30 * ci.volumeNorm);
@@ -1067,6 +1267,10 @@
     }
 
     function drawDot(d, r) {
+      /* The soft rim first: the pre-rendered soft sprite under
+         the body disc feathers the dot's edge into the field;
+         the disc itself keeps the dot's color and read. */
+      blit(softSprite(r.rgb), r.pos.x, r.pos.y, r.radius * 2 * D.SOFT_DISC_SCALE, r.alpha);
       if (r.flare > 0.02) {
         var ringR = reduced ? r.radius + 13 : r.radius + (1 - r.flare) * 26;
         ctx.beginPath();
@@ -1139,6 +1343,7 @@
         ctx.arc(c.x, c.y, f * R, 0, TAU);
         ctx.stroke();
       });
+      blit(softSprite(sd.color), c.x, c.y, Math.max(R * 0.07, 7) * 2 * D.SOFT_DISC_SCALE, 0.95);
       ctx.beginPath();
       ctx.arc(c.x, c.y, Math.max(R * 0.07, 7), 0, TAU);
       ctx.fillStyle = rgba(sd.color, 0.95);
@@ -1189,13 +1394,21 @@
       var ci = coreIntensity();
       var c0 = center(), R0 = fieldRadius();
       var coreSprite = glowSprite(coreColor);
-      blit(coreSprite, c0.x, c0.y, R0 * D.CORE_FRAC * 5.4 * D.CORE_GLOW_SCALE, 0.11 * ci.intensity);
-      blit(coreSprite, c0.x, c0.y, R0 * D.CORE_FRAC * 3.1 * D.CORE_GLOW_SCALE, 0.17 * ci.intensity);
-      blit(coreSprite, c0.x, c0.y, R0 * D.CORE_FRAC * 1.8 * D.CORE_GLOW_SCALE, 0.20 * ci.intensity);
+      /* The core's halo breathes with it: the breath factor
+         swells both the halo's reach and its strength. */
+      var swell = (1 - D.BREATH_SWELL / 2) + D.BREATH_SWELL * ci.pulse;
+      blit(coreSprite, c0.x, c0.y, R0 * D.CORE_FRAC * 5.4 * D.CORE_GLOW_SCALE * swell, 0.11 * ci.intensity * ci.breath);
+      blit(coreSprite, c0.x, c0.y, R0 * D.CORE_FRAC * 3.1 * D.CORE_GLOW_SCALE * swell, 0.17 * ci.intensity * ci.breath);
+      blit(coreSprite, c0.x, c0.y, R0 * D.CORE_FRAC * 1.8 * D.CORE_GLOW_SCALE * swell, 0.20 * ci.intensity * ci.breath);
       dots.forEach(function (d, i) {
         var r = renders[i];
         var halo = r.radius * 7;
         blit(glowSprite(r.rgb), r.pos.x, r.pos.y, halo, r.alpha * (0.16 + 0.55 * r.flare) * bands[r.band].halo);
+        /* The dot's own glow: a tighter sprite in its state
+           color, pulsing at its band's rate (faster and deeper
+           toward the core), under the disc the soft rim and
+           body draw later. */
+        blit(glowSprite(r.rgb), r.pos.x, r.pos.y, r.radius * D.GLOW_DIAMETER, r.alpha * D.GLOW_ALPHA * r.glow * bands[r.band].halo);
       });
       ctx.restore();
       drawCore();
@@ -1248,6 +1461,7 @@
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       buildBackground();
+      buildBandGradients();
       dots.forEach(function (d) { d.renderPos = renderPosition(d); });
       render();
     }
@@ -1310,6 +1524,7 @@
           thinned: thinnedCount,
           mode: mode,
           background: backgroundMode,
+          fit: fitMode,
           paused: effectivelyPaused(),
           reducedMotion: reduced,
         };
@@ -1330,5 +1545,5 @@
     };
   }
 
-  return { create: create, DEFAULTS: DEFAULTS, THEMES: THEMES, VERSION: '1.2.0' };
+  return { create: create, DEFAULTS: DEFAULTS, THEMES: THEMES, VERSION: '1.3.0' };
 });
