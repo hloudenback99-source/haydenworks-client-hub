@@ -57,10 +57,12 @@
 html{color-scheme:dark}
 /* Standard 12 light theme (2026-12-12): the same roles, light
    values. Accent and state hues keep their identity with adjusted
-   steps for a light ground (the orb's own light treatment is the
-   library's, behind HWOrb 1.4.0; until then the hero stage stays
-   a deliberate dark panel, and the vendored HWFeed card keeps its
-   own dark chrome, both recorded in plan/THEME-MODE-DESIGN.md). */
+   steps for a light ground. Phase 3 (2026-12-13): the orb's light
+   treatment is the library's own (HWOrb 1.8.0 ground option; the
+   hero stage carries the light set's ground, below) and
+   the vendored HWFeed component ships its themed release keyed
+   off this same data-theme signal, so neither interim dark panel
+   remains. */
 html[data-theme="light"]{color-scheme:light;
   --bg:#e9eff7;--bg2:#dfe8f3;--panel:rgba(255,255,255,.86);--panel-strong:rgba(255,255,255,.96);
   --line:rgba(13,27,46,.14);--line2:rgba(2,117,184,.25);--text:#0d1b2e;--muted:#51637a;
@@ -558,9 +560,14 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .constellation-head .kicker{margin:0}
 .constellation-sub{margin:0;color:var(--muted);font-size:13px}
 .constellation-stage{position:relative;margin-top:12px;border-radius:18px;overflow:hidden;background:#04070d;aspect-ratio:2/1;max-height:440px}
+/* Standard 12 Phase 3 (2026-12-13): the stage ground matches the
+   HWOrb 1.8.0 light set's BG_BASE (#f2f5f9) so canvas and stage
+   never seam in light mode; the dark stage above is the dark
+   set's ground family. */
+html[data-theme="light"] .constellation-stage{background:#f2f5f9}
 .constellation-canvas{width:100%;height:100%;display:block}
 .constellation-popup{position:absolute;z-index:3;transform:translate(-50%,calc(-100% - 14px));max-width:260px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel-strong);box-shadow:var(--shadow);pointer-events:none}
-.constellation-popup strong{display:block;color:#dff5ff;font-size:12.5px;line-height:1.35}
+.constellation-popup strong{display:block;color:var(--ink);font-size:12.5px;line-height:1.35}
 .constellation-popup span{display:block;color:var(--muted);font-size:11.5px;line-height:1.35;margin-top:1px}
 .constellation-note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;margin:0;padding:16px;text-align:center;color:var(--muted);font-size:13px;line-height:1.55}
 .constellation-caption{margin:10px 2px 2px;min-height:18px;color:var(--ink);font-size:13px;font-weight:700}
@@ -700,3 +707,4 @@ html[data-theme="light"] .journey-trophy{border-color:rgba(133,92,6,.5)}
    rendered flat-cut (Hayden, 2026-12-12). The symmetric em padding
    extends the paint area past the ink on both sides while keeping
    the greeting optically centered. */
+

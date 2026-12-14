@@ -411,7 +411,7 @@ function gallery(items, opts){
   return `<div class="gallery">${items.map(item => { const src = external(item.native_url); const media = src ? `<img data-gallery-img src="${esc(src)}" alt="${esc(item.label)}" loading="lazy" decoding="async">` : `<div class="img-fallback" role="note">Preview not configured<span>${esc(item.label)} image URL is missing or invalid.</span></div>`; const status = typeof item.status === 'string' && item.status ? item.status : item.chosen === true ? 'Chosen' : ''; const statusHtml = status ? `<span class="asset-status">${esc(status)}</span>` : ''; const pickBtn = canPick ? `<button class="btn small" type="button" data-concept-pick="${esc(item.label)}">${item.chosen === true ? 'Update pick' : 'Choose this concept'}</button>` : ''; return `<article class="asset"><div class="asset-img">${media}</div><footer><strong>${esc(item.label)}</strong>${statusHtml}${miniLink('Open', item.url)}${pickBtn}</footer></article>`; }).join('')}</div>`;
 }
 function opportunityCards(items){
-  return `<div class="opp-list">${items.map(o => `<article class="opp"><div><h3>${esc(o.contact || 'Opportunity')}</h3><p>${esc(o.summary || '')}</p><div class="opp-meta"><span class="badge green">${esc(o.status||'New')}</span><span class="badge">${esc(o.strength||'Review')}</span><span class="badge gold">${esc(o.market||'Market')}</span><span class="badge">${esc(o.source||'Source')}</span></div></div><div class="opp-actions">${miniLink('Source', o.source_url)}</div></article>`).join('')}</div>`;
+  return `<div class="opp-list">${items.map((o, i) => `<article class="opp" id="board-record-${i}" data-board-record="${i}"><div><h3>${esc(o.contact || 'Opportunity')}</h3><p>${esc(o.summary || '')}</p><div class="opp-meta"><span class="badge green">${esc(o.status||'New')}</span><span class="badge">${esc(o.strength||'Review')}</span><span class="badge gold">${esc(o.market||'Market')}</span><span class="badge">${esc(o.source||'Source')}</span></div></div><div class="opp-actions">${miniLink('Source', o.source_url)}</div></article>`).join('')}</div>`;
 }
 function embedCard(e){
   /* Documents rework (Hayden ruling, 2026-12-01): Drive folders are
@@ -1389,8 +1389,9 @@ function renderFocus(screen, origin){
       </div>`);
   }
   if(screen === 'opportunity_board'){
-    return setFocus('Opportunity Board', 'Native board preview', '', `
-      ${opportunityCards(N.opportunities)}`);
+    /* The Opportunity Board is the list of native record cards
+       over the served array; see boardScreenHtml. */
+    return setFocus('Opportunity Board', 'Native board preview', '', boardScreenHtml());
   }
   if(screen === 'brand_assets'){
     /* Documents rework (Hayden ruling, 2026-12-01): finalized brand
@@ -3932,6 +3933,7 @@ const CONSTELLATION_LAYER_URL = './assets/hw-orb.js';
 const CONSTELLATION_LAYER_TIMEOUT_MS = 20000;
 let constellationEls = null; /* { root, stage, note, popup, caption, actions, canvas } */
 let constellationLayer = null; /* the HWOrb instance */
+let constellationLayerGround = null; /* the ground the live layer was created with (Standard 12 Phase 3 re-ground) */
 let constellationLayerStatus = 'idle'; /* idle | loading | ready | failed */
 let constellationLayerTimer = null;
 let constellationTenant = null;
@@ -4087,6 +4089,20 @@ function constellationIndexDots(payload){
   constellationDotsById = byId;
 }
 /* ------------------------------------------------------------------
+   Opportunity Board screen: the served native_display.opportunities
+   array rendered as the list of native record cards (the board's
+   shipped face). The list is the record system of record
+   (Standard 10); every record renders as its own card. */
+function boardScreenHtml(){
+  const items = (DATA && DATA.native_display && Array.isArray(DATA.native_display.opportunities)) ? DATA.native_display.opportunities : [];
+  if(!items.length){
+    return `<article class="card"><h2>Your board is empty for now</h2><p>When records land on your Opportunity Board, they will show here.</p></article>`;
+  }
+  return opportunityCards(items);
+}
+function getConstellationGround(){ return { layerGround: constellationLayerGround, layerStatus: constellationLayerStatus, resolved: themeResolved }; }
+
+/* ------------------------------------------------------------------
    The HWOrb translator: the internal payload (above) rendered
    into the shared orb library's shape (design section 3). Bands
    outermost to innermost carry stage; states are keyed
@@ -4120,14 +4136,39 @@ function constellationMixHex(hex, other, t){
    radius carry state and stage, never heat theatre. See the
    design record, section 4B. */
 const CONSTELLATION_TONE = 0.5;
-function constellationTone(hex, t){
+/* The tone pass, with the ground parameter the theme design
+   settled (plan/THEME-MODE-DESIGN.md section 2; Standard 12
+   Phase 3, 2026-12-13): the desaturation toward the hue's own
+   gray is ground-independent, but on a light ground the toned
+   result is then mixed toward the deep ink pole so host-carried
+   state, family, and core colors hold the same legibility the
+   business palette has on dark. Dark behavior is byte-identical
+   to the pre-Phase-3 pass. The ground defaults to the shell's
+   resolved theme, so every existing caller follows the theme;
+   callers may name a ground explicitly. */
+const CONSTELLATION_LIGHT_INK = '#16283f';
+const CONSTELLATION_LIGHT_TONE_MIX = 0.28;
+function constellationTone(hex, t, ground){
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
   if(!m) return hex;
   const n = parseInt(m[1], 16);
   const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   const gray = Math.round(0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]);
   const c = rgb.map(v => Math.round(v + (gray - v) * t));
-  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  const toned = '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  const g = ground === 'light' || ground === 'dark' ? ground : themeResolved;
+  return g === 'light' ? constellationMixHex(toned, CONSTELLATION_LIGHT_INK, CONSTELLATION_LIGHT_TONE_MIX) : toned;
+}
+/* The two pole mixes in buildOrbOptions are ground-sensitive in
+   the same way (design section 2): the 'current' mix whitens the
+   accent on dark and darkens it on light; the 'todo' mix sinks
+   the accent toward the dark pole on dark and mutes it toward
+   the white pole on light. */
+function constellationCurrentMix(accent){
+  return themeResolved === 'light' ? constellationMixHex(accent, CONSTELLATION_LIGHT_INK, 0.18) : constellationMixHex(accent, '#ffffff', 0.18);
+}
+function constellationTodoMix(accent){
+  return themeResolved === 'light' ? constellationMixHex(accent, '#ffffff', 0.62) : constellationMixHex(accent, '#04070d', 0.62);
 }
 function constellationOrbStateOf(d){
   if(d.kind === 'badge') return 'earned:' + d.cluster;
@@ -4141,8 +4182,8 @@ function buildOrbOptions(payloadOverride){
     for(const c of payload.clusters || []){
       if(c.key === 'board') continue;
       states['done:' + c.key] = { band: 'done', color: constellationTone(c.accent, CONSTELLATION_TONE) };
-      states['current:' + c.key] = { band: 'working', color: constellationTone(constellationMixHex(c.accent, '#ffffff', 0.18), CONSTELLATION_TONE) };
-      states['todo:' + c.key] = { band: 'ahead', color: constellationTone(constellationMixHex(c.accent, '#04070d', 0.62), CONSTELLATION_TONE) };
+      states['current:' + c.key] = { band: 'working', color: constellationTone(constellationCurrentMix(c.accent), CONSTELLATION_TONE) };
+      states['todo:' + c.key] = { band: 'ahead', color: constellationTone(constellationTodoMix(c.accent), CONSTELLATION_TONE) };
       states['held:' + c.key] = { band: 'held', color: constellationTone('#a89a7d', 0.35) };
       states['earned:' + c.key] = { band: 'done', color: constellationTone('#ffe9a8', CONSTELLATION_TONE) };
     }
@@ -4160,13 +4201,21 @@ function buildOrbOptions(payloadOverride){
        transparent mode is for hosts that own their backdrop. */
     theme: 'business',
     background: 'painted',
-    /* Standard 12 (2026-12-12): the library's ground signal is
-       the host's RESOLVED theme. HWOrb 1.3.0 accepts the option
-       and ignores it (its themes key on `theme` alone); the
-       value rides so the 1.4.0 light treatment consumes it with
-       no host change. Until then the hero stage stays a
-       deliberate dark panel in light mode (interim posture,
-       plan/THEME-MODE-DESIGN.md). */
+    /* Standard 12 Phase 3 (2026-12-13): the library's ground
+       signal is the host's RESOLVED theme. HWOrb 1.8.0 resolves
+       it for real: ground 'light' selects the businessLight
+       constant set (near-white base, slate ring ink, dark slate
+       labels, glow as a saturated halo), 'dark' is the shipped
+       dark set, and stats().ground reports what was resolved.
+       Ground is a construction-time constant set in the library,
+       so a theme flip re-creates the layer (see
+       refreshConstellationHero's re-ground step); there is no
+       live toggle to call. The host passes NO effects option:
+       the library default stands untouched on this surface
+       (the 0.5 fleet default is an HWHQ shell/state-layer
+       choice; its fleet-wide extension is Hayden's open call,
+       not ruled, recorded in
+       evidence/phase3-orb-180-2026-12-13.md). */
     ground: themeResolved,
     /* Bands outermost to innermost carry stage (design 4B); the
        lo/hi fractions are the design's annuli, and they are all
@@ -4314,6 +4363,7 @@ function constellationCreateLayer(){
     const layer = window.HWOrb.create(constellationEls.canvas, buildOrbOptions());
     if(!layer || typeof layer.setData !== 'function'){ constellationFallback(); return; }
     constellationLayer = layer;
+    constellationLayerGround = themeResolved;
     constellationLayerStatus = 'ready';
     if(constellationLayerTimer){ clearTimeout(constellationLayerTimer); constellationLayerTimer = null; }
     if(!constellationResizeBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
@@ -4462,6 +4512,7 @@ function constellationFallback(){
   if(!constellationEls) return;
   if(constellationLayerTimer){ clearTimeout(constellationLayerTimer); constellationLayerTimer = null; }
   if(constellationLayer){ try{ constellationLayer.destroy(); }catch(e){ /* already gone */ } constellationLayer = null; }
+  constellationLayerGround = null;
   constellationLayerStatus = 'failed';
   const els = constellationEls;
   if(els.canvas) els.canvas.style.display = 'none';
@@ -4474,6 +4525,7 @@ function constellationFallback(){
 function teardownConstellationHero(){
   if(constellationLayerTimer){ clearTimeout(constellationLayerTimer); constellationLayerTimer = null; }
   if(constellationLayer){ try{ constellationLayer.destroy(); }catch(e){ /* already gone */ } constellationLayer = null; }
+  constellationLayerGround = null;
   constellationLayerStatus = 'idle';
   if(constellationEls && constellationEls.root){
     try{ constellationEls.root.remove(); }catch(e){ if(constellationEls.root.parentNode) constellationEls.root.parentNode.removeChild(constellationEls.root); }
@@ -4497,6 +4549,21 @@ function refreshConstellationHero(){
   try{
     if(!hubStateTenant || DATA === SHELL_PLACEHOLDER_STATE){ teardownConstellationHero(); return; }
     if(constellationTenant && constellationTenant !== hubStateTenant) teardownConstellationHero();
+    /* Standard 12 Phase 3 re-ground (2026-12-13): HWOrb's ground
+       is a construction-time constant set, not a live toggle, so
+       when the resolved theme has flipped since the live layer
+       was created, the layer is destroyed and re-created with
+       the new ground on this same refresh (both theme acts,
+       setThemeChoice and the System OS listener, already route
+       through here). No reload, no data loss: the payload below
+       re-posts to the fresh layer. */
+    if(constellationLayer && constellationLayerGround && constellationLayerGround !== themeResolved){
+      if(constellationLayerTimer){ clearTimeout(constellationLayerTimer); constellationLayerTimer = null; }
+      try{ constellationLayer.destroy(); }catch(e){ /* already gone */ }
+      constellationLayer = null;
+      constellationLayerGround = null;
+      constellationLayerStatus = 'idle';
+    }
     if(!ensureConstellationHero()) return;
     constellationTenant = hubStateTenant;
     const payload = buildConstellationPayload();

@@ -62,6 +62,19 @@
    - Sizing follows the Standard 9 shared tokens; the register
      is the corporate business theme (the HWOrb business palette);
      motion is calm (no springs) and reduced-motion is respected.
+   - Theming (Standard 12 themed release, 2026-12-13): the
+     stylesheet below carries a light treatment keyed off the
+     host's resolved-theme signal, the <html data-theme>
+     attribute ("light" | "dark"). In light mode the card and
+     the pill render on light grounds with dark ink; in dark
+     mode (or with no attribute) the original dark palette is
+     unchanged, rule for rule. Because the key is a CSS
+     attribute selector on the root element, the component
+     follows a host theme flip the moment the attribute
+     changes: no re-mount, no re-read, no JS theme state of
+     its own. Lane colors stay the HWOrb business palette in
+     both themes: a lane's name is always written beside its
+     color, so color is never the only signal.
 
    Loading: a plain script tag sets window.HWFeed; in Node the
    same guard fills module.exports under CommonJS, and the repo's
@@ -175,6 +188,34 @@
     'border-radius:0 14px 14px 0;transform:translateX(-106%);transition:transform .25s ease}',
     '.hwf-root.hwf-open .hwf-card{transform:translateX(0)}',
     '}',
+    /* The light treatment (Standard 12): every rule keyed off
+       the host's data-theme signal on <html>. The dark rules
+       above are untouched; these overrides carry the same
+       information and states on light grounds. */
+    'html[data-theme="light"] .hwf-root{color:#16283f}',
+    'html[data-theme="light"] .hwf-pill{background:rgba(255,255,255,.96);border-color:rgba(38,64,92,.25);',
+    'color:#16283f;box-shadow:0 14px 34px rgba(23,43,66,.22)}',
+    'html[data-theme="light"] .hwf-pill-mark{background:#227da8;color:#ffffff}',
+    'html[data-theme="light"] .hwf-badge{background:#227da8;color:#ffffff}',
+    'html[data-theme="light"] .hwf-card{background:rgba(255,255,255,.97);border-color:rgba(38,64,92,.25);',
+    'box-shadow:0 30px 80px rgba(23,43,66,.22),0 4px 18px rgba(23,43,66,.12)}',
+    'html[data-theme="light"] .hwf-collapse{background:rgba(23,43,66,.06);border-color:rgba(38,64,92,.25);color:#16283f}',
+    'html[data-theme="light"] .hwf-filter-toggle{background:rgba(23,43,66,.06);border-color:rgba(38,64,92,.25);color:#16283f}',
+    'html[data-theme="light"] .hwf-dot{background:#227da8}',
+    'html[data-theme="light"] .hwf-filter-panel{background:rgba(23,43,66,.04);border-color:rgba(38,64,92,.25)}',
+    'html[data-theme="light"] .hwf-check input{accent-color:#227da8}',
+    'html[data-theme="light"] .hwf-filter-reset{color:#51677e}',
+    'html[data-theme="light"] .hwf-empty{color:#51677e}',
+    'html[data-theme="light"] .hwf-item{background:rgba(23,43,66,.04);border-color:rgba(38,64,92,.22)}',
+    'html[data-theme="light"] .hwf-subject{color:#51677e}',
+    'html[data-theme="light"] .hwf-time{color:#66798e}',
+    'html[data-theme="light"] .hwf-detail{color:#51677e}',
+    'html[data-theme="light"] .hwf-onlyyou{background:#6d5ba8;color:#ffffff}',
+    'html[data-theme="light"] .hwf-act{background:rgba(23,43,66,.06);border-color:rgba(38,64,92,.25);color:#16283f}',
+    'html[data-theme="light"] .hwf-ignore{color:#66798e}',
+    'html[data-theme="light"] .hwf-confirm-text{color:#51677e}',
+    'html[data-theme="light"] .hwf-arrow{background:rgba(255,255,255,.96);border-color:rgba(38,64,92,.25);',
+    'color:#51677e;box-shadow:0 14px 34px rgba(23,43,66,.22)}',
     '@media (prefers-reduced-motion: reduce){',
     '.hwf-card,.hwf-arrow{transition:none}',
     '}',
