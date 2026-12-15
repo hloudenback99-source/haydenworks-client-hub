@@ -254,6 +254,69 @@
    ground is a construction-time constant set, not a live
    toggle, exactly like theme.
 
+   Banding dimensions and the spotlight (library 1.9.0,
+   Standard 13): the bands are a lens, not a fixture.
+   options.dimensions names additional bandings beside the
+   built-in 'status' dimension (the construction-time bands and
+   state mapping, exactly as every earlier version behaved):
+   each dimension carries its own band set, resolved through
+   the same anchor curves by its own band count, and a record
+   names its band in a dimension through rec.bands = { <dim>:
+   <bandKey> } (an unknown or missing key lands on the
+   dimension's fallback band: its def's fallback, else the
+   outermost). setBandDimension(key) re-bands the field in
+   place: every dot travels to its new ring on the standing
+   migration ease (instant under reduced motion), the guide
+   rings and tints re-lay to the new set, and any spotlight
+   clears, because band keys change meaning with the dimension.
+   setSpotlight([bandKeys]) lights bands of the active
+   dimension: lit bands render full size, unlit bands ghost
+   (smaller and dimmed by SPOT_GHOST_SCALE / SPOT_GHOST_ALPHA,
+   tint and ring label included) and never leave the field;
+   multiple bands can be lit, and an empty or null spotlight
+   is the standard field. options.bandLabels turns on ring
+   self-labels: each ring of the active dimension paints its
+   band's name and live dot count on the ring itself (never
+   color alone). bandCounts() reports the active dimension's
+   bands with their live counts and lit state. A dimension's
+   band defs may carry a tint (hex) for the band's feathered
+   tint; the status dimension keeps deriving its tints from
+   its states unless a def names one. With no dimensions
+   configured, every behavior above is inert and the field is
+   byte-for-byte the 1.8.0 field.
+
+   Top view inset (library 1.10.0, MOBILEFIX): options.
+   viewInsetTop reserves px at the top of the viewport (the
+   shell's orb-home header stack overlays the field there on
+   phones). The field centre moves up by half the inset and
+   the upward pan bound widens by the full inset, so on a
+   portrait phone the core centres in the visible band and
+   can still be navigated up through the reserved band.
+   setViewInsetTop(px) changes it live and re-clamps the pan;
+   stats() reports it. At zero (the default) the geometry is
+   exactly the 1.9.0 geometry.
+
+   The empty-space band probe (library 1.11.0, BANDLABEL,
+   Standard 13): bandAt(x, y) answers which band's ring holds
+   a screen point when no dot does. The dot hit test runs
+   first and wins outright, so a point on a dot is the dot's
+   and the probe stands down (the host's hover behaviour over
+   dots is untouched). Otherwise the point's distance from
+   the centre, in field-radius units through the standing
+   viewport transform, is matched against the ACTIVE
+   dimension's band edges, so the answer follows the lens: on
+   a banded surface it names the band of the dimension in
+   force, and on a surface with no dimensions configured it
+   names the status band. The answer is { key, label, index }
+   read from the same band set bandCounts() reads, so a
+   host's label can never disagree with the ring self-labels
+   or a chip rail built on the counts. Inside the innermost
+   band's inner edge (the core's ground), past the outer
+   edge, in the expanded mode, and on a field that has never
+   sized, the answer is null. The probe is a pure query: it
+   holds no state, arms no timer, and paints nothing; a host
+   that never calls it gets the 1.10.0 field byte for byte.
+
    Loading: a plain script tag sets window.HWOrb; in Node the
    same guard fills module.exports under CommonJS, and the repo's
    suites (ESM packages) evaluate the file in a vm context and
@@ -387,6 +450,13 @@
     COMP_LABEL_FADE_S: 0.35,   /* then fades over this long, s */
     COMP_PIN_S: 6,             /* a clicked field dot stays pinned this long, s */
     COMP_HIT_PX: 14,           /* completeness dot hit radius, screen px */
+    /* Banding dimensions and the spotlight (1.9.0, Standard
+       13): an unlit band under a spotlight ghosts by these
+       factors and never leaves the field. Identical in both
+       themes, like the zoom constants: the lens does not
+       change with the register. */
+    SPOT_GHOST_SCALE: 0.62,    /* an unlit dot's radius, x its lit size */
+    SPOT_GHOST_ALPHA: 0.35,    /* an unlit dot's (and its band tint's and ring label's) alpha, x lit */
     /* The canonical HW state palette for this theme. A caller's
        state definitions override per state; a state that omits
        its color (or alpha) inherits the theme's entry here. */
@@ -673,33 +743,90 @@
        other value resolves to 'contain'. */
     var fitMode = opts.fit === 'cover' ? 'cover' : 'contain';
 
+    /* View inset (MOBILEFIX, Hayden, 2026-12-15): a px inset the
+       host reserves at the top of the viewport (on phones the
+       orb-home header stack overlays the field there). While it
+       is set, the field centre moves UP by half the inset, out
+       from under the header, and the vertical pan bound widens
+       by the same amount so the field can still be navigated up
+       through the reserved band. Zero (the default) is the
+       pre-package geometry exactly, so desktop mounts and the
+       Floor are untouched. Settable live through
+       setViewInsetTop (the host re-measures on resize). */
+    var viewInsetTop = Math.max(0, Number(opts.viewInsetTop) || 0);
+
     /* ---- Configuration ---- */
-    var bandDefsIn = Array.isArray(opts.bands) && opts.bands.length ? opts.bands : [{ key: 'field', label: 'Field' }];
-    var bandCount = bandDefsIn.length;
-    var bandWidth = (D.BAND_OUTER - D.BAND_INNER) / bandCount;
-    /* Band i runs outermost (i = 0) to innermost. The anchor
-       curves are indexed by position p = i/(n-1) along that same
-       run: anchors[0] is the outermost (coldest) band's value and
+    /* One band set, resolved from its definitions. Band i runs
+       outermost (i = 0) to innermost. The anchor curves are
+       indexed by position p = i/(n-1) along that same run:
+       anchors[0] is the outermost (coldest) band's value and
        anchors[last] the innermost (hottest), so six bands
        reproduce the tuned table exactly and any other count
        interpolates it. A band definition may override any of
-       lo/hi/sizeScale/brightness/halo/speed explicitly. */
-    var bands = bandDefsIn.map(function (b, i) {
-      var p = bandCount === 1 ? 1 : i / (bandCount - 1);
-      var hi = (typeof b.hi === 'number') ? b.hi : D.BAND_OUTER - i * bandWidth;
-      var lo = (typeof b.lo === 'number') ? b.lo : hi - bandWidth;
-      return {
-        key: String(b.key), label: b.label || String(b.key), lo: lo, hi: hi,
-        sizeScale: typeof b.sizeScale === 'number' ? b.sizeScale : anchorAt(D.BAND_SIZE_ANCHORS, p),
-        brightness: typeof b.brightness === 'number' ? b.brightness : anchorAt(D.BAND_BRIGHT_ANCHORS, p),
-        halo: typeof b.halo === 'number' ? b.halo : anchorAt(D.BAND_HALO_ANCHORS, p),
-        speed: typeof b.speed === 'number' ? b.speed : anchorAt(D.BAND_SPEED_ANCHORS, p),
-        glowPeriod: typeof b.glowPeriod === 'number' ? b.glowPeriod : anchorAt(D.BAND_GLOW_PERIOD_ANCHORS, p),
-        glowDepth: typeof b.glowDepth === 'number' ? b.glowDepth : anchorAt(D.BAND_GLOW_DEPTH_ANCHORS, p),
-      };
+       lo/hi/sizeScale/brightness/halo/speed explicitly, and
+       may carry a tint (hex) for its feathered band tint. */
+    function resolveBandSet(defsIn) {
+      var defs = Array.isArray(defsIn) && defsIn.length ? defsIn : [{ key: 'field', label: 'Field' }];
+      var count = defs.length;
+      var width = (D.BAND_OUTER - D.BAND_INNER) / count;
+      var set = defs.map(function (b, i) {
+        var p = count === 1 ? 1 : i / (count - 1);
+        var hi = (typeof b.hi === 'number') ? b.hi : D.BAND_OUTER - i * width;
+        var lo = (typeof b.lo === 'number') ? b.lo : hi - width;
+        return {
+          key: String(b.key), label: b.label || String(b.key), lo: lo, hi: hi,
+          sizeScale: typeof b.sizeScale === 'number' ? b.sizeScale : anchorAt(D.BAND_SIZE_ANCHORS, p),
+          brightness: typeof b.brightness === 'number' ? b.brightness : anchorAt(D.BAND_BRIGHT_ANCHORS, p),
+          halo: typeof b.halo === 'number' ? b.halo : anchorAt(D.BAND_HALO_ANCHORS, p),
+          speed: typeof b.speed === 'number' ? b.speed : anchorAt(D.BAND_SPEED_ANCHORS, p),
+          glowPeriod: typeof b.glowPeriod === 'number' ? b.glowPeriod : anchorAt(D.BAND_GLOW_PERIOD_ANCHORS, p),
+          glowDepth: typeof b.glowDepth === 'number' ? b.glowDepth : anchorAt(D.BAND_GLOW_DEPTH_ANCHORS, p),
+          tint: parseColor(b.tint),
+        };
+      });
+      var byKey = {};
+      set.forEach(function (b, i) { byKey[b.key] = i; });
+      return { bands: set, bandIndexByKey: byKey, bandWidth: width };
+    }
+    /* The built-in dimension is 'status': the construction-time
+       bands and the state mapping below, exactly as every
+       version before 1.9.0 resolved them. bands / bandIndexByKey
+       / bandWidth always name the ACTIVE dimension's set; the
+       status set is kept whole so the state mapping can read it
+       whatever dimension is live. */
+    var statusSet = resolveBandSet(opts.bands);
+    var bands = statusSet.bands;
+    var bandIndexByKey = statusSet.bandIndexByKey;
+    var bandWidth = statusSet.bandWidth;
+    /* Banding dimensions (1.9.0): options.dimensions names
+       further bandings, each { bands: [...], fallback: key }.
+       'status' is reserved and cannot be redefined. The active
+       dimension starts at options.bandDimension when it names
+       a configured dimension, else 'status'. */
+    var dimSets = { status: statusSet };
+    var dimFallback = { status: 0 };
+    Object.keys(opts.dimensions || {}).forEach(function (k) {
+      if (k === 'status') return;
+      var def = opts.dimensions[k] || {};
+      var set = resolveBandSet(def.bands);
+      dimSets[k] = set;
+      var fb = set.bandIndexByKey[def.fallback];
+      dimFallback[k] = typeof fb === 'number' ? fb : 0;
     });
-    var bandIndexByKey = {};
-    bands.forEach(function (b, i) { bandIndexByKey[b.key] = i; });
+    var activeDim = (typeof opts.bandDimension === 'string' && dimSets[opts.bandDimension]) ? opts.bandDimension : 'status';
+    if (activeDim !== 'status') {
+      bands = dimSets[activeDim].bands;
+      bandIndexByKey = dimSets[activeDim].bandIndexByKey;
+      bandWidth = dimSets[activeDim].bandWidth;
+    }
+    /* Ring self-labels (1.9.0): opt-in per surface; with them
+       off the rings paint exactly as before. */
+    var bandLabelsOn = opts.bandLabels === true;
+    /* The spotlight (1.9.0): the set of lit band keys of the
+       active dimension, or null for the standard field. Set at
+       construction from options.spotlight and live through
+       setSpotlight below. */
+    var spotLit = null;
 
     var stateDefs = {};
     var stateOrder = Object.keys(opts.states || {});
@@ -707,7 +834,10 @@
       var s = opts.states[key] || {};
       var themeState = (D.STATES && D.STATES[key]) || {};
       stateDefs[key] = {
-        band: typeof bandIndexByKey[s.band] === 'number' ? bandIndexByKey[s.band] : 0,
+        /* A state's band is a STATUS-dimension fact: it reads
+           the status set's index map whatever dimension is
+           active (1.9.0). */
+        band: typeof statusSet.bandIndexByKey[s.band] === 'number' ? statusSet.bandIndexByKey[s.band] : 0,
         color: parseColor(s.color) || parseColor(themeState.color) || parseColor(D.FALLBACK_COLOR),
         alpha: typeof s.alpha === 'number' ? s.alpha : (typeof themeState.alpha === 'number' ? themeState.alpha : 1),
       };
@@ -827,7 +957,11 @@
     var indHold = 0;             /* seconds since the scale last changed */
 
     /* ---- Geometry ---- */
-    function center() { return { x: cssW / 2, y: cssH / 2 }; }
+    /* The centre every converter, placement, and hit-test reads.
+       With a top view inset (MOBILEFIX) the centre sits half the
+       inset above the geometric middle, in the middle of the
+       visible band below the header overlay. */
+    function center() { return { x: cssW / 2, y: (cssH - viewInsetTop) / 2 }; }
     /* The one layout input every consumer shares: placement,
        hit-testing, docking, and the nested model all read this,
        so 'cover' and 'contain' can never disagree about where
@@ -888,7 +1022,12 @@
       var limX = Math.max(0, panLimit(cssW));
       var limY = Math.max(0, panLimit(cssH));
       view.x = clamp(view.x, -limX, limX);
-      view.y = clamp(view.y, -limY, limY);
+      /* MOBILEFIX: the vertical bound also carries the top view
+         inset, so a panned-up field can rise through the whole
+         reserved header band instead of stopping at the old clamp
+         (Hayden: "It won't navigate above where it's at now"). */
+      var limYUp = limY + viewInsetTop;
+      view.y = clamp(view.y, -limYUp, limY);
     }
     /* Zoom by factor around a screen point: the field point
        under the pointer stays under the pointer. A zoom that
@@ -917,13 +1056,33 @@
     }
 
     /* ---- Dot model ---- */
-    function makeDot(id, stateKey) {
+    /* A record's band keys (1.9.0): the rec.bands map, kept to
+       string values only; anything else reads as no keys, and
+       a dimension the record does not name resolves to that
+       dimension's fallback band. */
+    function sanitizeBandKeys(v) {
+      var out = {};
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+      Object.keys(v).forEach(function (k) { if (typeof v[k] === 'string') out[k] = v[k]; });
+      return out;
+    }
+    /* The band a dot sits in under the ACTIVE dimension: its
+       state's band in the status dimension (the standing
+       rule), its named band key in any other, the dimension's
+       fallback when the key is absent or unknown. */
+    function dimBandFor(stateKey, bandKeys) {
+      if (activeDim === 'status') return stateDefs[stateKey].band;
+      var set = dimSets[activeDim];
+      var idx = set.bandIndexByKey[bandKeys ? bandKeys[activeDim] : undefined];
+      return typeof idx === 'number' ? idx : dimFallback[activeDim];
+    }
+    function makeDot(id, stateKey, bandKeys) {
       var p = placement(id);
       var sd = stateDefs[stateKey];
-      var band = sd.band;
+      var band = dimBandFor(stateKey, bandKeys);
       var r = targetRadius(band, p.jitter);
       return {
-        id: id, state: stateKey, band: band,
+        id: id, state: stateKey, band: band, bandKeys: bandKeys || {},
         angle: p.angle, jitter: p.jitter, sfactor: p.sfactor, ssign: p.ssign,
         size: p.size, twPhase: p.twPhase, twSpeed: p.twSpeed,
         radius: r, radiusFrom: r, radiusTo: r, travel: 1,
@@ -1049,11 +1208,16 @@
       var band = bands[d.band];
       var tw = reduced ? 1 : 0.5 + 0.5 * Math.sin(time * d.twSpeed + d.twPhase);
       var a = clamp(stateAlpha(d) * d.alpha * ((1 - D.TWINKLE_ALPHA_AMP) + D.TWINKLE_ALPHA_AMP * tw) * (1 + 0.4 * d.flare), 0, 1);
+      /* Under a spotlight (1.9.0) an unlit band's dots ghost:
+         smaller and dimmed by the SPOT_GHOST factors, never
+         removed. With no spotlight both factors are 1 and the
+         render is the standing one. */
+      var ghost = dotGhosted(d);
       return {
         pos: d.renderPos,
         rgb: brighten(base, band.brightness),
-        alpha: a,
-        radius: d.size * band.sizeScale * ((1 - D.TWINKLE_RADIUS_AMP) + D.TWINKLE_RADIUS_AMP * tw) * (1 + 1.6 * d.flare),
+        alpha: ghost ? a * D.SPOT_GHOST_ALPHA : a,
+        radius: d.size * band.sizeScale * ((1 - D.TWINKLE_RADIUS_AMP) + D.TWINKLE_RADIUS_AMP * tw) * (1 + 1.6 * d.flare) * (ghost ? D.SPOT_GHOST_SCALE : 1),
         flare: d.flare, band: d.band,
         glow: glowPulseFor(d),
       };
@@ -1069,11 +1233,31 @@
       d.colFrom = baseColor(d);
       d.radiusFrom = d.radius;
       d.state = newState;
-      d.band = stateDefs[newState].band;
+      /* The destination band is the ACTIVE dimension's band
+         for the new state (1.9.0): in the status dimension
+         that is the state's band, exactly as before. */
+      d.band = dimBandFor(newState, d.bandKeys);
       d.radiusTo = targetRadius(d.band, d.jitter);
       d.travel = reduced ? 1 : 0;
       if (reduced) d.radius = d.radiusTo;
       d.anchor = null; /* a real stage change discards the view-only re-anchor */
+    }
+    /* A pure re-band (1.9.0): the dot's band changes under the
+       active dimension without a state change (a dimension
+       switch, or a data refresh carrying new band keys). The
+       radius travels on the same ease; the color does not
+       cross-fade (colFrom is re-based to the current color,
+       so the travel's color lerp is a no-op), and the
+       view-only re-anchor is discarded, as a stage change
+       discards it. */
+    function retargetBand(d, nb) {
+      d.colFrom = baseColor(d);
+      d.radiusFrom = d.radius;
+      d.band = nb;
+      d.radiusTo = targetRadius(nb, d.jitter);
+      d.travel = reduced ? 1 : 0;
+      if (reduced) d.radius = d.radiusTo;
+      d.anchor = null;
     }
 
     function setData(data) {
@@ -1088,7 +1272,10 @@
          dropped: stats().thinned carries the count. */
       var decorated = records.map(function (rec, i) {
         var st = resolveState(rec && rec.state);
-        return { rec: rec, i: i, state: st, band: st ? stateDefs[st].band : 0, h: hashId(rec && rec.id) };
+        /* Thinning keeps the hottest records of the ACTIVE
+           dimension (1.9.0): its innermost band first, as the
+           status dimension's always did. */
+        return { rec: rec, i: i, state: st, band: st ? dimBandFor(st, sanitizeBandKeys(rec && rec.bands)) : 0, h: hashId(rec && rec.id) };
       });
       decorated.sort(function (a, b) { return (b.band - a.band) || (a.h - b.h) || (a.i - b.i); });
       var kept = decorated.slice(0, maxDots);
@@ -1104,6 +1291,7 @@
           label: typeof rec.label === 'string' ? rec.label : '',
           statusLine: typeof rec.statusLine === 'string' ? rec.statusLine : '',
           events: Array.isArray(rec.events) ? rec.events.slice() : [],
+          bandKeys: sanitizeBandKeys(rec.bands),
         };
       });
 
@@ -1119,9 +1307,17 @@
         var d = dotsById[id];
         if (d) {
           if (d.leaving) { d.leaving = false; d.alphaTarget = 1; }
+          /* The record's band keys refresh with its data
+             (1.9.0): a state change travels through
+             beginTravel; a keys-only change re-bands in place. */
+          d.bandKeys = sanitizeBandKeys(rec.bands);
           if (d.state !== st) beginTravel(d, st);
+          else {
+            var nb = dimBandFor(st, d.bandKeys);
+            if (nb !== d.band) retargetBand(d, nb);
+          }
         } else {
-          d = makeDot(id, st);
+          d = makeDot(id, st, sanitizeBandKeys(rec.bands));
           if (reduced) d.alpha = 1;
           dots.push(d);
           dotsById[id] = d;
@@ -1401,6 +1597,82 @@
       return true;
     }
 
+    /* ---- Banding dimensions and the spotlight (1.9.0,
+       Standard 13) ----
+       setBandDimension switches what the rings mean: the
+       active set swaps in, every live dot travels to the band
+       the new dimension assigns it (the standing migration
+       ease; instant under reduced motion), the guide rings
+       and tints re-lay to the new set's count, and the
+       spotlight clears, because band keys change meaning with
+       the dimension. The keyboard walk's cached order is
+       dropped with the bands it was sorted by. An unknown
+       dimension changes nothing and answers false; switching
+       to the live dimension is a no-op that answers true. The
+       selection and the viewport are untouched: focus and
+       filter compose, neither clears the other. */
+    function setBandDimension(key) {
+      if (destroyed) return false;
+      if (key === activeDim) return true;
+      if (!dimSets[key]) return false;
+      activeDim = key;
+      bands = dimSets[key].bands;
+      bandIndexByKey = dimSets[key].bandIndexByKey;
+      bandWidth = dimSets[key].bandWidth;
+      spotLit = null;
+      navOrder = null;
+      navOrderKey = '';
+      dots.forEach(function (d) {
+        if (d.leaving) return;
+        var nb = dimBandFor(d.state, d.bandKeys);
+        /* Retarget on a band change OR on a target change:
+           two dimensions can assign a dot the same band INDEX
+           at different radii (the third of six status bands is
+           not the third of four priority bands), and the index
+           alone would leave the dot at the old ring. */
+        if (nb !== d.band || targetRadius(nb, d.jitter) !== d.radiusTo) retargetBand(d, nb);
+      });
+      buildBandGradients();
+      return true;
+    }
+    function bandDimension() { return activeDim; }
+    /* The spotlight: the named bands of the ACTIVE dimension
+       render full size; the rest ghost (dotRender, drawBands,
+       and the ring labels all read the same set). Keys naming
+       no band of the dimension drop out; an empty result (or
+       a null argument) is the standard field, no spotlight.
+       A non-array argument changes nothing and answers false. */
+    function setSpotlight(keys) {
+      if (destroyed) return false;
+      if (keys == null) { spotLit = null; return true; }
+      if (!Array.isArray(keys)) return false;
+      var set = {};
+      var n = 0;
+      keys.forEach(function (k) {
+        if (typeof bandIndexByKey[k] === 'number' && !set[k]) { set[k] = true; n++; }
+      });
+      spotLit = n ? set : null;
+      return true;
+    }
+    function spotlight() {
+      return spotLit ? Object.keys(spotLit) : [];
+    }
+    /* The active dimension's bands with their live counts
+       (leaving dots are on their way out and do not count)
+       and their lit state: the chip rail's and the ring
+       labels' one source, so the words on the surface and
+       the words on the rings can never disagree. */
+    function bandCounts() {
+      var counts = bands.map(function () { return 0; });
+      dots.forEach(function (d) { if (!d.leaving) counts[d.band]++; });
+      return bands.map(function (b, i) {
+        return { key: b.key, label: b.label, count: counts[i], lit: !spotLit || !!spotLit[b.key] };
+      });
+    }
+    function dotGhosted(d) {
+      return !!(spotLit && !spotLit[bands[d.band].key]);
+    }
+
     /* ---- Pointer machine ---- */
     function eventPoint(e) {
       var rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : { left: 0, top: 0 };
@@ -1421,6 +1693,26 @@
         if (dist <= bestDist) { bestDist = dist; best = d; }
       }
       return best;
+    }
+    /* The empty-space band probe (1.11.0, BANDLABEL): see the
+       factory header. Screen px in (the same frame eventPoint
+       produces), the active dimension's band identity out, or
+       null when a dot holds the point, when the point is off
+       the rings, or when there is no field to ask. */
+    function bandAt(pos) {
+      if (destroyed || mode !== 'field') return null;
+      if (!cssW || !cssH || !pos) return null;
+      if (dotAt(pos)) return null;
+      var fp = screenToField(pos);
+      var c = center();
+      var dx = fp.x - c.x, dy = fp.y - c.y;
+      var r = Math.sqrt(dx * dx + dy * dy) / fieldRadius();
+      for (var i = 0; i < bands.length; i++) {
+        if (r >= bands[i].lo && r <= bands[i].hi) {
+          return { key: bands[i].key, label: bands[i].label, index: i };
+        }
+      }
+      return null;
     }
     function snapHome(d) {
       if (d.grabPos) { d.snapFrom = { x: d.grabPos.x, y: d.grabPos.y }; d.snapT = reduced ? 1 : 0; }
@@ -2012,6 +2304,11 @@
        the frame, which keeps the per-frame cost at one fill per
        band. */
     function bandTintColor(i) {
+      /* A band def's own tint wins (1.9.0): a dimension's
+         bands are not states, so their tints cannot be
+         derived from the state map. The status dimension
+         names no tints and keeps the derived read below. */
+      if (bands[i].tint) return bands[i].tint;
       for (var s = 0; s < stateOrder.length; s++) {
         if (stateDefs[stateOrder[s]].band === i) return stateDefs[stateOrder[s]].color;
       }
@@ -2052,11 +2349,16 @@
     function drawBands() {
       var c = center(), R = fieldRadius();
       ctx.save();
-      ctx.globalAlpha = clamp(bandPulse() * ctx.globalAlpha, 0, 1);
+      /* Under a spotlight (1.9.0) an unlit band's tint dims by
+         the same ghost factor as its dots; with no spotlight
+         every band takes the standing pulse alpha. */
+      var baseA = ctx.globalAlpha;
+      var pulse = bandPulse();
       for (var i = 0; i < bands.length; i++) {
         var b = bands[i];
         var grad = bandGradients[i];
         if (!grad) continue;
+        ctx.globalAlpha = clamp(pulse * baseA * ((spotLit && !spotLit[b.key]) ? D.SPOT_GHOST_ALPHA : 1), 0, 1);
         ctx.beginPath();
         ctx.arc(c.x, c.y, b.hi * R + (b.hi - b.lo) * R * D.BAND_FEATHER_FRAC, 0, TAU);
         ctx.fillStyle = grad;
@@ -2072,6 +2374,31 @@
         ctx.lineWidth = 1;
         ctx.stroke();
       }
+    }
+
+    /* Ring self-labels (1.9.0, Standard 13): with bandLabels
+       on, each ring of the active dimension paints its band's
+       name and live count at the top of its own ring, so a
+       band is never read by color alone. Counts come from
+       bandCounts(), the chip rail's source. Under a spotlight
+       an unlit band's label dims with its dots. Off by
+       default: surfaces that did not ask for labels paint
+       exactly as before. */
+    function drawBandLabels() {
+      if (!bandLabelsOn) return;
+      var c = center(), R = fieldRadius();
+      var counts = bandCounts();
+      ctx.save();
+      try { ctx.letterSpacing = D.LABEL_SPACING_PX ? D.LABEL_SPACING_PX + 'px' : '0px'; } catch (e) { /* letterSpacing is a nicety */ }
+      ctx.fillStyle = D.SUBLABEL_COLOR;
+      ctx.font = D.SUBLABEL_SIZE + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      bands.forEach(function (b, i) {
+        var midR = (b.lo + b.hi) / 2 * R;
+        ctx.globalAlpha = counts[i].lit ? 0.9 : D.SPOT_GHOST_ALPHA;
+        ctx.fillText(b.label + ' · ' + counts[i].count, c.x, c.y - midR + D.SUBLABEL_SIZE * 0.35);
+      });
+      ctx.restore();
     }
 
     /* The core's breath: a smooth inhale/exhale wave (smoothstep
@@ -2471,6 +2798,7 @@
       });
       ctx.restore();
       drawCore();
+      drawBandLabels();
       dots.forEach(function (d, i) { drawBeam(d, renders[i]); });
       dots.forEach(function (d, i) { drawFeatured(d, renders[i]); });
       dots.forEach(function (d, i) { drawDot(d, renders[i]); });
@@ -2580,6 +2908,10 @@
       } catch (e) { ro = null; }
     }
 
+    /* The construction-time spotlight (1.9.0): options.spotlight
+       lights bands of the starting dimension before the first
+       frame, so a surface can open already lensed. */
+    if (Array.isArray(opts.spotlight)) setSpotlight(opts.spotlight);
     resize();
     kick();
 
@@ -2592,6 +2924,22 @@
       cycleOrder: cycleOrder,
       cycleSelection: cycleSelection,
       restoreView: restoreView,
+      setBandDimension: setBandDimension,
+      bandDimension: bandDimension,
+      /* MOBILEFIX: the top view inset (see the geometry note at
+         the fit resolution). Re-clamps the pan against the new
+         bound so a shrinking inset never strands the field. */
+      setViewInsetTop: function (px) {
+        viewInsetTop = Math.max(0, Number(px) || 0);
+        clampPan();
+      },
+      viewInsetTop: function () { return viewInsetTop; },
+      setSpotlight: setSpotlight,
+      spotlight: spotlight,
+      bandCounts: bandCounts,
+      /* BANDLABEL (1.11.0): the empty-space band probe; see
+         the factory header and bandAt itself. */
+      bandAt: bandAt,
       resize: resize,
       setPaused: setPaused,
       setEffects: setEffects,
@@ -2608,7 +2956,14 @@
           reducedMotion: reduced,
           effects: fx,
           selected: selectedId,
+          /* The lens (1.9.0): the active banding dimension,
+             the lit band keys (empty = no spotlight), and the
+             active dimension's bands with live counts. */
+          dimension: activeDim,
+          spotlight: spotlight(),
+          bandCounts: bandCounts(),
           view: { scale: view.scale, x: view.x, y: view.y },
+          viewInsetTop: viewInsetTop,
           indicator: { alpha: indAlpha, text: zoomText(view.scale) },
           particles: particles.length,
           beams: dots.filter(function (d) { return selectionBeamActive(d) || beamActive(d); }).map(function (d) {
@@ -3178,5 +3533,5 @@
     };
   }
 
-  return { create: create, createCompleteness: createCompleteness, DEFAULTS: DEFAULTS, THEMES: THEMES, VERSION: '1.8.0' };
+  return { create: create, createCompleteness: createCompleteness, DEFAULTS: DEFAULTS, THEMES: THEMES, VERSION: '1.11.0' };
 });

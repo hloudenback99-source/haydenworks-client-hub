@@ -157,8 +157,10 @@ function showScene(id){
   if(target !== 'scene-menu' && target !== 'scene-focus' && conciergePopupOpen){ closeConciergePopup({ restoreFocus: false }); }
   if(target !== 'scene-focus' && circuitIntroIsOpen){ closeCircuitIntro({ restoreFocus: false }); }
   /* Standard 5 (2026-12-08): the App Status panel closes on any
-     screen change, and so does the Report popup. */
+     screen change, and so does the Report popup. The explainer
+     panel (fleet GUI ruling 2026-12-15) follows the same rule. */
   if(appStatusOpen){ closeAppStatusPanel(); }
+  if(appExplainOpen){ closeAppExplainPanel(); }
   if(appReportOpen){ closeAppReportPopup({ restoreFocus: false }); }
   document.querySelectorAll('.scene').forEach(s => s.classList.toggle('active', s.id === target));
   const scene = $(target);
@@ -172,6 +174,10 @@ function showScene(id){
      only have real positions once the menu scene is visible; redraw
      it on the next frame after every return to the menu. */
   if(target === 'scene-menu' && typeof requestAnimationFrame === 'function'){ requestAnimationFrame(() => drawJourneyRoad()); }
+  /* The hero head is only measurable once the menu scene is
+     visible; sync the orb layer's view inset on every arrival
+     (fleet GUI ruling 2026-12-15, HWOrb 1.10.0). */
+  if(target === 'scene-menu'){ syncHeroViewInset(); }
 }
 function updateConciergeVisibility(sceneId){
   const btn = $('conciergeBtn');
@@ -462,7 +468,7 @@ const HUB_PHASES = [
   { key: 'website', label: 'Website', side: 'left', screens: ['website'], expect: 'Your site is designed and built, then sent to you for review before anything goes live.' },
   { key: 'launch', label: 'Launch', side: 'right', screens: [], expect: 'Final checks and the hand-off of your finished assets.' },
   { key: 'growth', label: 'Growth', side: 'right', screens: ['opportunity_hq', 'opportunity_board'], expect: 'Your Opportunity HQ board: live demand in your market, qualified and routed to you.' },
-  { key: 'support', label: 'Support', side: 'right', screens: ['helpdesk'], expect: 'Book Help Desk time and get a person, with your credits and sessions tracked here.' },
+  { key: 'support', label: 'Support', side: 'right', screens: [], expect: 'Support from a person: your orientation and Help Desk sessions. The Help Desk lives in the Help button in the corner, with your credits and sessions tracked there.' },
 ];
 let hubPhase = null;
 function hubPhaseByKey(key){ return HUB_PHASES.find(p => p.key === key) || HUB_PHASES[0]; }
@@ -615,7 +621,15 @@ const HUB_TRACKS = [
   { key: 'smbuild', label: 'SM Build', accent: '#f58fb0', expect: 'Your social engine is built from a content blueprint and handed off with a strategy.', screens: [] },
   { key: 'white_label', label: 'White Label Bonus', accent: '#f0c979', expect: 'Capital partner routes under your own brand, worked at your pace through the Circuit.', screens: ['circuit'] },
 ];
-const HUB_ADJUNCT_TRACKS = ['onboarding', 'webdev', 'aiengine', 'smbuild'];
+/* Help Desk adjunct (removed, fleet GUI ruling 2026-12-15): the
+   journey view used to close the Onboarding, Web Dev, AI Engine,
+   and SM Build worlds with a Help Desk adjunct block (orientation
+   and first-session status) and an Open Help Desk door. The Help
+   Desk now lives permanently in the Help button (the Concierge
+   popup), so the journey renders no adjunct and no Help Desk
+   door. The served helpdesk_adjunct data still arrives with the
+   tenant state; it seeds nothing here now. The Help Desk screen
+   itself is unchanged. */
 function isJourneyV13(){ return !!(DATA.journey && !Array.isArray(DATA.journey) && Array.isArray(DATA.journey.tracks)); }
 function hubTrackByKey(key){ return HUB_TRACKS.find(t => t.key === key) || null; }
 function journeyCallCharged(trackKey){
@@ -724,17 +738,11 @@ function journeyStepHtml(step, entry){
   const guideAttrs = journeyViewMode === 'full' ? stepGuideAttrs(`hub:${entry.track.key}`, hubActiveTenant, step && step.key) : '';
   return `<div class="journey-mile ${status}${guideAttrs ? ' step-guide-title' : ''}"${guideAttrs}><span class="journey-mile-title"><span class="journey-dot"></span>${esc(step ? step.title : '')}${stepGuideChevron(guideAttrs)}</span>${when ? `<span class="journey-when">${esc(when)}</span>` : ''}</div>${journeyStepVideoHtml(step)}${journeyStepActionHtml(step, entry.track.key)}${admin}`;
 }
-function journeyAdjunctHtml(){
-  const adj = DATA.journey && DATA.journey.helpdesk_adjunct;
-  if(!adj || typeof adj !== 'object') return '';
-  const bits = [];
-  if(adj.orientation && adj.orientation.status === 'done') bits.push(`Orientation done${adj.orientation.date ? ` ${adj.orientation.date}` : ''}`);
-  if(adj.first_session && adj.first_session.status === 'done') bits.push(`First session done${adj.first_session.date ? ` ${adj.first_session.date}` : ''}`);
-  const summary = bits.length ? bits.join(' · ') : 'Your included Help Desk path: orientation, then your first session.';
-  const video = adj.video && typeof adj.video === 'object' && adj.video.url
-    ? `<a class="journey-chip" href="${esc(adj.video.url)}" target="_blank" rel="noopener noreferrer">Watch: ${esc(adj.video.title || 'How Help Desk credits work')}</a>` : '';
-  return `<div class="journey-adjunct"><span class="journey-adjunct-label">Help Desk</span><span class="journey-adjunct-note">${esc(summary)}</span><span class="journey-adjunct-actions"><button type="button" class="journey-chip" data-screen="helpdesk">Open Help Desk</button>${video}</span></div>`;
-}
+/* journeyAdjunctHtml removed with the adjunct (fleet GUI ruling
+   2026-12-15; see the note at the HUB_TRACKS block). The adjunct's
+   video chip went with it: it was a door rendered inside the
+   adjunct block, and the Help Desk screen keeps its own video
+   slot in the served state. */
 function whiteLabelUnmetGatesShell(){
   const g = (DATA.white_label && DATA.white_label.gates) || {};
   const unmet = [];
@@ -925,8 +933,7 @@ function journeyTrackWorldHtml(entry, index){
   const navByScreen = {};
   (DATA.navigation || []).forEach(n => { navByScreen[n.screen] = n; });
   const chips = (def.screens || []).filter(s => navByScreen[s]).map(s => `<button type="button" class="journey-chip" data-screen="${esc(s)}">${esc(navByScreen[s].label)}</button>`).join('');
-  const adjunct = HUB_ADJUNCT_TRACKS.includes(def.key) ? journeyAdjunctHtml() : '';
-  return `<div class="journey-world ${side} ${entry.state}" style="--acc:${def.accent}" data-journey-track="${esc(def.key)}"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon(medalIcon)}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(def.label)}</span><span class="journey-state">${stateLabel} · ${entry.done} of ${entry.total}</span></div><p class="journey-expect">${esc(def.expect)}</p><div class="journey-miles">${journeyTrackStepsHtml(entry)}</div>${adjunct}<div class="journey-chips">${chips}</div></div></div>`;
+  return `<div class="journey-world ${side} ${entry.state}" style="--acc:${def.accent}" data-journey-track="${esc(def.key)}"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon(medalIcon)}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(def.label)}</span><span class="journey-state">${stateLabel} · ${entry.done} of ${entry.total}</span></div><p class="journey-expect">${esc(def.expect)}</p><div class="journey-miles">${journeyTrackStepsHtml(entry)}</div><div class="journey-chips">${chips}</div></div></div>`;
 }
 function journeyHeroHtml(entries){
   const next = journeyNextStep(entries);
@@ -1506,7 +1513,7 @@ function renderFocus(screen, origin){
         <article class="card"><h2>Book a session</h2><p>${esc(CONFIG.helpdesk_positioning || 'Your complimentary on-call help desk provided by HaydenWorks.')}</p><div id="helpdeskBookingFlow">${renderHelpDeskBookingFlow()}</div><div class="screen-actions"><button class="btn ghost" type="button" data-app-report-open="1">Report a bug or suggestion</button></div></article>
       </div>
       <div class="screen-grid" style="margin-top:16px">${hdCards}</div>
-      <p class="quiet">Questions between sessions? Tap the Concierge button in the corner to message us.</p>`);
+      <p class="quiet">Questions between sessions? Tap the Help button in the corner to message us.</p>`);
     loadHelpDesk(null);
     loadHelpDeskBookings(null);
     return rendered;
@@ -4243,6 +4250,47 @@ function constellationOrbStateOf(d){
   if(d.kind === 'board') return d.state === 'new' ? 'board:new' : 'board:other';
   return d.state + ':' + d.cluster;
 }
+/* Phone-width test for the orb decisions (fleet GUI ruling
+   2026-12-15): the same 560px breakpoint the shell's mobile media
+   queries use. Read at layer construction time only. */
+function orbViewportNarrow(){
+  return typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 560;
+}
+/* The view inset the hero passes on phone widths (HWOrb 1.10.0
+   viewInsetTop; fleet GUI ruling 2026-12-15, library-side update
+   the same day): the library defines the inset as the px at the
+   top of the viewport occupied above the field. On the hub home
+   that is the hero's own head block (kicker + subtitle) sitting
+   above the stage, so its measured height is the inset: the
+   field centre rises by half of it, into the middle of the
+   visible band, and the upward pan bound widens by the full
+   inset. Desktop passes zero, which the library defines as
+   exactly the pre-1.10.0 geometry. Measured at construction
+   time, like ground. An unmeasurable head passes zero. */
+function heroViewInsetTop(){
+  if(!orbViewportNarrow()) return 0;
+  try{
+    const head = typeof document !== 'undefined' && typeof document.querySelector === 'function' ? document.querySelector('.constellation-head') : null;
+    const h = head && typeof head.offsetHeight === 'number' ? head.offsetHeight : 0;
+    return h > 0 ? Math.round(h) : 0;
+  }catch(e){ return 0; }
+}
+/* Live inset sync (HWOrb 1.10.0 setViewInsetTop): the layer is
+   often created while the menu scene is not yet visible, and a
+   head inside a display:none scene measures zero, so the
+   construction-time inset can land at zero. Every arrival at
+   the menu scene, and the end of layer creation, re-measures
+   and hands the layer the current inset; the library re-clamps
+   the pan against the new bound. Guarded end to end: the inset
+   is an enhancement and never breaks navigation. */
+function syncHeroViewInset(){
+  try{
+    if(!constellationLayer || constellationLayerStatus !== 'ready' || typeof constellationLayer.setViewInsetTop !== 'function') return;
+    const next = heroViewInsetTop();
+    if(typeof constellationLayer.viewInsetTop === 'function' && constellationLayer.viewInsetTop() === next) return;
+    constellationLayer.setViewInsetTop(next);
+  }catch(e){ /* guarded: see above */ }
+}
 function buildOrbOptions(payloadOverride){
   const payload = payloadOverride || constellationPayload;
   const states = {};
@@ -4269,9 +4317,26 @@ function buildOrbOptions(payloadOverride){
        transparent mode is for hosts that own their backdrop. */
     theme: 'business',
     background: 'painted',
+    /* Orb on mobile (fleet GUI ruling 2026-12-15, library-side
+       update the same day): the hero passes viewInsetTop, the
+       HWOrb 1.10.0 mechanism (the library is vendored at 1.11.0,
+       byte-identical, never edited): on phone widths the
+       measured hero head height (heroViewInsetTop), zero on
+       desktop. The fit option is not passed: the library default
+       geometry stands, and at zero inset it is exactly the
+       pre-1.10.0 geometry. The interim shell-side cover fit
+       staged earlier the same day is superseded by this wiring
+       and removed; the record is in
+       evidence/fleet-gui-rulings-build-2026-12-15.md. The
+       library's 1.11.0 bandAt probe is not wired: the hub has no
+       banded orb view (the Asset Bank popup is the shell's DOM
+       implementation; the hero is not Show-rail banded). */
+    viewInsetTop: heroViewInsetTop(),
     /* Standard 12 Phase 3 (2026-12-13): the library's ground
-       signal is the host's RESOLVED theme. HWOrb 1.8.0 resolves
-       it for real: ground 'light' selects the businessLight
+       signal is the host's RESOLVED theme. The library resolves
+       it for real (the ground contract carried unchanged from
+       1.8.0 through the 1.11.0 re-vendor, CLIENTOS-0026):
+       ground 'light' selects the businessLight
        constant set (near-white base, slate ring ink, dark slate
        labels, glow as a saturated halo), 'dark' is the shipped
        dark set, and stats().ground reports what was resolved.
@@ -4455,6 +4520,10 @@ function constellationCreateLayer(){
     }
     constellationEls.note.style.display = 'none';
     constellationEls.canvas.style.display = 'block';
+    /* If the menu is already visible at creation, the head
+       measures for real here; the showScene sync covers the
+       created-while-hidden case (fleet GUI ruling 2026-12-15). */
+    syncHeroViewInset();
     constellationPushData([]);
     if(constellationSelected && constellationDotsById[constellationSelected]){
       try{ constellationLayer.expandRecord(constellationSelected); }catch(e){ /* selection is an enhancement */ }
@@ -6191,6 +6260,98 @@ function assetBankHtml(){
   }).join('');
   return `${assetBandRailHtml(groups)}<div class="asset-bank">${sections}</div>`;
 }
+/* Band label popup (Standard 13 amendment: "Band label popup on
+   hold or hover in empty space", Hayden 2026-12-15): on a banded
+   view, holding (touch or mouse press) or hovering in a band's
+   empty space for over a second shows a temporary popup at the
+   cursor naming the band exactly as the view's Show rail names
+   it; it clears on release, on move-off, and on moving onto a
+   card, and hovering a card keeps the card's own behavior. The
+   hub carries no orb floor views (the board-records orb is dead
+   and the constellation hero is the journey view, not a
+   Show-rail banded view), so the Asset Bank is this surface's
+   adoption: a band group's empty space is its header (summary)
+   and its non-card area, and an asset card is a .link-card. The
+   popup is a boot-level element (bandLabelPopup) driven by one
+   delegated pointer path; the arm is generation-guarded so a
+   cancelled arm can never fire late. Reduced Motion does not
+   exempt the popup; its fade uses the chrome motion tokens,
+   which the shell's reduced-motion rules already flatten. */
+const ASSET_BAND_POPUP_DELAY_MS = 1000;
+let assetBandHover = null;
+let assetBandHoverGen = 0;
+let assetBandPopupBand = null;
+function assetBandLabel(bandKey){
+  const b = ASSET_BANK_BANDS.find(x => x.key === bandKey);
+  return b ? b.label : '';
+}
+function assetBandGroupOf(el){
+  let n = el, depth = 0;
+  while(n && depth < 14){
+    if(n.classList && n.classList.contains('asset-phase') && n.dataset && n.dataset.assetBand) return n;
+    n = n.parentElement; depth += 1;
+  }
+  return null;
+}
+function assetBandInCard(el){
+  let n = el, depth = 0;
+  while(n && depth < 14){
+    if(n.classList && n.classList.contains('link-card')) return true;
+    if(n.classList && n.classList.contains('asset-phase')) return false;
+    n = n.parentElement; depth += 1;
+  }
+  return false;
+}
+function assetBandHoverArm(bandKey, x, y){
+  hideAssetBandPopup();
+  const gen = ++assetBandHoverGen;
+  assetBandHover = { band: bandKey, x, y, gen };
+  setTimeout(() => {
+    if(!assetBandHover || assetBandHover.gen !== gen) return;
+    showAssetBandPopup(assetBandHover.band, assetBandHover.x, assetBandHover.y);
+  }, ASSET_BAND_POPUP_DELAY_MS);
+}
+function assetBandHoverCancel(){
+  assetBandHoverGen += 1;
+  assetBandHover = null;
+  hideAssetBandPopup();
+}
+function assetBandPointerTrack(target, x, y){
+  const group = target ? assetBandGroupOf(target) : null;
+  if(!group || assetBandInCard(target)){ assetBandHoverCancel(); return null; }
+  const band = group.dataset.assetBand;
+  if(assetBandHover && assetBandHover.band === band){
+    assetBandHover.x = x; assetBandHover.y = y;
+    moveAssetBandPopup(x, y);
+    return band;
+  }
+  if(assetBandPopupBand === band){ moveAssetBandPopup(x, y); return band; }
+  assetBandHoverArm(band, x, y);
+  return band;
+}
+function showAssetBandPopup(bandKey, x, y){
+  const popup = $('bandLabelPopup');
+  if(!popup) return;
+  assetBandPopupBand = bandKey;
+  popup.textContent = assetBandLabel(bandKey);
+  popup.classList.remove('hidden');
+  moveAssetBandPopup(x, y);
+}
+function moveAssetBandPopup(x, y){
+  const popup = $('bandLabelPopup');
+  if(!popup || popup.classList.contains('hidden')) return;
+  const w = typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 0;
+  const px = w && x > w - 160 ? Math.max(8, x - 140) : x + 14;
+  popup.style.left = `${px}px`;
+  popup.style.top = `${y + 16}px`;
+}
+function hideAssetBandPopup(){
+  assetBandPopupBand = null;
+  const popup = $('bandLabelPopup');
+  if(popup) popup.classList.add('hidden');
+}
+function isAssetBandPopupVisible(){ return assetBandPopupBand !== null; }
+function getAssetBandPopupBand(){ return assetBandPopupBand; }
 function openCircuitAdd(partnerId){
   if(!partnerId) return;
   circuitDraftPartnerId = partnerId;
@@ -6615,6 +6776,7 @@ function visitHelpDeskFromConcierge(){
    here links out anywhere; there are no Notion links. */
 let appStatusData = null;
 let appStatusOpen = false;
+let appExplainOpen = false;
 let appReportOpen = false;
 const APP_STATUS_HEADLINES = {
   operational: 'Client Hub is operational',
@@ -6654,6 +6816,16 @@ function renderAppCluster(){
     if(appStatusOpen){
       panel.innerHTML = appStatusPanelHtml();
       document.querySelectorAll('[data-app-status-close]').forEach(b => { if(b.dataset.hubBound) return; b.dataset.hubBound = '1'; b.addEventListener('click', () => { closeAppStatusPanel(); focusEl($('appStatusBtn')); }); });
+    }
+  }
+  const explainBtn = $('appExplainBtn');
+  if(explainBtn) explainBtn.setAttribute('aria-expanded', String(appExplainOpen));
+  const explainPanel = $('appExplainPanel');
+  if(explainPanel){
+    explainPanel.classList.toggle('hidden', !appExplainOpen);
+    if(appExplainOpen){
+      explainPanel.innerHTML = appExplainPanelHtml();
+      document.querySelectorAll('[data-app-explain-close]').forEach(b => { if(b.dataset.hubBound) return; b.dataset.hubBound = '1'; b.addEventListener('click', () => { closeAppExplainPanel(); focusEl($('appExplainBtn')); }); });
     }
   }
 }
@@ -6702,8 +6874,61 @@ async function loadAppStatus(fetchFn){
 }
 function toggleAppStatusPanel(){
   appStatusOpen = !appStatusOpen;
+  if(appStatusOpen) appExplainOpen = false;
   renderAppCluster();
   if(appStatusOpen) loadAppStatus();
+}
+/* "What am I looking at?" explainer (fleet GUI ruling 2026-12-15):
+   the shell carried no explainer widget before this ruling, so
+   this is the lane's minimal standard form, flagged for Hayden's
+   correction. A "?" button sits in the App cluster row (Standard
+   5 cluster: every screen, login and demo included, mobile and
+   desktop), and its panel names the current screen and shows that
+   screen's existing descriptive copy, read live from the shell's
+   own headings and subtitles at open time. No new explanatory
+   prose is written for any screen: a focus screen shows its
+   title and its subtitle, the hub home shows its package title
+   and its client message line, the sign-in and picker screens
+   show their card heading and subtitle, and the intro shows its
+   greeting and its sub-line. Where a screen carries no
+   descriptive copy, the panel shows its title only. The panel
+   shares the status panel's anchoring and the cluster's
+   close-on-navigation discipline; the two panels never open at
+   once. */
+function explainerContent(){
+  const id = activeSceneId();
+  if(id === 'scene-focus'){
+    const t = $('focusTitle'), s = $('focusSubtitle');
+    return { title: t && t.textContent.trim() ? t.textContent.trim() : 'This screen', desc: s ? s.textContent.trim() : '' };
+  }
+  if(id === 'scene-menu'){
+    const t = $('packageTitle'), s = $('clientMessage');
+    return { title: t && t.textContent.trim() ? t.textContent.trim() : 'Your hub', desc: s ? s.textContent.trim() : '' };
+  }
+  if(id === 'scene-access'){
+    const h = typeof document.querySelector === 'function' ? document.querySelector('#scene-access .access-card h1') : null;
+    const p = typeof document.querySelector === 'function' ? document.querySelector('#scene-access .access-card .subtitle') : null;
+    return { title: h && h.textContent.trim() ? h.textContent.trim() : 'Login', desc: p ? p.textContent.trim() : '' };
+  }
+  const h = typeof document.querySelector === 'function' ? document.querySelector('#scene-hello .hello') : null;
+  const sub = typeof document.querySelector === 'function' ? document.querySelector('#scene-hello .hello-sub') : null;
+  return { title: h && h.textContent.trim() ? h.textContent.trim() : 'Hello.', desc: sub ? sub.textContent.trim() : '' };
+}
+function appExplainPanelHtml(){
+  const c = explainerContent();
+  const head = `<div class="concierge-popup-head"><span class="kicker">What am I looking at?</span><div class="concierge-popup-actions"><button class="btn small ghost" type="button" data-app-explain-close="1" aria-label="Close explainer">Close</button></div></div>`;
+  return `${head}<h2 class="app-explain-title">${esc(c.title)}</h2>${c.desc ? `<p class="app-explain-desc">${esc(c.desc)}</p>` : ''}`;
+}
+function toggleAppExplainPanel(){
+  appExplainOpen = !appExplainOpen;
+  if(appExplainOpen) appStatusOpen = false;
+  renderAppCluster();
+}
+function isAppExplainOpen(){ return appExplainOpen; }
+function closeAppExplainPanel(){
+  if(!appExplainOpen) return;
+  appExplainOpen = false;
+  renderAppCluster();
 }
 function closeAppStatusPanel(){
   if(!appStatusOpen) return;
@@ -6716,14 +6941,16 @@ function handleAppClusterKeydown(event){
   }
   if(!event || event.key !== 'Escape') return false;
   if(appReportOpen){ closeAppReportPopup(); return true; }
+  if(appExplainOpen){ closeAppExplainPanel(); focusEl($('appExplainBtn')); return true; }
   if(appStatusOpen){ closeAppStatusPanel(); focusEl($('appStatusBtn')); return true; }
   return false;
 }
 function handleAppClusterDocumentClick(event){
-  if(!appStatusOpen) return;
+  if(!appStatusOpen && !appExplainOpen) return;
   const cluster = $('appCluster');
   if(cluster && event && event.target && typeof cluster.contains === 'function' && cluster.contains(event.target)) return;
   closeAppStatusPanel();
+  closeAppExplainPanel();
 }
 function appReportBodyHtml(){
   const signedOut = !hubSessionToken;
@@ -6743,6 +6970,7 @@ function bindAppReportPopupActions(){
 }
 function openAppReport(){
   closeAppStatusPanel();
+  closeAppExplainPanel();
   const popup = $('appReportPopup');
   if(!popup) return { opened: false, reason: 'missing-popup' };
   renderAppReportBody();
@@ -7460,7 +7688,7 @@ function helpdeskShortfallHtml(flow){
   const purchase = purchaseConfig();
   const packs = (Array.isArray(purchase.options) ? purchase.options : []).filter(o => o.kind === 'pack');
   const rows = packs.map(o => `<div class="hd-purchase-row"><span>${esc(o.label || o.id || 'Credits')}</span><span>${esc(formatPrice(o.price_cents))}</span></div>`).join('');
-  return `<div class="hd-shortfall"><p class="hd-shortfall-label"><span class="hd-tag gold">Shortfall</span></p><p>This session holds ${cost} credit${cost === 1 ? '' : 's'} and you have ${have}. Add credits and you can pick your time right here.</p><p class="quiet">${esc(HELPDESK_RULE_SHORTFALL)}</p>${rows}<p class="quiet">To add credits today, tell us which pack you want and we will record your purchase and confirm by email. The Concierge button in the corner is the fastest way to tell us.</p></div>`;
+  return `<div class="hd-shortfall"><p class="hd-shortfall-label"><span class="hd-tag gold">Shortfall</span></p><p>This session holds ${cost} credit${cost === 1 ? '' : 's'} and you have ${have}. Add credits and you can pick your time right here.</p><p class="quiet">${esc(HELPDESK_RULE_SHORTFALL)}</p>${rows}<p class="quiet">To add credits today, tell us which pack you want and we will record your purchase and confirm by email. The Help button in the corner is the fastest way to tell us.</p></div>`;
 }
 function helpdeskStep2Html(flow){
   const cost = helpdeskKindCost(flow.kind);
@@ -7752,8 +7980,8 @@ function boot(){
   conciergeBtn.id = 'conciergeBtn';
   conciergeBtn.type = 'button';
   conciergeBtn.className = 'concierge-btn hidden';
-  conciergeBtn.setAttribute('aria-label', 'Concierge: open the concierge chat');
-  conciergeBtn.innerHTML = '<span class="concierge-mark" aria-hidden="true">💬</span><span>Concierge</span>';
+  conciergeBtn.setAttribute('aria-label', 'Help: open the concierge chat and Help Desk');
+  conciergeBtn.innerHTML = '<span class="concierge-mark" aria-hidden="true">💬</span><span>Help</span>';
   conciergeBtn.addEventListener('click', openConcierge);
   document.body.appendChild(conciergeBtn);
   /* Notifications bell (2026-12-01): stacked above the Concierge
@@ -7877,10 +8105,12 @@ function boot(){
   const appCluster = document.createElement('div');
   appCluster.id = 'appCluster';
   appCluster.className = 'app-cluster';
-  appCluster.innerHTML = '<div id="appStatusPanel" class="app-status-panel hidden" role="dialog" aria-label="App Status"></div><div class="app-cluster-row"><button id="appStatusBtn" type="button" class="app-cluster-btn" aria-label="App Status" aria-expanded="false"><span id="appStatusDot" class="app-dot"></span><span>App Status</span></button><button id="appReportBtn" type="button" class="app-cluster-btn" aria-label="Report a bug or suggestion">' + APP_REPORT_BUG_ICON + '<span>Report</span></button></div>';
+  appCluster.innerHTML = '<div id="appStatusPanel" class="app-status-panel hidden" role="dialog" aria-label="App Status"></div><div id="appExplainPanel" class="app-status-panel hidden" role="dialog" aria-label="What am I looking at?"></div><div class="app-cluster-row"><button id="appStatusBtn" type="button" class="app-cluster-btn" aria-label="App Status" aria-expanded="false"><span id="appStatusDot" class="app-dot"></span></button><button id="appExplainBtn" type="button" class="app-cluster-btn app-explain-btn" aria-label="What am I looking at?" aria-expanded="false">?</button><button id="appReportBtn" type="button" class="app-cluster-btn" aria-label="Report a bug or suggestion">' + APP_REPORT_BUG_ICON + '</button></div>';
   document.body.appendChild(appCluster);
   const appStatusBtnEl = $('appStatusBtn');
   if(appStatusBtnEl) appStatusBtnEl.addEventListener('click', () => { toggleAppStatusPanel(); });
+  const appExplainBtnEl = $('appExplainBtn');
+  if(appExplainBtnEl) appExplainBtnEl.addEventListener('click', () => { toggleAppExplainPanel(); });
   const appReportBtnEl = $('appReportBtn');
   if(appReportBtnEl) appReportBtnEl.addEventListener('click', () => { openAppReport(); });
   /* Report popup (Standard 5): the Concierge popup's overlay
@@ -7900,6 +8130,24 @@ function boot(){
   if(typeof document.addEventListener === 'function'){
     document.addEventListener('keydown', handleAppClusterKeydown);
     document.addEventListener('click', handleAppClusterDocumentClick);
+  }
+  /* Band label popup (Standard 13 amendment, 2026-12-15): one
+     boot-level element and one delegated pointer path. Press and
+     hover share the arm in assetBandPointerTrack; release,
+     cancel, and any scroll clear it. The popup itself is
+     pointer-events:none, so it never becomes a track target. */
+  const bandLabelPopup = document.createElement('div');
+  bandLabelPopup.id = 'bandLabelPopup';
+  bandLabelPopup.className = 'band-label-popup hidden';
+  bandLabelPopup.setAttribute('role', 'status');
+  document.body.appendChild(bandLabelPopup);
+  if(typeof document.addEventListener === 'function'){
+    document.addEventListener('pointerover', (e) => { assetBandPointerTrack(e.target, e.clientX, e.clientY); });
+    document.addEventListener('pointermove', (e) => { if(assetBandHover || assetBandPopupBand) assetBandPointerTrack(e.target, e.clientX, e.clientY); });
+    document.addEventListener('pointerdown', (e) => { assetBandPointerTrack(e.target, e.clientX, e.clientY); });
+    document.addEventListener('pointerup', () => { assetBandHoverCancel(); });
+    document.addEventListener('pointercancel', () => { assetBandHoverCancel(); });
+    document.addEventListener('scroll', () => { if(assetBandHover || assetBandPopupBand) assetBandHoverCancel(); }, true);
   }
   /* Standard 6 (2026-12-10): the floating Back pill, created once
      and fixed bottom-left; updateFloatNavVisibility (Standard 6

@@ -93,7 +93,7 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .action-status.show{opacity:1;transform:translateX(-50%) translateY(-4px)}
 .link-card.missing,.btn.missing{border-style:dashed;color:var(--ink-2)}
 .link-card.missing b{color:var(--gold)}
-.concierge-btn{position:fixed;right:22px;bottom:calc(76px + var(--safe-bottom));z-index:70;display:inline-flex;align-items:center;gap:9px;border:1px solid var(--accent-line);background:var(--panel-strong);color:var(--text);border-radius:999px;padding:12px 18px;font-weight:850;cursor:pointer;box-shadow:0 18px 55px var(--shadow-color);backdrop-filter:blur(18px);min-height:48px;transition:var(--dur-med) var(--ease-standard)}
+.concierge-btn{position:fixed;right:22px;bottom:calc(76px + var(--safe-bottom));z-index:70;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--accent-line);background:var(--panel-strong);color:var(--text);border-radius:999px;padding:var(--fab-pad);font-size:var(--fab-font);font-weight:850;cursor:pointer;box-shadow:0 18px 55px var(--shadow-color);backdrop-filter:blur(18px);min-height:44px;transition:var(--dur-med) var(--ease-standard)}
 .concierge-btn:hover{transform:translateY(-2px);border-color:var(--accent-line);background:var(--accent-fill)}
 .concierge-mark{font-size:17px;line-height:1;color:var(--gold)}
 .btn:disabled{opacity:.55;cursor:not-allowed}
@@ -132,7 +132,7 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 @media(max-width:980px){html,body{overflow:auto}.scene{position:relative;min-height:100dvh;overflow:visible}.scene:not(.active){display:none}.menu-layout{grid-template-columns:1fr}.footer-note{display:block}.screen-grid,.screen-grid.three,.embed-grid{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.focus-shell{min-height:auto}.phase-rail{grid-template-columns:repeat(3,1fr)}.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.brand{left:14px;top:12px}.runtime{right:14px;top:54px}.scene{padding:102px 12px 20px}.access-card,.menu-card,.focus-shell{border-radius:22px;padding:19px}.package-row,.phase-line,.focus-head,.route-banner{display:block}.status-pill,.focus-head .btn{margin-top:12px}.phase-rail{grid-template-columns:repeat(2,1fr)}.gallery{grid-template-columns:1fr}.opp{grid-template-columns:1fr}.embed-wrap{height:340px}.title{font-size:48px}.hello{font-size:72px}.screen-actions .btn{width:100%}}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-@media(max-width:560px){.concierge-btn{right:12px;bottom:calc(66px + var(--safe-bottom));padding:11px 15px}}
+@media(max-width:560px){.concierge-btn{right:12px;bottom:calc(66px + var(--safe-bottom));padding:8px 13px}}
 @media(max-width:560px){.hd-bucket{flex-wrap:wrap}.hd-entry{flex-wrap:wrap}.hd-entry span{white-space:normal}}
 
 /* Follow-up release (2026-11-20): Concierge pop-up chat box, Help Desk purchase rows, concierge sessions record. The popup is an overlay dialog above every scene; the Concierge button keeps its own layer below it. */
@@ -526,7 +526,11 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
    amber updating, red issue, gray unknown. */
 .app-cluster{position:fixed;right:22px;bottom:calc(20px + var(--safe-bottom));z-index:70;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
 .app-cluster-row{display:flex;gap:var(--cluster-gap)}
-.app-cluster-btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--accent-line);background:var(--panel-strong);color:var(--text);border-radius:999px;padding:10px 14px;font-weight:850;font-size:13px;cursor:pointer;box-shadow:0 18px 55px var(--shadow-color);backdrop-filter:blur(18px);min-height:44px;transition:var(--dur-med) var(--ease-standard)}
+.app-cluster-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--accent-line);background:var(--panel-strong);color:var(--text);border-radius:999px;padding:10px 12px;font-weight:850;font-size:13px;cursor:pointer;box-shadow:0 18px 55px var(--shadow-color);backdrop-filter:blur(18px);min-height:44px;min-width:44px;transition:var(--dur-med) var(--ease-standard)}
+.app-explain-btn{font-size:16px;line-height:1}
+.band-label-popup{position:fixed;z-index:90;pointer-events:none;padding:8px 13px;border-radius:999px;border:1px solid var(--accent-line);background:var(--panel-strong);color:var(--text);font-size:13px;font-weight:800;box-shadow:0 18px 55px var(--shadow-color);backdrop-filter:blur(18px);transition:opacity var(--dur-fast) var(--ease-standard)}
+.app-explain-title{font-size:19px;margin:10px 0 0;letter-spacing:-.02em}
+.app-explain-desc{margin:6px 0 0;color:var(--muted);font-size:13.5px;line-height:1.55}
 .app-cluster-btn:hover{transform:translateY(-2px);border-color:var(--accent-line);background:var(--accent-fill)}
 .app-cluster-btn svg{flex:none}
 .app-dot{width:10px;height:10px;border-radius:50%;background:#8b98a8;flex:none}
@@ -576,7 +580,7 @@ html[data-theme="light"] .constellation-stage{background:#f2f5f9}
 .constellation-action{cursor:pointer}
 .constellation-hero.is-fallback .constellation-stage{aspect-ratio:auto;max-height:none}
 .constellation-hero.is-fallback .constellation-note{position:static}
-@media(max-width:560px){.constellation-hero{padding:15px 13px 9px;border-radius:22px}.constellation-stage{border-radius:14px}}
+@media(max-width:560px){.constellation-hero{padding:15px 13px 9px;border-radius:22px}.constellation-stage{border-radius:14px;aspect-ratio:4/3;max-height:360px}}
 
 /* Standard 6 (2026-12-10): floating Back on long-scroll pages and
    floating Close on long-scroll popups. The page pill is fixed
