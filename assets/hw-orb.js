@@ -317,6 +317,24 @@
    holds no state, arms no timer, and paints nothing; a host
    that never calls it gets the 1.10.0 field byte for byte.
 
+   The guide dot (library 1.12.0, MISSIONTRACK): setGuideDot(id)
+   names one dot for guided highlighting; the field paints a
+   gold ring around it, above the dot, riding the dot's own
+   render position every frame, so the ring follows pan, zoom,
+   drift, travel and re-banding with no host bookkeeping. The
+   ring pulses on the shared guidance cadence (GUIDE_PULSE_ON_MS
+   on, GUIDE_PULSE_OFF_MS off, repeating): inside the on window
+   its strength rises and falls on a sine; in the off window it
+   paints nothing. Under reduced motion the ring is a steady
+   ring at a fixed strength, never pulsing. setGuideDot(null)
+   clears it; an id that is gone or leaving simply paints
+   nothing (the guide stands down, it never points at the
+   wrong dot). guideDot() reads the current id and
+   guidePosition() answers where the ring is, in canvas CSS px
+   ({ id, x, y, radius }, the ring's own radius), or null when
+   no ring is up. A host that never calls it gets the 1.11.0
+   field byte for byte.
+
    Loading: a plain script tag sets window.HWOrb; in Node the
    same guard fills module.exports under CommonJS, and the repo's
    suites (ESM packages) evaluate the file in a vm context and
@@ -330,6 +348,20 @@
 
   var TAU = Math.PI * 2;
   var GOLDEN = 2.399963;
+
+  /* The guide ring's pulse cadence (1.12.0, MISSIONTRACK): one
+     second of pulse, one second of rest, repeating. The shell's
+     tracked-guidance pulse runs on the same two numbers (its
+     .mission-pulse-tracked keyframes are a 2s cycle, glow in
+     the first half, rest in the second), so a dot target and
+     the tracker window's task text breathe together. Pinned
+     by test in both suites; change them only together. */
+  var GUIDE_PULSE_ON_MS = 1000;
+  var GUIDE_PULSE_OFF_MS = 1000;
+  /* The guide ring's gold, as an rgb triplet for rgba(). */
+  var GUIDE_RGB = '217,180,92';
+  /* Under reduced motion the ring holds this steady strength. */
+  var GUIDE_STEADY = 0.6;
 
   /* ---- Tuned constants: the vivid base and the business theme ----
      VIVID is the original proof tuning, preserved exactly.
@@ -938,6 +970,13 @@
     var particles = [];          /* {x, y, vx, vy, age, life, rgb, size} */
     var goldRGB = parseColor(D.SELECT_COLOR) || fallbackRGB;
 
+    /* The guide dot (1.12.0): one dot id the host names for
+       guided highlighting (MissionHQ's tracked dot steps). The
+       ring is paint only: it reads the dot's render position
+       each frame and holds no geometry of its own, so pan,
+       zoom, drift and re-banding carry it for free. */
+    var guideId = null;
+
     /* The viewport transform (1.5.0): zoom scale and pan
        offsets (screen px) over the field. View state only:
        nothing here touches record data, anchors stay in field
@@ -1521,6 +1560,62 @@
       if (!d || d.leaving) return null;
       var sp = fieldToScreen(d.renderPos);
       return { id: d.id, x: sp.x, y: sp.y, radius: dotRender(d).radius * view.scale };
+    }
+
+    /* ---- The guide dot (1.12.0, MISSIONTRACK) ----
+       setGuideDot(id) names the dot the ring highlights; null
+       (or undefined) clears it. The ring's pulse strength is a
+       pure function of the clock: the shared cadence's on
+       window carries a sine (up and back down inside the
+       second), the off window is zero, and reduced motion
+       holds GUIDE_STEADY. guidePosition() mirrors
+       selectedPosition()'s contract, with the RING's radius:
+       where a host (or a test) can see the ring is. */
+    function setGuideDot(id) {
+      guideId = (id === null || id === undefined) ? null : String(id);
+      kick();
+    }
+    function guideDot() { return guideId; }
+    function guideStrength() {
+      if (reduced) return GUIDE_STEADY;
+      var cycle = GUIDE_PULSE_ON_MS + GUIDE_PULSE_OFF_MS;
+      var phase = nowFn() % cycle;
+      if (phase >= GUIDE_PULSE_ON_MS) return 0;
+      return Math.sin(Math.PI * (phase / GUIDE_PULSE_ON_MS));
+    }
+    function guideRingRadius(d) {
+      return dotRender(d).radius + 5 + 4 * guideStrength();
+    }
+    function guidePosition() {
+      if (destroyed || mode !== 'field' || guideId === null) return null;
+      var d = dotsById[guideId];
+      if (!d || d.leaving || !d.renderPos) return null;
+      if (!reduced && guideStrength() <= 0) return null;
+      var sp = fieldToScreen(d.renderPos);
+      return { id: d.id, x: sp.x, y: sp.y, radius: guideRingRadius(d) * view.scale };
+    }
+    /* Paint: in field space under the view transform (like the
+       dots themselves), above the dot — the ring is drawn in
+       render() after the dot pass. Two strokes: the ring proper
+       and a soft outer halo, both scaled by the pulse strength;
+       at zero strength nothing paints. */
+    function drawGuideRing() {
+      if (guideId === null || mode !== 'field') return;
+      var d = dotsById[guideId];
+      if (!d || d.leaving || !d.renderPos) return;
+      var s = guideStrength();
+      if (s <= 0) return;
+      var r = guideRingRadius(d);
+      ctx.beginPath();
+      ctx.arc(d.renderPos.x, d.renderPos.y, r + 4, 0, TAU);
+      ctx.strokeStyle = 'rgba(' + GUIDE_RGB + ',' + (0.16 * s).toFixed(4) + ')';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(d.renderPos.x, d.renderPos.y, r, 0, TAU);
+      ctx.strokeStyle = 'rgba(' + GUIDE_RGB + ',' + (0.25 + 0.70 * s).toFixed(4) + ')';
+      ctx.lineWidth = 2 + 1.5 * s;
+      ctx.stroke();
     }
 
     /* ---- Keyboard navigation (additive, GUI P4) ----
@@ -2803,6 +2898,7 @@
       dots.forEach(function (d, i) { drawFeatured(d, renders[i]); });
       dots.forEach(function (d, i) { drawDot(d, renders[i]); });
       drawParticles();
+      drawGuideRing();
       drawDwellCue();
       if (mode === 'expanded') {
         ctx.restore();
@@ -2940,6 +3036,11 @@
       /* BANDLABEL (1.11.0): the empty-space band probe; see
          the factory header and bandAt itself. */
       bandAt: bandAt,
+      /* MISSIONTRACK (1.12.0): the guide dot; see the factory
+         header and the guide block at selectedPosition. */
+      setGuideDot: setGuideDot,
+      guideDot: guideDot,
+      guidePosition: guidePosition,
       resize: resize,
       setPaused: setPaused,
       setEffects: setEffects,
@@ -2956,6 +3057,10 @@
           reducedMotion: reduced,
           effects: fx,
           selected: selectedId,
+          /* The guide dot (1.12.0): the named id and the ring's
+             live position (null outside the pulse's on window). */
+          guide: guideId,
+          guidePosition: guidePosition(),
           /* The lens (1.9.0): the active banding dimension,
              the lit band keys (empty = no spotlight), and the
              active dimension's bands with live counts. */
@@ -3533,5 +3638,6 @@
     };
   }
 
-  return { create: create, createCompleteness: createCompleteness, DEFAULTS: DEFAULTS, THEMES: THEMES, VERSION: '1.11.0' };
+  return { create: create, createCompleteness: createCompleteness, DEFAULTS: DEFAULTS, THEMES: THEMES, VERSION: '1.12.0',
+    GUIDE_PULSE_ON_MS: GUIDE_PULSE_ON_MS, GUIDE_PULSE_OFF_MS: GUIDE_PULSE_OFF_MS };
 });

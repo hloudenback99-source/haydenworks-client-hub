@@ -29,19 +29,28 @@
      }) -> { destroy(), refresh(), isEnabled() }
 
    Presentation (spec, Presentation + Filtering):
-   - Desktop: a floating widget card on the left (margin from the
-     viewport edges, rounded card chrome, shadow, bounded height,
-     internal scroll). It never joins the page layout and never
-     pushes content aside. Collapsed it is a small floating pill
-     (feed mark plus the new-item count, shown only when there
-     are unseen items) in the same corner. The collapsed state is
+   - Bottom-left orientation (Hayden, 2026-12-15, MISSIONTRACK):
+     on every viewport the widget lives in the bottom-left
+     corner stack. Collapsed it is a small floating pill (the
+     "HW" mark plus the new-item count, shown only when there
+     are unseen items); expanded, the card opens upward from
+     that same corner (rounded card chrome, shadow, bounded
+     height, internal scroll). It never joins the page layout
+     and never pushes content aside. The pill anchors the stack
+     slot directly above the host's floating Back pill (Standard
+     6: left:16px, bottom:16px, ~55px tall on desktop, ~44px on
+     phones): the feed root sits at bottom:80px on desktop and
+     bottom:68px at phone widths, an 8-9px clear gap above the
+     Back pill's slot whether the host renders that pill or
+     not, so the two can never overlap. The collapsed state is
      remembered per user (through saveState).
-   - Mobile (viewport <= 480px): a full-height side panel sliding
-     in from the left edge. No pill: an arrow tab pokes out from
-     the left edge; tapping it expands the panel, and the arrow
-     rides the panel's outer edge pointing inward to collapse it.
-     A fresh mobile load starts collapsed; an explicit expand is
-     the user's choice for that session and is not persisted.
+   - Mobile (viewport <= 480px): the same pill in the same
+     corner (the left-edge arrow tab of the earlier design is
+     retired); a fresh mobile load starts collapsed, and an
+     explicit expand is the user's choice for that session and
+     is not persisted. The expanded card stays anchored to the
+     bottom-left, height-bounded with internal scroll, exactly
+     as on desktop.
    - Items: headline, subject label, relative time, lane tag.
      Personal items (visibility 'personal') carry an "Only you"
      badge and their small actions (View, Dismiss). The public
@@ -124,7 +133,7 @@
   }
 
   var CSS = [
-    '.hwf-root{position:fixed;left:16px;bottom:76px;z-index:48;pointer-events:none;',
+    '.hwf-root{position:fixed;left:16px;bottom:80px;z-index:48;pointer-events:none;',
     'font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f4f7fd}',
     '.hwf-root *{box-sizing:border-box}',
     '.hwf-pill{pointer-events:auto;display:flex;align-items:center;gap:8px;cursor:pointer;',
@@ -135,7 +144,6 @@
     '.hwf-badge{display:none;min-width:20px;text-align:center;padding:1px 6px;border-radius:999px;',
     'background:#7fb3c8;color:#0a1420;font-size:11px;font-weight:800}',
     '.hwf-badge.hwf-show{display:inline-block}',
-    '.hwf-arrow{display:none}',
     '.hwf-card{pointer-events:auto;display:flex;flex-direction:column;width:min(340px,calc(100vw - 32px));',
     'max-height:min(600px,calc(100dvh - 92px));background:rgba(16,24,39,.95);',
     'border:1px solid rgba(120,160,190,.22);border-radius:14px;',
@@ -175,18 +183,16 @@
     '.hwf-ignore{padding:8px 10px;border:none;background:none;color:#8494a7;font-size:13px;',
     'font-weight:600;cursor:pointer}',
     '.hwf-confirm-text{font-size:13px;color:#9db0c6;line-height:1.45}',
+    /* Phone widths (MISSIONTRACK, 2026-12-15): the same
+       bottom-left orientation as desktop — the pill in the
+       corner stack, the card opening upward from it. The root
+       drops to bottom:68px, the stack slot above the phone
+       Back pill (~44px tall from bottom:16px, an 8px gap). The
+       card keeps its desktop width and scroll, height-bounded
+       against the smaller viewport. */
     '@media (max-width:480px){',
-    '.hwf-root{left:0;bottom:auto;top:0}',
-    '.hwf-pill{display:none}',
-    '.hwf-arrow{display:flex;pointer-events:auto;position:fixed;left:0;top:50%;',
-    'transform:translateY(-50%);width:24px;height:64px;align-items:center;justify-content:center;',
-    'border:1px solid rgba(120,160,190,.22);border-left:none;border-radius:0 10px 10px 0;',
-    'background:rgba(16,24,39,.95);color:#aeb9c8;font-size:15px;cursor:pointer;',
-    'box-shadow:0 14px 34px rgba(0,0,0,.45);transition:left .25s ease}',
-    '.hwf-root.hwf-open .hwf-arrow{left:min(340px,86vw)}',
-    '.hwf-card{position:fixed;left:0;top:0;width:min(340px,86vw);height:100dvh;max-height:none;',
-    'border-radius:0 14px 14px 0;transform:translateX(-106%);transition:transform .25s ease}',
-    '.hwf-root.hwf-open .hwf-card{transform:translateX(0)}',
+    '.hwf-root{bottom:68px}',
+    '.hwf-card{max-height:min(600px,calc(100dvh - 140px))}',
     '}',
     /* The light treatment (Standard 12): every rule keyed off
        the host's data-theme signal on <html>. The dark rules
@@ -214,11 +220,6 @@
     'html[data-theme="light"] .hwf-act{background:rgba(23,43,66,.06);border-color:rgba(38,64,92,.25);color:#16283f}',
     'html[data-theme="light"] .hwf-ignore{color:#66798e}',
     'html[data-theme="light"] .hwf-confirm-text{color:#51677e}',
-    'html[data-theme="light"] .hwf-arrow{background:rgba(255,255,255,.96);border-color:rgba(38,64,92,.25);',
-    'color:#51677e;box-shadow:0 14px 34px rgba(23,43,66,.22)}',
-    '@media (prefers-reduced-motion: reduce){',
-    '.hwf-card,.hwf-arrow{transition:none}',
-    '}',
   ].join('\n');
 
   var styleUsers = 0;
@@ -447,15 +448,14 @@
 
     var pillEl;
     var cardEl;
+    /* One chrome rule on every viewport (MISSIONTRACK,
+       2026-12-15): the pill shows while collapsed, the card
+       while open — the bottom-left orientation is the same on
+       phones and desktops, so there is no mobile branch. */
     function renderChrome() {
       if (!pillEl) return;
-      if (isMobile()) {
-        pillEl.style.display = 'none';
-        cardEl.style.display = '';
-      } else {
-        pillEl.style.display = open ? 'none' : '';
-        cardEl.style.display = open ? '' : 'none';
-      }
+      pillEl.style.display = open ? 'none' : '';
+      cardEl.style.display = open ? '' : 'none';
       renderBadge(pillBadge);
     }
 
@@ -469,12 +469,6 @@
       pillEl.appendChild(pillBadge);
       pillEl.addEventListener('click', function () { setOpen(true); });
       rootNode.appendChild(pillEl);
-
-      var arrow = el('button', 'hwf-arrow', '›');
-      arrow.setAttribute('type', 'button');
-      arrow.setAttribute('aria-label', 'Toggle HWFeed');
-      arrow.addEventListener('click', function () { setOpen(!open); });
-      rootNode.appendChild(arrow);
 
       cardEl = el('section', 'hwf-card');
       cardEl.setAttribute('aria-label', labels.TITLE);

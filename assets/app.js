@@ -270,6 +270,79 @@ function updateFloatNavVisibility(){
   btn.textContent = mode === 'menu' ? '← Switch brand' : '← Back';
   btn.setAttribute('aria-label', mode === 'menu' ? 'Back to the brand picker' : 'Back to the previous screen');
   btn.classList.toggle('hidden', !show);
+  syncFeedBackStack();
+}
+
+/* HWFeed bottom-left stacking (CLIENTOS-0027, 2026-12-15): the
+   fleet HWFeed release docks its collapsed pill at the bottom
+   LEFT on every viewport (component-side: bottom 80px desktop,
+   68px phone; the phone left-edge arrow tab is retired). That
+   corner is also the Standard 6 floating Back pill's home, so
+   the two stack, the arrangement HWHQ ships: the feed pill
+   directly above the Back pill with a small gap computed from
+   the real pill heights, measured live from the two rects at
+   every sync, never a hardcoded height. The gap itself (8px)
+   is the component's own design gap (its phone slot is cut for
+   a Back pill plus 8px). Two moves, one per geometry:
+   - Where the feed-anchored Back position (feed pill bottom
+     edge + gap + the Back pill's measured height) keeps the
+     Back pill at or above its natural stylesheet offset, the
+     Back pill takes that inline bottom and the gap is exact.
+   - Where it would push the Back pill BELOW its natural offset
+     (a safe-area inset does that on notched phones), the Back
+     pill keeps its stylesheet position and the feed root is
+     lifted by inline bottom instead: natural offset + Back
+     height + gap, so the gap stays exact there too.
+   Every other state (feed pill absent, hidden, disabled, or
+   torn down; Back pill hidden; the feed panel open, which
+   already hides the Back pill) clears both inline bottoms and
+   the stylesheet positions stand. The component file itself is
+   vendored byte-identical and never edited; both overrides are
+   host-side inline styles on nodes the shell owns or hosts. */
+const FEED_BACK_STACK_GAP_PX = 8;
+let floatNavNaturalBottomPx = null;
+let floatNavNaturalWidthPx = null;
+function syncFeedBackStack(){
+  const btn = floatNavBtn;
+  if(!btn || !btn.style) return;
+  /* A width change can cross the stylesheet's own breakpoints
+     (the Back pill's natural offset differs on phone widths);
+     drop the overrides and the cached floor and re-measure. */
+  const vwNow = (typeof window !== 'undefined' && window.innerWidth) || 0;
+  if(vwNow && floatNavNaturalWidthPx !== null && vwNow !== floatNavNaturalWidthPx){
+    if(btn.style.bottom) btn.style.bottom = '';
+    floatNavNaturalBottomPx = null;
+  }
+  if(vwNow) floatNavNaturalWidthPx = vwNow;
+  const feedRoot = (hwfeedRootEl && typeof hwfeedRootEl.querySelector === 'function')
+    ? hwfeedRootEl.querySelector('.hwf-root') : null;
+  const clearFeedLift = () => { if(feedRoot && feedRoot.style && feedRoot.style.bottom) feedRoot.style.bottom = ''; };
+  const clearAll = () => { if(btn.style.bottom) btn.style.bottom = ''; clearFeedLift(); };
+  if(btn.classList.contains('hidden')){ clearAll(); return; }
+  if(!hwfeedRootEl || hwfeedRootEl.classList.contains('hidden') || !feedRoot){ clearAll(); return; }
+  const pill = typeof feedRoot.querySelector === 'function' ? feedRoot.querySelector('.hwf-pill') : null;
+  if(!pill || typeof pill.getBoundingClientRect !== 'function' || typeof btn.getBoundingClientRect !== 'function'){ clearAll(); return; }
+  const vh = (typeof window !== 'undefined' && window.innerHeight) || 0;
+  if(!vh){ clearAll(); return; }
+  /* While no inline bottom is set on the Back pill, its measured
+     offset IS the stylesheet offset (safe-area included); keep
+     it as the floor for this layout. */
+  if(!btn.style.bottom){
+    const naturalRect = btn.getBoundingClientRect();
+    if(naturalRect.height > 0 && isFinite(naturalRect.bottom)) floatNavNaturalBottomPx = Math.round(vh - naturalRect.bottom);
+  }
+  const feedRect = pill.getBoundingClientRect();
+  const backRect = btn.getBoundingClientRect();
+  if(!(feedRect.height > 0) || !(backRect.height > 0) || !isFinite(feedRect.bottom) || !isFinite(backRect.bottom)){ clearAll(); return; }
+  const natural = (typeof floatNavNaturalBottomPx === 'number') ? floatNavNaturalBottomPx : Math.round(vh - backRect.bottom);
+  const feedAnchored = Math.round(vh - feedRect.bottom - FEED_BACK_STACK_GAP_PX - backRect.height);
+  if(feedAnchored >= natural){
+    clearFeedLift();
+    btn.style.bottom = feedAnchored + 'px';
+  } else {
+    if(btn.style.bottom) btn.style.bottom = '';
+    feedRoot.style.bottom = Math.round(natural + backRect.height + FEED_BACK_STACK_GAP_PX) + 'px';
+  }
 }
 function goBackFromFocus(){
   /* Admin Overview (2026-12-01): it is opened from the picker and
@@ -3509,6 +3582,9 @@ function teardownHwFeed(){
     hwfeedRootEl.innerHTML = '';
     hwfeedRootEl.classList.add('hidden');
   }
+  /* The stack overrides go with the feed: the Back pill returns
+     to its stylesheet corner position (CLIENTOS-0027). */
+  syncFeedBackStack();
 }
 
 /* The one visibility hook, called from showScene with the
@@ -3527,6 +3603,7 @@ function updateHwFeedVisibility(sceneId){
     if(scene === 'scene-access' || scene === 'scene-menu' || scene === 'scene-focus') show = true;
   }
   root.classList.toggle('hidden', !show);
+  syncFeedBackStack();
 }
 
 /* The component signals its panel open state by toggling the
@@ -3550,7 +3627,7 @@ function hwfeedSyncPanelOpen(){
 function hwfeedStartPanelObserver(){
   if(hwfeedPanelObserver || !hwfeedRootEl || typeof MutationObserver === 'undefined') return;
   try{
-    hwfeedPanelObserver = new MutationObserver(() => { hwfeedSyncPanelOpen(); });
+    hwfeedPanelObserver = new MutationObserver(() => { hwfeedSyncPanelOpen(); syncFeedBackStack(); });
     hwfeedPanelObserver.observe(hwfeedRootEl, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
   }catch(e){ hwfeedPanelObserver = null; }
 }
@@ -4319,8 +4396,9 @@ function buildOrbOptions(payloadOverride){
     background: 'painted',
     /* Orb on mobile (fleet GUI ruling 2026-12-15, library-side
        update the same day): the hero passes viewInsetTop, the
-       HWOrb 1.10.0 mechanism (the library is vendored at 1.11.0,
-       byte-identical, never edited): on phone widths the
+       HWOrb 1.10.0 mechanism (the library is vendored at 1.12.0,
+       byte-identical, never edited; 1.12.0 since the CLIENTOS-0027
+       vendoring of 2026-12-15): on phone widths the
        measured hero head height (heroViewInsetTop), zero on
        desktop. The fit option is not passed: the library default
        geometry stands, and at zero inset it is exactly the
@@ -4335,7 +4413,8 @@ function buildOrbOptions(payloadOverride){
     /* Standard 12 Phase 3 (2026-12-13): the library's ground
        signal is the host's RESOLVED theme. The library resolves
        it for real (the ground contract carried unchanged from
-       1.8.0 through the 1.11.0 re-vendor, CLIENTOS-0026):
+       1.8.0 through the 1.11.0 re-vendor, CLIENTOS-0026, and
+       the 1.12.0 re-vendor, CLIENTOS-0027):
        ground 'light' selects the businessLight
        constant set (near-white base, slate ring ink, dark slate
        labels, glow as a saturated halo), 'dark' is the shipped
