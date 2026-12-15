@@ -4393,7 +4393,20 @@ function ensureConstellationHero(){
   root.appendChild(stage);
   root.appendChild(caption);
   root.appendChild(actions);
-  layout.insertBefore(root, layout.firstChild || null);
+  /* Mount order (RES-0020 placement fix, 2026-12-14): the hub
+     home opens on the working surface, so the hero mounts
+     immediately AFTER the working panel host, never ahead of
+     it. Inserting at the layout's firstChild was correct until
+     the panel host took that slot (v1.2.12); live verification
+     of that publish found the hero above the panel. The anchor
+     is the panel host's next sibling; when the host is absent
+     the hero keeps its original firstChild mount. */
+  let heroAnchor = layout.firstChild || null;
+  const layoutKids = layout.children || [];
+  for(let i = 0; i < layoutKids.length; i++){
+    if(layoutKids[i] && layoutKids[i].id === 'workingPanel'){ heroAnchor = layoutKids[i + 1] || null; break; }
+  }
+  layout.insertBefore(root, heroAnchor);
   constellationEls = { root, stage, note, popup, caption, actions, canvas };
   return constellationEls;
 }
