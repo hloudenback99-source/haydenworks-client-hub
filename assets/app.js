@@ -330,6 +330,7 @@ function updateNotifVisibility(sceneId){
   btn.classList.toggle('unavailable', !hubNotifAvailable && hubNotifFailed);
   btn.setAttribute('aria-label', !hubNotifAvailable && hubNotifFailed ? 'Notifications: updates could not be loaded' : 'Notifications: open your updates');
   renderNotifBadge();
+  renderWorkingPanel();
 }
 function renderNotifBadge(){
   const btn = $('notifBtn');
@@ -1122,6 +1123,56 @@ function journeyFreshnessHtml(){
   const text = journeyFreshnessText();
   return text ? `<p class="home-freshness" data-journey-freshness>${esc(text)}</p>` : '';
 }
+/* Working-surface home (RES-0020 application map, Client Hub
+   section; Standard 13 adoption, 2026-12-14): the hub home opens
+   on the client's working surface, not a menu of sections. The
+   panel is the home's first block (its host sits above the
+   status card in scene-menu) and composes only served state:
+   the Opportunity Board's status from the served opportunities
+   array (the same array the board screen and the constellation
+   hero read, so the CLIENTOS-0022 live read lights this line up
+   with no new fetch and no freshness claim of its own; the
+   board's as-of line stays on the board screen), the rows for
+   what is waiting on the client (an unpicked concept set, the
+   unread notification count; a row whose count is zero is
+   omitted, never shown as a zero), and the verdict and
+   freshness lines, which moved here from the journey render so
+   the in-motion story opens the hub too (moved, not duplicated:
+   the journey render no longer carries them). A source that is
+   missing contributes nothing and no row is ever inferred. */
+function workingBoardStatus(){
+  const items = (DATA && DATA.native_display && Array.isArray(DATA.native_display.opportunities)) ? DATA.native_display.opportunities : [];
+  const counts = [];
+  const seen = new Map();
+  for(const o of items){
+    const status = o && o.status ? String(o.status) : 'New';
+    if(!seen.has(status)){ seen.set(status, counts.length); counts.push({ status, count: 0 }); }
+    counts[seen.get(status)].count += 1;
+  }
+  return { total: items.length, counts };
+}
+function workingPanelHtml(){
+  const board = workingBoardStatus();
+  const boardLine = board.total
+    ? `${board.total} record${board.total === 1 ? '' : 's'} · ${board.counts.map(c => `${esc(c.status)} ${c.count}`).join(' · ')}`
+    : 'Your board is empty for now';
+  const rows = [`<button type="button" class="work-row" data-screen="opportunity_board" data-working-board><span class="work-row-label">Opportunity Board</span><span class="work-row-line">${boardLine}</span></button>`];
+  const conceptItems = (DATA && DATA.native_display && Array.isArray(DATA.native_display.concept_assets)) ? DATA.native_display.concept_assets : [];
+  if(conceptItems.length && !activeConceptPick()){
+    rows.push(`<button type="button" class="work-row" data-screen="brand_concepts" data-working-waiting="concepts"><span class="work-row-label">Waiting on you</span><span class="work-row-line">Choose your concept · ${conceptItems.length} to review</span></button>`);
+  }
+  if(hubNotifUnread > 0){
+    rows.push(`<button type="button" class="work-row" data-open-notifications="1" data-working-waiting="notifications"><span class="work-row-label">Waiting on you</span><span class="work-row-line">${hubNotifUnread} unread update${hubNotifUnread === 1 ? '' : 's'}</span></button>`);
+  }
+  return `<section class="work-panel" data-working-panel>${rows.join('')}${journeyVerdictHtml()}${journeyFreshnessHtml()}</section>`;
+}
+function renderWorkingPanel(){
+  const host = $('workingPanel');
+  if(!host) return;
+  host.innerHTML = workingPanelHtml();
+  bindScreenButtons();
+  bindDynamicActions();
+}
 function journeyTrophyHtml(){
   const list = journeyAchievements();
   const earned = list.filter(a => a && a.status === 'earned').length;
@@ -1130,11 +1181,12 @@ function journeyTrophyHtml(){
 function renderJourney(){
   const host = $('journeyWorlds');
   if(!host) return;
+  renderWorkingPanel();
   if(isJourneyV13()){
     const entries = journeyTrackEntries();
-    host.innerHTML = journeyVerdictHtml() + journeyFreshnessHtml() + journeyHeroHtml(entries) + journeyViewSelectorHtml() + journeyShownEntries(entries).map(journeyTrackWorldHtml).join('') + journeyTrophyHtml();
+    host.innerHTML = journeyHeroHtml(entries) + journeyViewSelectorHtml() + journeyShownEntries(entries).map(journeyTrackWorldHtml).join('') + journeyTrophyHtml();
   } else {
-    host.innerHTML = journeyVerdictHtml() + journeyFreshnessHtml() + journeyEntries().map(journeyWorldHtml).join('') + journeyTrophyHtml();
+    host.innerHTML = journeyEntries().map(journeyWorldHtml).join('') + journeyTrophyHtml();
   }
   bindScreenButtons();
   bindJourneyViewSelect();
@@ -1264,6 +1316,8 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-concept-pick]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openConceptPick(btn.dataset.conceptPick || ''); }); });
   document.querySelectorAll('[data-concept-pick-confirm]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitConceptPick(null); }); });
   document.querySelectorAll('[data-concept-pick-cancel]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { cancelConceptPick(); }); });
+  document.querySelectorAll('[data-open-notifications]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openNotifications(null); }); });
+  document.querySelectorAll('[data-asset-band-chip]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { setAssetBankBand(btn.dataset.assetBandChip || 'all'); }); });
   document.querySelectorAll('[data-circuit-add]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openCircuitAdd(btn.dataset.circuitAdd || ''); }); });
   document.querySelectorAll('[data-circuit-add-open]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const sel = $('circuitAddPartnerSelect'); openCircuitAdd(sel ? String(sel.value || '') : ''); }); });
   document.querySelectorAll('[data-circuit-remove]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitCircuitRemove(null, btn.dataset.circuitRemove || ''); }); });
@@ -4093,12 +4147,26 @@ function constellationIndexDots(payload){
    array rendered as the list of native record cards (the board's
    shipped face). The list is the record system of record
    (Standard 10); every record renders as its own card. */
+/* Board freshness (live board read, CLIENTOS-0022): the served
+   state's board_as_of is the platform read's own timestamp,
+   passed through by the function (HUB-BOARD-CONTRACT v1). The
+   line renders only when a usable stamp was served: the seed
+   payload carries none, a failed live read serves null, and the
+   demo never sets one, so all three stay lineless rather than
+   showing a fabricated freshness. */
+function boardFreshnessHtml(){
+  const asOf = (DATA && DATA.native_display) ? DATA.native_display.board_as_of : null;
+  if(!asOf) return '';
+  const t = Date.parse(asOf);
+  if(!Number.isFinite(t)) return '';
+  return `<p class="home-freshness" data-board-freshness>Board as of ${esc(notifDateLabel(new Date(t).toISOString()))}</p>`;
+}
 function boardScreenHtml(){
   const items = (DATA && DATA.native_display && Array.isArray(DATA.native_display.opportunities)) ? DATA.native_display.opportunities : [];
   if(!items.length){
-    return `<article class="card"><h2>Your board is empty for now</h2><p>When records land on your Opportunity Board, they will show here.</p></article>`;
+    return boardFreshnessHtml() + `<article class="card"><h2>Your board is empty for now</h2><p>When records land on your Opportunity Board, they will show here.</p></article>`;
   }
-  return opportunityCards(items);
+  return boardFreshnessHtml() + opportunityCards(items);
 }
 function getConstellationGround(){ return { layerGround: constellationLayerGround, layerStatus: constellationLayerStatus, resolved: themeResolved }; }
 
@@ -6023,22 +6091,92 @@ const ASSET_BANK_PHASES = [
   { key: 'sm_build', label: 'SM Build' },
   { key: 'white_label', label: 'White Label' },
 ];
-function assetBankHtml(){
+/* Standard 13 banding on the Asset Bank (RES-0020 application
+   map adoption, 2026-12-14): the phase groups are banded by
+   deliverable status, with a Show chip rail at the screen's
+   working controls. The derivation is this lane's, recorded in
+   evidence/res0020-standard13-build-2026-12-14.md and flagged
+   for Hayden's override: a group is Delivered when every asset
+   record in it carries a url; In production when it is not
+   fully delivered and (any record carries a url OR any journey
+   step in the group's phase is current); otherwise Queued.
+   The banding composes with the D10 rule above, it does not
+   repeal it: a group renders only when at least one of its
+   records is linked, unlinked records never render, and the
+   rail counts the groups on screen. Selecting a chip lights
+   its band and ghosts the others (dimmed, never removed, still
+   fully tappable); All restores every group at full strength.
+   The choice is view state only, held in page memory like the
+   journey view mode, never persisted. */
+const ASSET_BANK_BANDS = [
+  { key: 'delivered', label: 'Delivered' },
+  { key: 'production', label: 'In production' },
+  { key: 'queued', label: 'Queued' },
+];
+/* Asset phases spell two journey tracks differently (the asset
+   record's vocabulary is the state pipeline's; the track keys
+   are the journey's). */
+const ASSET_PHASE_TRACK_KEY = { ai_engine: 'aiengine', sm_build: 'smbuild' };
+/* Legacy (pre-1.3) journeys name the same ground differently
+   again; only the phases with a legacy namesake can carry a
+   current-step signal there. */
+const ASSET_PHASE_LEGACY_KEY = { branding: 'brand', webdev: 'website' };
+let assetBankBand = 'all';
+function getAssetBankBand(){ return assetBankBand; }
+function setAssetBankBand(band){
+  assetBankBand = ASSET_BANK_BANDS.some(b => b.key === band) ? band : 'all';
+  if(hubFocusScreen === 'asset_bank') renderFocus('asset_bank', activeSceneId());
+  return assetBankBand;
+}
+function assetBankLinked(a){
+  return !!(a && typeof a.url === 'string' && a.url.trim() !== '' && external(a.url));
+}
+function assetPhaseHasCurrentStep(phaseKey){
+  if(isJourneyV13()){
+    const entry = journeyTrackEntries().find(e => e.track.key === (ASSET_PHASE_TRACK_KEY[phaseKey] || phaseKey));
+    return !!(entry && entry.steps.some(s => s && s.status === 'current'));
+  }
+  const entry = journeyEntries().find(e => e.phase.key === (ASSET_PHASE_LEGACY_KEY[phaseKey] || phaseKey));
+  return !!(entry && (entry.milestones || []).some(m => m && m.status === 'current'));
+}
+function assetBankGroupBand(phaseKey, records){
+  const linkedCount = records.filter(assetBankLinked).length;
+  if(records.length && linkedCount === records.length) return 'delivered';
+  if(linkedCount || assetPhaseHasCurrentStep(phaseKey)) return 'production';
+  return 'queued';
+}
+function assetBankGroups(){
   const bank = Array.isArray(DATA.asset_bank) ? DATA.asset_bank : [];
-  const linked = bank.filter(a => a && typeof a.url === 'string' && a.url.trim() !== '' && external(a.url));
-  if(!linked.length){
+  const groups = [];
+  for(const phase of ASSET_BANK_PHASES){
+    const records = bank.filter(a => a && a.phase === phase.key);
+    const linked = records.filter(assetBankLinked);
+    if(!linked.length) continue;
+    groups.push({ phase, records, linked, band: assetBankGroupBand(phase.key, records) });
+  }
+  return groups;
+}
+function assetBandRailHtml(groups){
+  const counts = { all: groups.length, delivered: 0, production: 0, queued: 0 };
+  for(const g of groups) counts[g.band] += 1;
+  const chip = (key, label) => `<button type="button" class="asset-band-chip" data-asset-band-chip="${key}" aria-pressed="${assetBankBand === key ? 'true' : 'false'}">${label} <span class="asset-band-count">${counts[key]}</span></button>`;
+  return `<div class="asset-band-rail" data-asset-band-rail><span class="asset-band-rail-label">Show</span>${chip('all', 'All')}${ASSET_BANK_BANDS.map(b => chip(b.key, b.label)).join('')}</div>`;
+}
+function assetBankHtml(){
+  const groups = assetBankGroups();
+  if(!groups.length){
     return `<article class="card"><h2>Nothing here yet</h2><p>No assets yet. Delivered assets will appear here.</p></article>`;
   }
   let opened = false;
-  const sections = ASSET_BANK_PHASES.map(phase => {
-    const mine = linked.filter(a => a.phase === phase.key);
-    if(!mine.length) return '';
-    const entries = mine.map(a => linkCard(a.label || 'Delivered asset', a.note || 'Open asset', a.url)).join('');
+  const sections = groups.map(g => {
+    const entries = g.linked.map(a => linkCard(a.label || 'Delivered asset', a.note || 'Open asset', a.url)).join('');
     const openAttr = opened ? '' : ' open';
     opened = true;
-    return `<details class="asset-phase"${openAttr}><summary><span>${esc(phase.label)}</span><span class="asset-phase-count">${mine.length} ${mine.length === 1 ? 'asset' : 'assets'}</span></summary><div class="asset-phase-body"><div class="link-list">${entries}</div></div></details>`;
+    const ghost = assetBankBand !== 'all' && g.band !== assetBankBand ? ' asset-ghost' : '';
+    const bandLabel = (ASSET_BANK_BANDS.find(b => b.key === g.band) || {}).label || '';
+    return `<details class="asset-phase${ghost}" data-asset-band="${g.band}"${openAttr}><summary><span>${esc(g.phase.label)}</span><span class="asset-band-tag">${esc(bandLabel)}</span><span class="asset-phase-count">${g.linked.length} ${g.linked.length === 1 ? 'asset' : 'assets'}</span></summary><div class="asset-phase-body"><div class="link-list">${entries}</div></div></details>`;
   }).join('');
-  return `<div class="asset-bank">${sections}</div>`;
+  return `${assetBandRailHtml(groups)}<div class="asset-bank">${sections}</div>`;
 }
 function openCircuitAdd(partnerId){
   if(!partnerId) return;
@@ -6279,15 +6417,45 @@ function newChatSessionId(){
 }
 function isConciergePopupOpen(){ return conciergePopupOpen; }
 function getConciergeChatSessionId(){ return conciergeChatSessionId; }
+/* Contact card (RES-0020 application map, Client Hub section,
+   2026-12-14): the person surface is a card, not a chart. The
+   Concierge opens on the card for the human behind it: name,
+   role, and the last touch, with the record behind the tap (the
+   card focuses the composer below it). The last touch is the
+   newest message timestamp in the loaded concierge thread data
+   (the sessions record); when no thread data is loaded, or it
+   carries no message timestamp, the line is omitted, never
+   invented. In the demo the card carries the demo's own contact
+   shape and no last touch; the popup itself still never opens
+   in the demo (Standard 7), so the variant exists for the
+   surface's completeness and makes no calls. */
+function conciergeLastTouchLabel(){
+  let latest = null;
+  for(const s of (Array.isArray(conciergeSessionsData) ? conciergeSessionsData : [])){
+    for(const m of (s && Array.isArray(s.messages) ? s.messages : [])){
+      const t = m && m.createdAt ? Date.parse(m.createdAt) : NaN;
+      if(Number.isFinite(t) && (latest === null || t > latest)) latest = t;
+    }
+  }
+  return latest === null ? '' : notifDateLabel(new Date(latest).toISOString());
+}
+function conciergeContactCardHtml(){
+  if(hubDemoMode){
+    return `<button type="button" class="contact-card" data-concierge-contact-card><span class="contact-card-main"><strong>HaydenWorks Concierge</strong><span class="contact-card-role">Your support team</span></span></button>`;
+  }
+  const last = conciergeLastTouchLabel();
+  return `<button type="button" class="contact-card" data-concierge-contact-card><span class="contact-card-main"><strong>Hayden Loudenback</strong><span class="contact-card-role">Founder, HaydenWorks · your lead</span></span>${last ? `<span class="contact-card-touch">Last touch ${esc(last)}</span>` : ''}</button>`;
+}
 function conciergePopupBodyHtml(){
+  const card = conciergeContactCardHtml();
   const stateName = conciergeInitialState();
   if(stateName === 'missing-config'){
-    return `<p>Concierge messaging is not configured in this build yet, so no message can be sent from this chat today and no chat success is shown. Booking a Help Desk session is the working route.</p>`;
+    return card + `<p>Concierge messaging is not configured in this build yet, so no message can be sent from this chat today and no chat success is shown. Booking a Help Desk session is the working route.</p>`;
   }
   if(stateName === 'unauthorized'){
-    return `<p>Secure access is not active, so the concierge cannot take your message yet. When live access is connected and you are signed in, this chat sends to the shared concierge.</p><p class="concierge-status" id="conciergePopupStatus" data-concierge-state="${conciergeStateName}">${esc(CONCIERGE_STATE_MESSAGES[conciergeStateName] || CONCIERGE_STATE_MESSAGES.unauthorized)}</p>`;
+    return card + `<p>Secure access is not active, so the concierge cannot take your message yet. When live access is connected and you are signed in, this chat sends to the shared concierge.</p><p class="concierge-status" id="conciergePopupStatus" data-concierge-state="${conciergeStateName}">${esc(CONCIERGE_STATE_MESSAGES[conciergeStateName] || CONCIERGE_STATE_MESSAGES.unauthorized)}</p>`;
   }
-  return `<div class="concierge-form"><label class="quiet" for="conciergePopupMessage">Your message</label><textarea id="conciergePopupMessage" rows="4" placeholder="What do you need?"></textarea><label class="concierge-emergency"><input type="checkbox" id="conciergePopupEmergency"> This is an emergency: my business is blocked</label><div class="screen-actions"><button class="btn primary" type="button" id="conciergePopupSendBtn" data-concierge-popup-send="1">Send concierge message</button></div><p class="concierge-status" id="conciergePopupStatus" data-concierge-state="${conciergeStateName}">${esc(CONCIERGE_STATE_MESSAGES[conciergeStateName] || CONCIERGE_STATE_MESSAGES.ready)}</p></div>`;
+  return card + `<div class="concierge-form"><label class="quiet" for="conciergePopupMessage">Your message</label><textarea id="conciergePopupMessage" rows="4" placeholder="What do you need?"></textarea><label class="concierge-emergency"><input type="checkbox" id="conciergePopupEmergency"> This is an emergency: my business is blocked</label><div class="screen-actions"><button class="btn primary" type="button" id="conciergePopupSendBtn" data-concierge-popup-send="1">Send concierge message</button></div><p class="concierge-status" id="conciergePopupStatus" data-concierge-state="${conciergeStateName}">${esc(CONCIERGE_STATE_MESSAGES[conciergeStateName] || CONCIERGE_STATE_MESSAGES.ready)}</p></div>`;
 }
 function renderConciergePopupBody(){
   const body = $('conciergePopupBody');
@@ -6302,6 +6470,7 @@ function bindConciergePopupActions(){
   document.querySelectorAll('[data-concierge-close]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeConciergePopup(); }); });
   document.querySelectorAll('[data-float-close="concierge"]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeConciergePopup(); }); });
   document.querySelectorAll('[data-concierge-helpdesk]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { visitHelpDeskFromConcierge(); }); });
+  document.querySelectorAll('[data-concierge-contact-card]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const field = $('conciergePopupMessage'); if(field && typeof field.focus === 'function') field.focus(); }); });
 }
 function openConciergePopup(){
   /* Demo mode (Standard 7): the Concierge float is absent in

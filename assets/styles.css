@@ -708,3 +708,39 @@ html[data-theme="light"] .journey-trophy{border-color:rgba(133,92,6,.5)}
    extends the paint area past the ink on both sides while keeping
    the greeting optically centered. */
 
+/* RES-0020 adoption (2026-12-14): the working-surface home panel,
+   the Asset Bank's Standard 13 Show rail and ghost treatment, and
+   the Concierge contact card. The panel is a card surface in the
+   menu stack; its rows reuse the full-width row-button idiom of
+   the Help Desk session rows. Ghosted band groups stay fully
+   visible and tappable: opacity and saturation only, never a
+   display change, and the transition rides the chrome motion
+   tokens (killed under prefers-reduced-motion by the global
+   rule above). */
+#workingPanel{margin-bottom:18px}
+#workingPanel:empty{margin-bottom:0}
+.work-panel{border:1px solid var(--line);background:linear-gradient(180deg,var(--panel),var(--panel-strong));box-shadow:var(--shadow);border-radius:24px;padding:16px 18px;backdrop-filter:blur(22px)}
+.work-row{display:flex;width:100%;align-items:center;justify-content:space-between;gap:14px;background:var(--fill-1);border:1px solid var(--line);border-radius:var(--radius-tile);color:var(--text);padding:11px 13px;margin:0 0 8px;cursor:pointer;text-align:left;font:inherit;transition:var(--dur-med) var(--ease-standard)}
+.work-row:hover{border-color:var(--accent-line);background:var(--accent-fill)}
+.work-row-label{font-weight:850;white-space:nowrap}
+.work-row-line{color:var(--muted);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.work-panel .home-verdict{margin-top:10px}
+.work-panel .home-freshness{margin-bottom:0}
+.asset-band-rail{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;max-width:760px}
+.asset-band-rail-label{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-right:2px}
+.asset-band-chip{appearance:none;font:inherit;font-size:12.5px;font-weight:700;color:var(--text);background:var(--fill-1);border:1px solid var(--line);border-radius:999px;padding:7px 13px;cursor:pointer;min-height:44px;transition:var(--dur-med) var(--ease-standard)}
+.asset-band-chip:hover{border-color:var(--accent-line)}
+.asset-band-chip[aria-pressed="true"]{border-color:var(--accent-line);background:var(--accent-fill);color:var(--ink)}
+.asset-band-count{font-variant-numeric:tabular-nums;color:var(--muted)}
+.asset-band-chip[aria-pressed="true"] .asset-band-count{color:var(--ink-2)}
+.asset-band-tag{border:1px solid var(--line);background:var(--fill-2);border-radius:999px;padding:4px 8px;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.asset-phase{transition:opacity var(--dur-med) var(--ease-standard),filter var(--dur-med) var(--ease-standard)}
+.asset-phase.asset-ghost{opacity:.45;filter:saturate(.5)}
+.contact-card{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;background:var(--fill-1);border:1px solid var(--line);border-radius:var(--radius-tile);color:var(--text);padding:12px 14px;margin-bottom:12px;cursor:pointer;text-align:left;font:inherit;transition:var(--dur-med) var(--ease-standard)}
+.contact-card:hover{border-color:var(--accent-line);background:var(--accent-fill)}
+.contact-card-main{display:grid;gap:2px}
+.contact-card-main strong{font-size:15px}
+.contact-card-role{color:var(--muted);font-size:12px}
+.contact-card-touch{color:var(--gold);font-size:12px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.work-row{flex-wrap:wrap}.work-row-line{text-align:left}}
+
