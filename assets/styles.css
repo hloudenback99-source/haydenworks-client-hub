@@ -463,17 +463,15 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .circuit-entry-meta{font-size:12px;color:var(--muted,#9fb2cc)}
 .concierge-form input[type="text"]{width:100%;border:1px solid var(--line);border-radius:16px;background:var(--fill-1);color:var(--text);padding:12px 14px;font:inherit}
 
-/* Asset Bank (2026-12-04): the bottom-left dashboard stack gains
-   its third control under Sign out and Switch brand (the two
-   existing offsets moved up one notch in their own sections
-   above: Sign out now 132px, Switch brand 76px, Asset Bank takes
-   the 20px anchor). The screen itself is a stack of phase
+/* Asset Bank (2026-12-04): its door was the third control of
+   the bottom-left dashboard stack until the stack retired as a
+   door-holder (CLIENTOS-0028, 2026-12-15); the door lives in
+   the left edge panel now. The screen itself is a stack of phase
    drop-down sections (native details elements) in journey order;
    each section header carries the phase name and its asset count,
    and the body reuses the link-list/link-card idiom, so an asset
    entry looks and behaves like every other delivered-file door in
    the hub. */
-#assetBankBtn{position:absolute;left:22px;bottom:calc(20px + var(--safe-bottom));z-index:60}
 .asset-bank{display:grid;gap:12px;max-width:760px}
 .asset-phase{border:1px solid var(--line);border-radius:20px;background:var(--fill-1);overflow:hidden}
 .asset-phase summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 16px;cursor:pointer;font-weight:850;font-size:16px;list-style:none}
@@ -633,23 +631,25 @@ html[data-theme="light"] .constellation-stage{background:#f2f5f9}
    survey's layer: 65 on desktop, inside the 68-72 band on
    mobile where the component takes its full-height panel form.
    The bottom-left corner stays exclusively the Standard 6 Back
-   pill's. Settings is the fourth control in the menu scene's
-   account stack: Asset Bank at 20px, Switch brand at 76px,
-   Sign out at 132px, Settings at 188px. */
+   pill's. (The account stack this comment once charted was
+   retired as a door-holder 2026-12-15, CLIENTOS-0028; its page
+   doors live in the left edge panel.) */
 .hwfeed-root{position:fixed;left:22px;top:calc(76px + var(--safe-top));z-index:65}
 @media(max-width:480px){.hwfeed-root{left:12px;z-index:70}}
-#settingsBtn{position:absolute;left:22px;bottom:calc(188px + var(--safe-bottom));z-index:60}
+/* (The Settings stack-button rule retired 2026-12-15,
+   CLIENTOS-0028: the door lives in the left edge panel now.) */
 
 /* Connections (Canonical UI Standard 11, 2026-12-12): the door
-   is the fifth control in the menu scene's account stack
-   (Asset Bank 20px, Switch brand 76px, Sign out 132px,
-   Settings 188px, Connections 244px). The screen is a grouped
+   was the fifth control in the menu scene's account stack
+   until the stack retired as a door-holder (CLIENTOS-0028,
+   2026-12-15); it lives in the left edge panel now. The screen is a grouped
    catalog of entry cards; the only new vocabulary is the group
    title and the three state chips, one per state the standard
    names, each visually distinct: green Connected, cyan
    Available, gold Unavailable / Coming soon (its label carries
    which, with the reason on the entry's line). */
-#connectionsBtn{position:absolute;left:22px;bottom:calc(244px + var(--safe-bottom));z-index:60}
+/* (The Connections stack-button rule retired 2026-12-15,
+   CLIENTOS-0028: the door lives in the left edge panel now.) */
 .conn-group-title{font-size:15px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);margin:26px 0 4px}
 .conn-group-title:first-child{margin-top:0}
 .conn-group-note{margin:0 0 4px}
@@ -747,4 +747,62 @@ html[data-theme="light"] .journey-trophy{border-color:rgba(133,92,6,.5)}
 .contact-card-role{color:var(--muted);font-size:12px}
 .contact-card-touch{color:var(--gold);font-size:12px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:560px){.work-row{flex-wrap:wrap}.work-row-line{text-align:left}}
+
+/* Standard 14 adoption (CLIENTOS-0028, 2026-12-15): the left
+   edge panel, the floor control strip, the board two-level
+   selection layers, and the blue-layer panel law. The rail is
+   slim and collapsed by default; expanded, the panel overlays
+   the floor (the floor stays mounted underneath) at 248px on
+   wide screens and most of the width on phones. While the
+   panel is present on wide screens the scenes take a left
+   inset so the rail never covers content. */
+.page-nav{position:fixed;left:0;top:0;bottom:0;width:46px;z-index:68;display:flex;flex-direction:column;background:color-mix(in srgb,var(--panel) 88%,transparent);border-right:1px solid var(--line);backdrop-filter:blur(14px);transition:width .22s ease}
+.page-nav-toggle{appearance:none;border:0;background:transparent;color:var(--ink);height:52px;display:grid;place-items:center;cursor:pointer;border-bottom:1px solid var(--line);flex:none}
+.page-nav-panel{display:none;flex-direction:column;gap:6px;padding:12px 10px;overflow:auto}
+.page-nav.expanded{width:248px;box-shadow:24px 0 60px rgba(0,0,0,.35)}
+.page-nav.expanded .page-nav-panel{display:flex}
+.page-nav-btn{appearance:none;text-align:left;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:12px;padding:11px 12px;font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.page-nav-btn:hover{border-color:var(--gold)}
+.page-nav-btn[aria-current="page"]{border-color:var(--gold);color:var(--gold)}
+@media(min-width:701px){body.pagenav-visible .scene{padding-left:72px}}
+.floor-strip{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 16px;border:1px solid var(--line);border-radius:var(--radius-card);background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 92%,white 3%),var(--panel));margin-bottom:14px}
+.floor-strip-name{font-size:17px;font-weight:800;letter-spacing:-.01em}
+.floor-strip-kind{color:var(--muted);font-weight:650;font-size:13px;margin-left:6px}
+.floor-strip .journey-viewbar{margin:0}
+.opp{cursor:pointer}
+.opp.selected{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.board-popup{position:fixed;z-index:92;width:min(300px,86vw);border:1px solid var(--line);border-radius:var(--radius-popup);background:var(--panel);box-shadow:0 24px 60px rgba(0,0,0,.45);padding:14px 16px}
+.board-popup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.board-popup-name{margin:0;font-size:17px}
+.board-popup-close{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;font-size:14px;cursor:pointer;padding:2px 6px}
+.board-popup-label{margin:6px 0 0;color:var(--muted);font-size:13.5px}
+.board-popup-status{margin:8px 0 0}
+.board-info-panel{position:fixed;top:0;right:0;bottom:0;width:min(380px,92vw);z-index:93;background:var(--panel);border-left:1px solid var(--line);box-shadow:-24px 0 60px rgba(0,0,0,.4);padding:20px;overflow:auto}
+.board-info-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.board-info-head h2{margin:0;font-size:21px}
+.board-info-rows{display:grid;gap:10px;margin-top:16px}
+.board-info-row{display:grid;gap:2px}
+.board-info-key{color:var(--muted);font-size:11.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
+.board-info-value{font-size:14.5px;line-height:1.45;overflow-wrap:anywhere}
+.board-info-actions{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
+.board-info-actions h3{margin:0 0 10px;font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+/* The blue layer (template Section 6): while any overlay is
+   open, the generalized widgets hide, except the widget that
+   owns the open panel (the App cluster for its status and
+   explainer panels, the HWFeed root for its own panel) and
+   except the feed root while the left page panel is the open
+   overlay: there the bottom-left pair rides the panel's outer
+   edge on wide screens (the rule below) and hides under it on
+   phone widths (the phone block). When nothing is open no
+   rule here applies and the Dec 15 stacking stands exactly as
+   shipped. */
+body.overlay-open .concierge-btn,body.overlay-open .notif-btn{display:none}
+body.overlay-open:not(.overlay-owner-cluster) .app-cluster{display:none}
+body.overlay-open:not(.overlay-owner-feed):not(.pagenav-open) .hwfeed-root{display:none}
+body.pagenav-open .hwfeed-root .hwf-root,body.pagenav-open .float-nav-btn{left:calc(var(--pagenav-w,248px) + 16px)}
+@media(max-width:700px){
+  .page-nav.expanded{width:min(78vw,280px)}
+  body.pagenav-open .hwfeed-root,body.pagenav-open .float-nav-btn,body.pagenav-open .concierge-btn,body.pagenav-open .notif-btn,body.pagenav-open .app-cluster{display:none}
+}
+@media(prefers-reduced-motion:reduce){.page-nav{transition:none}}
 

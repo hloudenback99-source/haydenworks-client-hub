@@ -165,6 +165,8 @@ function showScene(id){
   document.querySelectorAll('.scene').forEach(s => s.classList.toggle('active', s.id === target));
   const scene = $(target);
   if(scene){ scene.scrollTop = 0; }
+  if(target === 'scene-menu') closeBoardSelection();
+  updatePageNavVisibility(target);
   updateConciergeVisibility(target);
   updateNotifVisibility(target);
   updateAppClusterVisibility(target);
@@ -253,7 +255,7 @@ function updateFloatNavVisibility(){
   if(!btn) return;
   let show = false;
   let mode = null;
-  if(!conciergePopupOpen && !appReportOpen && !circuitIntroIsOpen && !hwfeedPanelOpen){
+  if(!conciergePopupOpen && !appReportOpen && !circuitIntroIsOpen && !hwfeedPanelOpen && !boardPanelOpen && !isDemoNoticeOpen()){
     const id = activeSceneId();
     if(id === 'scene-focus'){
       if(sceneOverflowPx($('scene-focus')) > 24){ show = true; mode = 'focus'; }
@@ -491,7 +493,7 @@ function gallery(items, opts){
   return `<div class="gallery">${items.map(item => { const src = external(item.native_url); const media = src ? `<img data-gallery-img src="${esc(src)}" alt="${esc(item.label)}" loading="lazy" decoding="async">` : `<div class="img-fallback" role="note">Preview not configured<span>${esc(item.label)} image URL is missing or invalid.</span></div>`; const status = typeof item.status === 'string' && item.status ? item.status : item.chosen === true ? 'Chosen' : ''; const statusHtml = status ? `<span class="asset-status">${esc(status)}</span>` : ''; const pickBtn = canPick ? `<button class="btn small" type="button" data-concept-pick="${esc(item.label)}">${item.chosen === true ? 'Update pick' : 'Choose this concept'}</button>` : ''; return `<article class="asset"><div class="asset-img">${media}</div><footer><strong>${esc(item.label)}</strong>${statusHtml}${miniLink('Open', item.url)}${pickBtn}</footer></article>`; }).join('')}</div>`;
 }
 function opportunityCards(items){
-  return `<div class="opp-list">${items.map((o, i) => `<article class="opp" id="board-record-${i}" data-board-record="${i}"><div><h3>${esc(o.contact || 'Opportunity')}</h3><p>${esc(o.summary || '')}</p><div class="opp-meta"><span class="badge green">${esc(o.status||'New')}</span><span class="badge">${esc(o.strength||'Review')}</span><span class="badge gold">${esc(o.market||'Market')}</span><span class="badge">${esc(o.source||'Source')}</span></div></div><div class="opp-actions">${miniLink('Source', o.source_url)}</div></article>`).join('')}</div>`;
+  return `<div class="opp-list">${items.map((o, i) => `<article class="opp${boardSelectedIndex === i ? ' selected' : ''}" id="board-record-${i}" data-board-record="${i}" data-board-select="${i}" tabindex="0" role="button" aria-pressed="${boardSelectedIndex === i ? 'true' : 'false'}" aria-label="Select ${esc(o.contact || 'Opportunity')}"><div><h3>${esc(o.contact || 'Opportunity')}</h3><p>${esc(o.summary || '')}</p><div class="opp-meta"><span class="badge green">${esc(o.status||'New')}</span><span class="badge">${esc(o.strength||'Review')}</span><span class="badge gold">${esc(o.market||'Market')}</span><span class="badge">${esc(o.source||'Source')}</span></div></div><div class="opp-actions">${miniLink('Source', o.source_url)}</div></article>`).join('')}</div>`;
 }
 function embedCard(e){
   /* Documents rework (Hayden ruling, 2026-12-01): Drive folders are
@@ -1261,10 +1263,11 @@ function journeyTrophyHtml(){
 function renderJourney(){
   const host = $('journeyWorlds');
   if(!host) return;
+  renderFloorCtrl();
   renderWorkingPanel();
   if(isJourneyV13()){
     const entries = journeyTrackEntries();
-    host.innerHTML = journeyHeroHtml(entries) + journeyViewSelectorHtml() + journeyShownEntries(entries).map(journeyTrackWorldHtml).join('') + journeyTrophyHtml();
+    host.innerHTML = journeyHeroHtml(entries) + journeyShownEntries(entries).map(journeyTrackWorldHtml).join('') + journeyTrophyHtml();
   } else {
     host.innerHTML = journeyEntries().map(journeyWorldHtml).join('') + journeyTrophyHtml();
   }
@@ -1397,6 +1400,7 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-concept-pick-confirm]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { submitConceptPick(null); }); });
   document.querySelectorAll('[data-concept-pick-cancel]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { cancelConceptPick(); }); });
   document.querySelectorAll('[data-open-notifications]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openNotifications(null); }); });
+  document.querySelectorAll('[data-board-select]').forEach(card => { if(card.dataset.hubBound) return; card.dataset.hubBound = '1'; card.addEventListener('click', (ev) => { if(ev && ev.target && typeof ev.target.closest === 'function' && ev.target.closest('a, button')) return; selectBoardRecord(Number(card.dataset.boardSelect), card); }); card.addEventListener('keydown', (ev) => { if(ev && (ev.key === 'Enter' || ev.key === ' ') && ev.target === card){ if(typeof ev.preventDefault === 'function') ev.preventDefault(); selectBoardRecord(Number(card.dataset.boardSelect), card); } }); });
   document.querySelectorAll('[data-asset-band-chip]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { setAssetBankBand(btn.dataset.assetBandChip || 'all'); }); });
   document.querySelectorAll('[data-circuit-add]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openCircuitAdd(btn.dataset.circuitAdd || ''); }); });
   document.querySelectorAll('[data-circuit-add-open]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { const sel = $('circuitAddPartnerSelect'); openCircuitAdd(sel ? String(sel.value || '') : ''); }); });
@@ -1504,6 +1508,9 @@ function setFocus(title, kicker, subtitle, body){
   focusEl($('focusTitle'));
 }
 function renderFocus(screen, origin){
+  /* Standard 14 (CLIENTOS-0028): a board selection belongs to
+     the board screen; any navigation clears it. */
+  closeBoardSelection();
   focusOrigin = origin && origin !== 'scene-focus' ? origin : 'scene-menu';
   hubFocusScreen = screen;
   const L = DATA.links, N = DATA.native_display, S = DATA.source_summary;
@@ -3229,10 +3236,12 @@ function demoNotice(text){
   if(!demoNoticeEls){ setStatus(text); return; }
   demoNoticeEls.text.textContent = text;
   demoNoticeEls.root.classList.remove('hidden');
+  setOverlayOpen('demo-notice', true);
   focusEl(demoNoticeEls.closeBtn);
 }
 function closeDemoNotice(){
   if(demoNoticeEls) demoNoticeEls.root.classList.add('hidden');
+  setOverlayOpen('demo-notice', false);
 }
 function isDemoNoticeOpen(){
   return !!(demoNoticeEls && !demoNoticeEls.root.classList.contains('hidden'));
@@ -3616,6 +3625,7 @@ function updateHwFeedVisibility(sceneId){
    left edge until it closes. */
 function hwfeedSetPanelOpen(open){
   hwfeedPanelOpen = !!open;
+  setOverlayOpen('hwfeed', hwfeedPanelOpen);
   updateFloatNavVisibility();
 }
 let hwfeedPanelObserver = null;
@@ -3638,6 +3648,276 @@ function hwfeedStopPanelObserver(){
 }
 function isHwfeedPanelOpen(){ return hwfeedPanelOpen; }
 function getHwfeedHandle(){ return hwfeedHandle; }
+
+/* ================= GUI Template v1 adoption (Standard 14,
+   RES-0022; CLIENTOS-0028, 2026-12-15) =================
+   Design record: plan/GUI-TEMPLATE-ADOPTION.md. The hub's four
+   declared choices: floor = the Client working surface (the hub
+   home, working panel dominant with the journey constellation
+   below it); operation edge = FOOTER by variance (the floor is
+   a working panel, so its operations are the working panel's
+   contextual action rows; no generic chrome row is invented);
+   selection = heads-up then panel, built for Opportunity Board
+   records; generalized widget placements = the Dec 15, 2026
+   placements plus the panel law below. Where the template and
+   an earlier standard disagree on layout, the template wins. */
+
+/* ---- The blue layer: one overlay registry (template
+   Section 6). Every overlay's existing open and close path
+   reports into this registry; applyBlueLayer is the ONE place
+   that decides what the generalized widgets do while something
+   is open: they hide, except the widget that owns the open
+   panel (the App cluster for its own status and explainer
+   panels, the HWFeed root for its own panel), and except the
+   bottom-left pair (HWFeed pill, Back pill) while the left page
+   panel is expanded, which rides the panel's outer edge on
+   wide screens and hides under it on phone widths (the CSS
+   carries those two geometries). When the last overlay closes,
+   every override clears and the Dec 15 stacking stands exactly
+   as shipped. Notifications is a full page in this shell, not
+   a popup; opening it runs the normal navigation discipline,
+   which closes every open panel, so nothing superimposes over
+   it either. ---- */
+const hubOverlayState = new Set();
+function setOverlayOpen(name, open){
+  const had = hubOverlayState.has(name);
+  if(open) hubOverlayState.add(name); else hubOverlayState.delete(name);
+  if(had !== !!open || open) applyBlueLayer();
+}
+function isOverlayOpen(name){ return hubOverlayState.has(name); }
+function anyOverlayOpen(){ return hubOverlayState.size > 0; }
+function getOpenOverlays(){ return [...hubOverlayState]; }
+function applyBlueLayer(){
+  const body = typeof document !== 'undefined' ? document.body : null;
+  if(!body || !body.classList) return;
+  body.classList.toggle('overlay-open', hubOverlayState.size > 0);
+  body.classList.toggle('overlay-owner-feed', hubOverlayState.has('hwfeed'));
+  body.classList.toggle('overlay-owner-cluster', hubOverlayState.has('appstatus') || hubOverlayState.has('explainer'));
+  body.classList.toggle('pagenav-open', hubOverlayState.has('pagenav'));
+  if(hubOverlayState.has('pagenav') && pageNavEl && typeof pageNavEl.getBoundingClientRect === 'function'){
+    const w = Math.round(pageNavEl.getBoundingClientRect().width || 0);
+    const root = document.documentElement;
+    if(w > 0 && root && root.style && typeof root.style.setProperty === 'function') root.style.setProperty('--pagenav-w', `${w}px`);
+  }
+}
+
+/* ---- A. The left edge panel (template Section 4): app pages.
+   A slim rail at the left edge, collapsed by default; expanded,
+   one button per main page. The buttons open the existing focus
+   screens through the same render paths the retired doors used.
+   The panel shows only while a brand hub is open (a signed-in
+   session with a loaded tenant, the demo included); the picker
+   is pre-hub and keeps its own Settings door, and the panel
+   never appears there or on the sign-in scenes. ---- */
+let pageNavEl = null;
+let pageNavToggleEl = null;
+let pageNavPanelEl = null;
+let pageNavBtns = {};
+let pageNavExpanded = false;
+const PAGENAV_PAGES = [
+  { key: 'home', label: 'Home' },
+  { key: 'opportunity_board', label: 'Opportunity Board' },
+  { key: 'asset_bank', label: 'Asset Bank' },
+  { key: 'connections', label: 'Connections' },
+  { key: 'settings', label: 'Settings' },
+  { key: 'admin-overview', label: 'Admin overview', admin: true },
+];
+function pageNavIsAdmin(){
+  const entry = (hubPickerEntries || []).find(e => e && e.tenant === hubActiveTenant) || null;
+  return Boolean(entry && entry.role === 'admin');
+}
+function pageNavShouldShow(){
+  const id = activeSceneId();
+  if(id !== 'scene-menu' && id !== 'scene-focus') return false;
+  /* The picker renders into the focus scene with no focus
+     screen of its own; it is pre-hub and is not paneled. */
+  if(id === 'scene-focus' && hubFocusScreen === null) return false;
+  return hubAuthStateName === 'signed-in' && !!hubStateTenant;
+}
+function updatePageNavVisibility(sceneId){
+  if(!pageNavEl) return;
+  const show = pageNavShouldShow();
+  pageNavEl.classList.toggle('hidden', !show);
+  const body = typeof document !== 'undefined' ? document.body : null;
+  if(body && body.classList) body.classList.toggle('pagenav-visible', show);
+  if(!show){ if(pageNavExpanded) setPageNavExpanded(false); return; }
+  const scene = sceneId || activeSceneId();
+  for(const p of PAGENAV_PAGES){
+    const btn = pageNavBtns[p.key];
+    if(!btn) continue;
+    let visible = true;
+    if(p.admin) visible = pageNavIsAdmin();
+    /* The demo has no account, so it has no Settings door
+       anywhere (the standing demo rule); its other doors
+       navigate the demo's own screens. */
+    if(p.key === 'settings' && hubDemoMode) visible = false;
+    btn.classList.toggle('hidden', !visible);
+    const current = p.key === 'home' ? scene === 'scene-menu' : hubFocusScreen === p.key;
+    if(current) btn.setAttribute('aria-current', 'page'); else if(typeof btn.removeAttribute === 'function') btn.removeAttribute('aria-current');
+  }
+}
+function setPageNavExpanded(open){
+  const next = !!open && !!pageNavEl && !pageNavEl.classList.contains('hidden');
+  pageNavExpanded = next;
+  if(pageNavEl) pageNavEl.classList.toggle('expanded', next);
+  if(pageNavToggleEl) pageNavToggleEl.setAttribute('aria-expanded', String(next));
+  setOverlayOpen('pagenav', next);
+  updateFloatNavVisibility();
+}
+function togglePageNav(){ setPageNavExpanded(!pageNavExpanded); }
+function isPageNavExpanded(){ return pageNavExpanded; }
+function pageNavNavigate(key){
+  setPageNavExpanded(false);
+  if(key === 'home'){
+    hubFocusScreen = null;
+    showScene('scene-menu');
+    setStatus('Returning to your hub home.');
+    focusEl($('packageTitle'));
+    return;
+  }
+  if(key === 'opportunity_board'){ renderFocus('opportunity_board', 'scene-menu'); return; }
+  if(key === 'asset_bank'){ renderFocus('asset_bank', 'scene-menu'); return; }
+  if(key === 'connections'){ openConnections(); return; }
+  if(key === 'settings'){ openSettings(); return; }
+  if(key === 'admin-overview'){ openAdminOverview(); return; }
+}
+
+/* ---- B. The floor control strip (template Section 3): the
+   header edge of the home floor, opposite the declared footer
+   operations. It carries the floor's name and the journey view
+   switcher (moved here from the journey render), shapes the
+   floor only, and carries no page doors and no operations. The
+   element is created by boot as the menu layout's first child,
+   so the generated template markup is untouched. ---- */
+let floorCtrlEl = null;
+function floorCtrlHtml(){
+  const name = (DATA && DATA.client && DATA.client.client_name) || 'Your hub';
+  return `<span class="floor-strip-name">${esc(name)} <span class="floor-strip-kind">working surface</span></span>${journeyViewSelectorHtml()}`;
+}
+function renderFloorCtrl(){
+  if(!floorCtrlEl) return;
+  floorCtrlEl.innerHTML = floorCtrlHtml();
+}
+
+/* ---- C. Board two-level selection (template Section 5).
+   Level 1: tapping a record card selects it and opens the
+   heads-up popup directly above the card, carrying exactly the
+   record's contact (name), one label (its market), one status,
+   and a View more button; it stays until dismissed or View
+   more is chosen. Level 2: View more dismisses the popup and
+   opens the right-hand info panel with every served field that
+   is present (missing fields are omitted, never fabricated)
+   and an Actions section at the bottom (Open source, and Open
+   in Notion when a notion link exists; the section renders
+   only when an action exists). Navigation clears the
+   selection. In the demo the same selection runs on the
+   fictional records and its links stay inert under the demo's
+   document-level contact gate. ---- */
+let boardSelectedIndex = -1;
+let boardPopupEl = null;
+let boardPanelEl = null;
+let boardPanelOpen = false;
+function boardRecords(){
+  return (DATA && DATA.native_display && Array.isArray(DATA.native_display.opportunities)) ? DATA.native_display.opportunities : [];
+}
+function boardHeadsUpHtml(o){
+  return `<div class="board-popup-head"><h3 class="board-popup-name">${esc(o.contact || 'Opportunity')}</h3><button class="board-popup-close" type="button" data-board-popup-close="1" aria-label="Dismiss record summary">✕</button></div><p class="board-popup-label">${esc(o.market || 'Market')}</p><p class="board-popup-status"><span class="badge green">${esc(o.status || 'New')}</span></p><div class="screen-actions"><button class="btn small primary" type="button" data-board-view-more="1">View more</button></div>`;
+}
+function boardPanelHtml(o){
+  const rows = [];
+  const row = (key, value) => { if(value !== undefined && value !== null && String(value).trim() !== '') rows.push(`<div class="board-info-row"><span class="board-info-key">${esc(key)}</span><span class="board-info-value">${esc(String(value))}</span></div>`); };
+  row('Contact', o.contact);
+  row('Market', o.market);
+  row('Source', o.source);
+  row('Strength', o.strength);
+  row('Status', o.status);
+  row('Summary', o.summary);
+  if(o.id) row('Record ID', o.id);
+  if(o.updated_at) row('Updated', notifDateLabel(o.updated_at) || o.updated_at);
+  const actions = [];
+  if(o.source_url && validUrl(o.source_url)) actions.push(`<a class="btn small" href="${esc(o.source_url)}" target="_blank" rel="noopener">Open source</a>`);
+  if(o.notion_url && validUrl(o.notion_url)) actions.push(`<a class="btn small ghost" href="${esc(o.notion_url)}" target="_blank" rel="noopener">Open in Notion</a>`);
+  return `<div class="board-info-head"><h2 id="boardInfoTitle" tabindex="-1">${esc(o.contact || 'Opportunity')}</h2><button class="btn small ghost" type="button" data-board-panel-close="1" aria-label="Close record details">Close</button></div><div class="board-info-rows">${rows.join('')}</div>${actions.length ? `<div class="board-info-actions"><h3>Actions</h3><div class="screen-actions">${actions.join('')}</div></div>` : ''}`;
+}
+function bindBoardPopupActions(){
+  document.querySelectorAll('[data-board-view-more]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openBoardPanel(); }); });
+  document.querySelectorAll('[data-board-popup-close]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeBoardSelection(); }); });
+}
+function bindBoardPanelActions(){
+  document.querySelectorAll('[data-board-panel-close]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { closeBoardPanel(); }); });
+}
+function positionBoardPopup(anchor){
+  const pop = boardPopupEl;
+  if(!pop) return;
+  if(!anchor || typeof anchor.getBoundingClientRect !== 'function' || typeof window === 'undefined') return;
+  const r = anchor.getBoundingClientRect();
+  if(!(r.width > 0)) return;
+  const vw = window.innerWidth || 0;
+  const pr = typeof pop.getBoundingClientRect === 'function' ? pop.getBoundingClientRect() : null;
+  const pw = (pr && pr.width) || 280;
+  const ph = (pr && pr.height) || 150;
+  let left = r.left + (r.width - pw) / 2;
+  left = Math.max(8, Math.min(left, Math.max(8, vw - pw - 8)));
+  let top = r.top - ph - 10;
+  if(top < 8) top = r.bottom + 10;
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+}
+function selectBoardRecord(index, cardEl){
+  const items = boardRecords();
+  const o = items[index];
+  if(!o){ closeBoardSelection(); return; }
+  if(boardPanelOpen) closeBoardPanel();
+  boardSelectedIndex = index;
+  if(typeof document !== 'undefined' && typeof document.querySelectorAll === 'function'){
+    document.querySelectorAll('[data-board-select]').forEach(c => { const on = Number(c.dataset.boardSelect) === index; c.classList.toggle('selected', on); c.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  }
+  if(boardPopupEl){
+    boardPopupEl.innerHTML = boardHeadsUpHtml(o);
+    bindBoardPopupActions();
+    boardPopupEl.classList.remove('hidden');
+    const anchor = cardEl || (typeof document !== 'undefined' && typeof document.querySelector === 'function' ? document.querySelector(`[data-board-select="${index}"]`) : null);
+    positionBoardPopup(anchor);
+  }
+}
+function openBoardPanel(){
+  const o = boardRecords()[boardSelectedIndex];
+  if(!o || !boardPanelEl) return;
+  if(boardPopupEl) boardPopupEl.classList.add('hidden');
+  boardPanelEl.innerHTML = boardPanelHtml(o);
+  bindBoardPanelActions();
+  boardPanelEl.classList.remove('hidden');
+  boardPanelOpen = true;
+  setOverlayOpen('boardpanel', true);
+  updateFloatNavVisibility();
+  if(typeof boardPanelEl.querySelector === 'function') focusEl(boardPanelEl.querySelector('#boardInfoTitle'));
+}
+function closeBoardPanel(){
+  if(boardPanelEl) boardPanelEl.classList.add('hidden');
+  const wasOpen = boardPanelOpen;
+  boardPanelOpen = false;
+  setOverlayOpen('boardpanel', false);
+  updateFloatNavVisibility();
+  return { closed: wasOpen };
+}
+function closeBoardSelection(){
+  boardSelectedIndex = -1;
+  if(boardPopupEl) boardPopupEl.classList.add('hidden');
+  closeBoardPanel();
+  if(typeof document !== 'undefined' && typeof document.querySelectorAll === 'function'){
+    document.querySelectorAll('[data-board-select]').forEach(c => { c.classList.remove('selected'); c.setAttribute('aria-pressed', 'false'); });
+  }
+}
+function isBoardPopupOpen(){ return !!(boardPopupEl && !boardPopupEl.classList.contains('hidden')); }
+function isBoardPanelOpen(){ return boardPanelOpen; }
+function getBoardSelectedIndex(){ return boardSelectedIndex; }
+function handleBoardSelectionKeydown(event){
+  if(!event || event.key !== 'Escape') return false;
+  if(boardPanelOpen){ closeBoardPanel(); return true; }
+  if(isBoardPopupOpen()){ closeBoardSelection(); return true; }
+  if(pageNavExpanded){ setPageNavExpanded(false); return true; }
+  return false;
+}
 
 /* ---------------- Settings (Build 2) ----------------
    The slim person-scoped screen: door label "Settings", entered
@@ -6588,6 +6868,7 @@ function openCircuitIntro(){
   popup.innerHTML = `<div class="circuit-intro-card"><div class="concierge-popup-head"><h2 id="circuitIntroTitle" tabindex="-1">Welcome to the White Label Circuit</h2><div class="concierge-popup-actions"><button class="btn small ghost" type="button" data-circuit-intro-close="1" aria-label="Close the Circuit introduction">Close</button></div></div><div class="circuit-intro-body">${circuitIntroHtml()}<div class="screen-actions"><button class="btn primary" type="button" data-circuit-intro-done="1">Go to my White Label Status</button></div></div></div><button class="popup-float-close hidden" type="button" data-float-close="circuit" aria-label="Close the Circuit introduction">✕</button>`;
   popup.classList.remove('hidden');
   circuitIntroIsOpen = true;
+  setOverlayOpen('circuit', true);
   bindCircuitIntroActions();
   /* Standard 6: the page-level floating Back hides under this
      overlay, and the intro's own floating Close syncs to the
@@ -6603,6 +6884,7 @@ function closeCircuitIntro(opts){
   const wasOpen = circuitIntroIsOpen;
   if(popup) popup.classList.add('hidden');
   circuitIntroIsOpen = false;
+  setOverlayOpen('circuit', false);
   circuitIntroShownTenant = hubActiveTenant;
   /* Closing records the seen fact when the caller can write and
      the served record does not already carry it. The record is
@@ -6735,6 +7017,7 @@ function openConciergePopup(){
   renderConciergePopupBody();
   popup.classList.remove('hidden');
   conciergePopupOpen = true;
+  setOverlayOpen('concierge', true);
   /* Visual fix pass (2026-12-02): while the panel is open, the
      floating controls it sits over (the Concierge button, the
      notifications bell, Switch brand) are hidden outright. The
@@ -6766,6 +7049,7 @@ function closeConciergePopup(options){
   if(popup) popup.classList.add('hidden');
   const wasOpen = conciergePopupOpen;
   conciergePopupOpen = false;
+  setOverlayOpen('concierge', false);
   conciergeChatSessionId = null;
   /* Restore the floating controls the open panel hid, each through
      its own visibility rule for the scene now showing. */
@@ -6897,6 +7181,8 @@ function renderAppCluster(){
       document.querySelectorAll('[data-app-status-close]').forEach(b => { if(b.dataset.hubBound) return; b.dataset.hubBound = '1'; b.addEventListener('click', () => { closeAppStatusPanel(); focusEl($('appStatusBtn')); }); });
     }
   }
+  setOverlayOpen('appstatus', appStatusOpen);
+  setOverlayOpen('explainer', appExplainOpen);
   const explainBtn = $('appExplainBtn');
   if(explainBtn) explainBtn.setAttribute('aria-expanded', String(appExplainOpen));
   const explainPanel = $('appExplainPanel');
@@ -7055,6 +7341,7 @@ function openAppReport(){
   renderAppReportBody();
   popup.classList.remove('hidden');
   appReportOpen = true;
+  setOverlayOpen('report', true);
   /* Same overlay discipline as the Concierge popup: the floating
      controls under the dim layer hide outright while it is open,
      the cluster included, and closeAppReportPopup restores each
@@ -7078,6 +7365,7 @@ function closeAppReportPopup(options){
   if(popup) popup.classList.add('hidden');
   const wasOpen = appReportOpen;
   appReportOpen = false;
+  setOverlayOpen('report', false);
   updateConciergeVisibility(activeSceneId());
   updateNotifVisibility(activeSceneId());
   updateSwitchBrandVisibility();
@@ -8287,52 +8575,80 @@ function boot(){
   menuSignOutBtn.addEventListener('click', () => { signOutFromHub(); });
   if(menuScene){ menuScene.appendChild(menuSignOutBtn); }
   hubSignOutBtns.push(menuSignOutBtn);
-  /* Asset Bank control (Hayden, 2026-12-04): third in the
-     dashboard's bottom-left stack, appended after Switch brand
-     and Sign out so it stacks under both (its CSS offset sits
-     below theirs in the corner). It opens the Asset Bank screen
-     for the tenant whose hub is open; updateAssetBankVisibility
-     governs when it shows. */
-  assetBankBtn = document.createElement('button');
-  assetBankBtn.id = 'assetBankBtn';
-  assetBankBtn.type = 'button';
-  assetBankBtn.className = 'btn ghost hidden';
-  assetBankBtn.textContent = 'Asset Bank';
-  assetBankBtn.addEventListener('click', () => { renderFocus('asset_bank', 'scene-menu'); });
-  if(menuScene){ menuScene.appendChild(assetBankBtn); }
-  updateAssetBankVisibility();
-  /* Settings control (DEC-0188, 2026-12-11): fourth in the
-     dashboard's bottom-left account stack, appended after Asset
-     Bank so it stacks above the three (its CSS offset sits at
-     the top of the stack). It opens the person-scoped Settings
-     screen (the HWFeed toggle and the achievements list);
-     updateSettingsDoorVisibility governs when it shows: a
-     signed-in user only, and never in the demo, which has no
-     account. */
-  settingsBtn = document.createElement('button');
-  settingsBtn.id = 'settingsBtn';
-  settingsBtn.type = 'button';
-  settingsBtn.className = 'btn ghost hidden';
-  settingsBtn.textContent = 'Settings';
-  settingsBtn.addEventListener('click', () => { openSettings(); });
-  if(menuScene){ menuScene.appendChild(settingsBtn); }
-  updateSettingsDoorVisibility();
-  /* Connections control (Standard 11, 2026-12-12): fifth in the
-     dashboard's bottom-left account stack, appended after
-     Settings so it stacks above the four (its CSS offset sits
-     at the top of the stack). It opens the per-brand Connections
-     screen (the full catalog with honest states);
-     updateConnectionsDoorVisibility governs when it shows: a
-     tenant hub actually open, the Asset Bank rule, the demo's
-     fictional hub included. */
-  connectionsBtn = document.createElement('button');
-  connectionsBtn.id = 'connectionsBtn';
-  connectionsBtn.type = 'button';
-  connectionsBtn.className = 'btn ghost hidden';
-  connectionsBtn.textContent = 'Connections';
-  connectionsBtn.addEventListener('click', () => { openConnections(); });
-  if(menuScene){ menuScene.appendChild(connectionsBtn); }
-  updateConnectionsDoorVisibility();
+  /* Left edge panel (Standard 14, CLIENTOS-0028, 2026-12-15):
+     the hub's page doors live here now. This retires the
+     bottom-left account stack as a door-holder: its Asset Bank,
+     Settings, and Connections buttons are no longer created
+     (the stack keeps Switch brand and Sign out, which are
+     account actions, not page doors). The panel is created
+     once, collapsed to its slim rail, and
+     updatePageNavVisibility governs when it shows: only while
+     a brand hub is open. Its buttons run the same render paths
+     the retired doors ran. */
+  pageNavEl = document.createElement('nav');
+  pageNavEl.id = 'pageNav';
+  pageNavEl.className = 'page-nav hidden';
+  pageNavEl.setAttribute('aria-label', 'Hub pages');
+  pageNavToggleEl = document.createElement('button');
+  pageNavToggleEl.type = 'button';
+  pageNavToggleEl.className = 'page-nav-toggle';
+  pageNavToggleEl.setAttribute('aria-label', 'Open the page panel');
+  pageNavToggleEl.setAttribute('aria-expanded', 'false');
+  pageNavToggleEl.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+  pageNavToggleEl.addEventListener('click', () => { togglePageNav(); });
+  pageNavEl.appendChild(pageNavToggleEl);
+  pageNavPanelEl = document.createElement('div');
+  pageNavPanelEl.className = 'page-nav-panel';
+  pageNavBtns = {};
+  for(const p of PAGENAV_PAGES){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'page-nav-btn';
+    b.dataset.pagenav = p.key;
+    b.textContent = p.label;
+    b.addEventListener('click', () => { pageNavNavigate(p.key); });
+    pageNavPanelEl.appendChild(b);
+    pageNavBtns[p.key] = b;
+  }
+  pageNavEl.appendChild(pageNavPanelEl);
+  document.body.appendChild(pageNavEl);
+  updatePageNavVisibility();
+  /* Floor control strip (Standard 14): the home floor's header
+     strip, created here as the menu layout's first child so the
+     generated template markup is untouched; renderFloorCtrl
+     fills it on every journey render. */
+  floorCtrlEl = document.createElement('div');
+  floorCtrlEl.id = 'floorStrip';
+  floorCtrlEl.className = 'floor-strip';
+  const menuLayoutEl = typeof document.querySelector === 'function' ? document.querySelector('.menu-layout') : null;
+  if(menuLayoutEl){
+    if(menuLayoutEl.firstChild) menuLayoutEl.insertBefore(floorCtrlEl, menuLayoutEl.firstChild);
+    else menuLayoutEl.appendChild(floorCtrlEl);
+  }
+  /* Board two-level selection layers (Standard 14): the
+     heads-up popup and the right-hand info panel, created once
+     here like every floating layer; selectBoardRecord and
+     openBoardPanel fill and place them. */
+  boardPopupEl = document.createElement('div');
+  boardPopupEl.id = 'boardPopup';
+  boardPopupEl.className = 'board-popup hidden';
+  boardPopupEl.setAttribute('role', 'dialog');
+  boardPopupEl.setAttribute('aria-label', 'Record summary');
+  document.body.appendChild(boardPopupEl);
+  boardPanelEl = document.createElement('aside');
+  boardPanelEl.id = 'boardInfoPanel';
+  boardPanelEl.className = 'board-info-panel hidden';
+  boardPanelEl.setAttribute('aria-label', 'Record details');
+  document.body.appendChild(boardPanelEl);
+  if(typeof document.addEventListener === 'function'){ document.addEventListener('keydown', handleBoardSelectionKeydown); }
+  if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+    window.addEventListener('resize', () => {
+      applyBlueLayer();
+      if(isBoardPopupOpen() && boardSelectedIndex >= 0 && typeof document.querySelector === 'function'){
+        positionBoardPopup(document.querySelector(`[data-board-select="${boardSelectedIndex}"]`));
+      }
+    });
+  }
   /* HWFeed root (DEC-0188): the shared component's mount point,
      created once here like every floating control and appended
      to the body; the stylesheet anchors it upper-left below the
