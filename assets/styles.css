@@ -750,13 +750,32 @@ html[data-theme="light"] .journey-trophy{border-color:rgba(133,92,6,.5)}
 
 /* Standard 14 adoption (CLIENTOS-0028, 2026-12-15): the left
    edge panel, the floor control strip, the board two-level
-   selection layers, and the blue-layer panel law. The rail is
+   selection layers, and the blue-layer panel law. AMENDMENT
+   (Standard 14, Hayden, 2026-12-15): the floor control strip
+   is small, non-invasive, and BORDERLESS: no outline box, no
+   panel fill, no shadow, no card treatment; the floor name is
+   quiet text and the view switcher a small borderless chip,
+   both floating over the floor. REFINEMENT (same amendment,
+   Hayden, 2026-12-15): the strip rests quiet and low-key at
+   reduced opacity (still legible, never hidden, fully
+   operable) and comes fully forward on hover, on focus
+   within, or on touch (a tap focuses the switcher, which
+   brings the strip forward and activates the control in the
+   same touch); it settles back when the interaction ends.
+   Under prefers-reduced-motion the presence change is
+   instant, with no transition animation. The rail is
    slim and collapsed by default; expanded, the panel overlays
    the floor (the floor stays mounted underneath) at 248px on
    wide screens and most of the width on phones. While the
    panel is present on wide screens the scenes take a left
-   inset so the rail never covers content. */
-.page-nav{position:fixed;left:0;top:0;bottom:0;width:46px;z-index:68;display:flex;flex-direction:column;background:color-mix(in srgb,var(--panel) 88%,transparent);border-right:1px solid var(--line);backdrop-filter:blur(14px);transition:width .22s ease}
+   inset so the rail never covers content. LIVE FIX (same day):
+   the panel background is fully opaque (the solid surface
+   token, no backdrop blur; even var(--panel) is translucent
+   in both themes): the first version's 88% translucent
+   frosted background let the bottom-left controls underneath
+   show through as blurred ghosts while the panel was
+   expanded. */
+.page-nav{position:fixed;left:0;top:0;bottom:0;width:46px;z-index:68;display:flex;flex-direction:column;background:var(--surface-solid);border-right:1px solid var(--line);transition:width .22s ease}
 .page-nav-toggle{appearance:none;border:0;background:transparent;color:var(--ink);height:52px;display:grid;place-items:center;cursor:pointer;border-bottom:1px solid var(--line);flex:none}
 .page-nav-panel{display:none;flex-direction:column;gap:6px;padding:12px 10px;overflow:auto}
 .page-nav.expanded{width:248px;box-shadow:24px 0 60px rgba(0,0,0,.35)}
@@ -765,10 +784,12 @@ html[data-theme="light"] .journey-trophy{border-color:rgba(133,92,6,.5)}
 .page-nav-btn:hover{border-color:var(--gold)}
 .page-nav-btn[aria-current="page"]{border-color:var(--gold);color:var(--gold)}
 @media(min-width:701px){body.pagenav-visible .scene{padding-left:72px}}
-.floor-strip{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 16px;border:1px solid var(--line);border-radius:var(--radius-card);background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 92%,white 3%),var(--panel));margin-bottom:14px}
-.floor-strip-name{font-size:17px;font-weight:800;letter-spacing:-.01em}
+.floor-strip{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:4px 2px;margin-bottom:14px;opacity:.6;transition:opacity .18s ease}
+.floor-strip:hover,.floor-strip:focus-within{opacity:1}
+.floor-strip-name{font-size:15px;font-weight:700;letter-spacing:-.01em;color:var(--ink-2)}
 .floor-strip-kind{color:var(--muted);font-weight:650;font-size:13px;margin-left:6px}
 .floor-strip .journey-viewbar{margin:0}
+.floor-strip .journey-view-select{border:0;background:transparent;box-shadow:none;padding:4px 6px;min-height:32px;font-size:12.5px}
 .opp{cursor:pointer}
 .opp.selected{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 .board-popup{position:fixed;z-index:92;width:min(300px,86vw);border:1px solid var(--line);border-radius:var(--radius-popup);background:var(--panel);box-shadow:0 24px 60px rgba(0,0,0,.45);padding:14px 16px}
@@ -792,17 +813,27 @@ html[data-theme="light"] .journey-trophy{border-color:rgba(133,92,6,.5)}
    explainer panels, the HWFeed root for its own panel) and
    except the feed root while the left page panel is the open
    overlay: there the bottom-left pair rides the panel's outer
-   edge on wide screens (the rule below) and hides under it on
-   phone widths (the phone block). When nothing is open no
-   rule here applies and the Dec 15 stacking stands exactly as
+   edge on wide screens (the rule below, with the shell's
+   stacking sync setting the same value inline from the first
+   frame) and hides under it on phone widths (the phone
+   block). While the rail is merely present (panel collapsed)
+   the pair's left offset is the stacking sync's job (rail
+   width plus the gap, inline). When nothing is open no rule
+   here applies and the Dec 15 stacking stands exactly as
    shipped. */
 body.overlay-open .concierge-btn,body.overlay-open .notif-btn{display:none}
 body.overlay-open:not(.overlay-owner-cluster) .app-cluster{display:none}
 body.overlay-open:not(.overlay-owner-feed):not(.pagenav-open) .hwfeed-root{display:none}
 body.pagenav-open .hwfeed-root .hwf-root,body.pagenav-open .float-nav-btn{left:calc(var(--pagenav-w,248px) + 16px)}
+/* The scene's account controls (Switch brand, Sign out) sit at
+   the bottom-left under the expanded panel's footprint; they
+   hide while the panel is open and return the moment it
+   collapses (CLIENTOS-0028 live fix, 2026-12-15: they ghosted
+   through the panel's former translucent background). */
+body.pagenav-open #switchBrandBtn,body.pagenav-open #menuSignOutBtn{display:none}
 @media(max-width:700px){
   .page-nav.expanded{width:min(78vw,280px)}
   body.pagenav-open .hwfeed-root,body.pagenav-open .float-nav-btn,body.pagenav-open .concierge-btn,body.pagenav-open .notif-btn,body.pagenav-open .app-cluster{display:none}
 }
-@media(prefers-reduced-motion:reduce){.page-nav{transition:none}}
+@media(prefers-reduced-motion:reduce){.page-nav{transition:none}.floor-strip{transition:none}}
 

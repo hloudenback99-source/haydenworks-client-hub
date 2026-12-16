@@ -318,6 +318,30 @@ function syncFeedBackStack(){
   if(vwNow) floatNavNaturalWidthPx = vwNow;
   const feedRoot = (hwfeedRootEl && typeof hwfeedRootEl.querySelector === 'function')
     ? hwfeedRootEl.querySelector('.hwf-root') : null;
+  /* Rail-aware left offsets (CLIENTOS-0028 live fix, 2026-12-15):
+     the left page rail (46px wide, styles.css .page-nav) stands
+     over this corner whenever a hub is open, and the pair's
+     natural lefts (the feed pill at 16px, the Back pill at
+     22px) slide under it, so live the pill rendered clipped by
+     the rail. While the rail is present the pair shifts right
+     to the rail's width plus the usual 16px gap (62px); while
+     the panel is expanded the pair rides the panel's outer
+     edge instead (panel width plus 16px, the same value the
+     stylesheet's pagenav-open rule computes from --pagenav-w,
+     set inline here so it holds from the first frame, before
+     the width transition settles); with no rail (the picker,
+     the sign-in scenes, signed out) both inline lefts clear
+     and the stylesheet positions stand, so teardown and picker
+     geometry are untouched. This block runs BEFORE the bottom
+     geometry's early returns below on purpose: the feed pill
+     needs its offset even when the Back pill is hidden, and
+     the Back pill needs it even when the feed is absent. */
+  const stackBody = (typeof document !== 'undefined' && document.body && document.body.classList) ? document.body : null;
+  const railPresent = !!stackBody && stackBody.classList.contains('pagenav-visible');
+  const panelOpen = !!stackBody && stackBody.classList.contains('pagenav-open');
+  const stackLeftPx = panelOpen ? pageNavExpandedWidthPx() + 16 : (railPresent ? 62 : null);
+  if(btn.style) btn.style.left = stackLeftPx === null ? '' : `${stackLeftPx}px`;
+  if(feedRoot && feedRoot.style) feedRoot.style.left = stackLeftPx === null ? '' : `${stackLeftPx}px`;
   const clearFeedLift = () => { if(feedRoot && feedRoot.style && feedRoot.style.bottom) feedRoot.style.bottom = ''; };
   const clearAll = () => { if(btn.style.bottom) btn.style.bottom = ''; clearFeedLift(); };
   if(btn.classList.contains('hidden')){ clearAll(); return; }
@@ -3687,6 +3711,28 @@ function setOverlayOpen(name, open){
 function isOverlayOpen(name){ return hubOverlayState.has(name); }
 function anyOverlayOpen(){ return hubOverlayState.size > 0; }
 function getOpenOverlays(){ return [...hubOverlayState]; }
+/* The expanded panel's width is a CSS constant per geometry
+   (styles.css .page-nav.expanded: 248px on wide screens,
+   min(78vw, 280px) at phone widths), never a live measurement.
+   The first version of this code measured the element inside
+   applyBlueLayer, which runs in the same task that toggles the
+   expanded class, while the width transition (.22s) is still
+   on its first frame: the rect read the collapsed 46px, so
+   --pagenav-w stuck at 46px, the ride landed at left 62px
+   under the panel's 248px footprint, and the pair ghosted
+   through the panel's then-translucent background (the
+   CLIENTOS-0028 live-verification defect, reproduced and fixed
+   2026-12-15; see evidence/gui-template-adoption-build-2026-12-15.md,
+   LIVE FIX). The value therefore comes from this formula, which
+   mirrors the stylesheet; the transitionend backstop in the
+   panel's boot block re-measures once the width settles and
+   corrects the variable to the rendered truth. Keep the
+   formula in step with the .page-nav.expanded widths. */
+function pageNavExpandedWidthPx(){
+  const vw = (typeof window !== 'undefined' && window.innerWidth) || 0;
+  if(vw && vw <= 700) return Math.min(Math.round(vw * 0.78), 280);
+  return 248;
+}
 function applyBlueLayer(){
   const body = typeof document !== 'undefined' ? document.body : null;
   if(!body || !body.classList) return;
@@ -3694,10 +3740,9 @@ function applyBlueLayer(){
   body.classList.toggle('overlay-owner-feed', hubOverlayState.has('hwfeed'));
   body.classList.toggle('overlay-owner-cluster', hubOverlayState.has('appstatus') || hubOverlayState.has('explainer'));
   body.classList.toggle('pagenav-open', hubOverlayState.has('pagenav'));
-  if(hubOverlayState.has('pagenav') && pageNavEl && typeof pageNavEl.getBoundingClientRect === 'function'){
-    const w = Math.round(pageNavEl.getBoundingClientRect().width || 0);
+  if(hubOverlayState.has('pagenav')){
     const root = document.documentElement;
-    if(w > 0 && root && root.style && typeof root.style.setProperty === 'function') root.style.setProperty('--pagenav-w', `${w}px`);
+    if(root && root.style && typeof root.style.setProperty === 'function') root.style.setProperty('--pagenav-w', `${pageNavExpandedWidthPx()}px`);
   }
 }
 
@@ -3755,6 +3800,11 @@ function updatePageNavVisibility(sceneId){
     const current = p.key === 'home' ? scene === 'scene-menu' : hubFocusScreen === p.key;
     if(current) btn.setAttribute('aria-current', 'page'); else if(typeof btn.removeAttribute === 'function') btn.removeAttribute('aria-current');
   }
+  /* The rail's arrival or departure moves the bottom-left
+     corner pair (CLIENTOS-0028 live fix, 2026-12-15): re-run
+     the stacking sync so the pair's left offsets follow the
+     rail even when no other sync fires on this path. */
+  syncFeedBackStack();
 }
 function setPageNavExpanded(open){
   const next = !!open && !!pageNavEl && !pageNavEl.classList.contains('hidden');
@@ -8612,6 +8662,20 @@ function boot(){
   }
   pageNavEl.appendChild(pageNavPanelEl);
   document.body.appendChild(pageNavEl);
+  /* Backstop for the --pagenav-w variable (CLIENTOS-0028 live
+     fix, 2026-12-15): applyBlueLayer sets it from the CSS
+     geometry formula so the ride is right from the first frame;
+     once the width transition settles, this re-measures the
+     rendered panel and corrects the variable to the truth, so
+     it stays right even if the stylesheet widths ever move. */
+  if(typeof pageNavEl.addEventListener === 'function'){
+    pageNavEl.addEventListener('transitionend', (ev) => {
+      if(!ev || ev.propertyName !== 'width' || !pageNavExpanded) return;
+      const w = Math.round(pageNavEl.getBoundingClientRect().width || 0);
+      const root = document.documentElement;
+      if(w > 0 && root && root.style && typeof root.style.setProperty === 'function') root.style.setProperty('--pagenav-w', `${w}px`);
+    });
+  }
   updatePageNavVisibility();
   /* Floor control strip (Standard 14): the home floor's header
      strip, created here as the menu layout's first child so the
@@ -8644,6 +8708,7 @@ function boot(){
   if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
     window.addEventListener('resize', () => {
       applyBlueLayer();
+      syncFeedBackStack();
       if(isBoardPopupOpen() && boardSelectedIndex >= 0 && typeof document.querySelector === 'function'){
         positionBoardPopup(document.querySelector(`[data-board-select="${boardSelectedIndex}"]`));
       }
