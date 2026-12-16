@@ -825,15 +825,22 @@ body.overlay-open .concierge-btn,body.overlay-open .notif-btn{display:none}
 body.overlay-open:not(.overlay-owner-cluster) .app-cluster{display:none}
 body.overlay-open:not(.overlay-owner-feed):not(.pagenav-open) .hwfeed-root{display:none}
 body.pagenav-open .hwfeed-root .hwf-root,body.pagenav-open .float-nav-btn{left:calc(var(--pagenav-w,248px) + 16px)}
-/* The scene's account controls (Switch brand, Sign out) sit at
-   the bottom-left under the expanded panel's footprint; they
-   hide while the panel is open and return the moment it
-   collapses (CLIENTOS-0028 live fix, 2026-12-15: they ghosted
-   through the panel's former translucent background). */
-body.pagenav-open #switchBrandBtn,body.pagenav-open #menuSignOutBtn{display:none}
+/* The scene's account controls (Switch brand, Sign out)
+   share the bottom-left corner with the pair. Collapsed, the
+   rail clipped their leading letters exactly as it clipped
+   the pair (CLIENTOS-0028 follow-on fix, 2026-12-15: the
+   live verifier's adjacent observation on the v1.2.17
+   re-check); the stacking sync gives them the same rail
+   offset inline. Expanded, they follow the pair's rule:
+   ride the panel's outer edge on wide screens (this rule,
+   with the sync setting the same value inline from the
+   first frame) and hide under it on phone widths (the
+   phone block below). They never sit under the panel's
+   footprint, so nothing ghosts through it. */
+body.pagenav-open #switchBrandBtn,body.pagenav-open #menuSignOutBtn{left:calc(var(--pagenav-w,248px) + 16px)}
 @media(max-width:700px){
   .page-nav.expanded{width:min(78vw,280px)}
-  body.pagenav-open .hwfeed-root,body.pagenav-open .float-nav-btn,body.pagenav-open .concierge-btn,body.pagenav-open .notif-btn,body.pagenav-open .app-cluster{display:none}
+  body.pagenav-open .hwfeed-root,body.pagenav-open .float-nav-btn,body.pagenav-open .concierge-btn,body.pagenav-open .notif-btn,body.pagenav-open .app-cluster,body.pagenav-open #switchBrandBtn,body.pagenav-open #menuSignOutBtn{display:none}
 }
 @media(prefers-reduced-motion:reduce){.page-nav{transition:none}.floor-strip{transition:none}}
 

@@ -340,8 +340,29 @@ function syncFeedBackStack(){
   const railPresent = !!stackBody && stackBody.classList.contains('pagenav-visible');
   const panelOpen = !!stackBody && stackBody.classList.contains('pagenav-open');
   const stackLeftPx = panelOpen ? pageNavExpandedWidthPx() + 16 : (railPresent ? 62 : null);
-  if(btn.style) btn.style.left = stackLeftPx === null ? '' : `${stackLeftPx}px`;
-  if(feedRoot && feedRoot.style) feedRoot.style.left = stackLeftPx === null ? '' : `${stackLeftPx}px`;
+  const stackLeft = stackLeftPx === null ? '' : `${stackLeftPx}px`;
+  if(btn.style) btn.style.left = stackLeft;
+  if(feedRoot && feedRoot.style) feedRoot.style.left = stackLeft;
+  /* Follow-on fix (CLIENTOS-0028, 2026-12-15): the scene's
+     account controls (Switch brand, Sign out) share this
+     corner at the same natural left (22px), and the rail
+     clipped their leading letters the same way it clipped
+     the pair (the live verifier's adjacent observation on
+     the v1.2.17 re-check: the two read "ign out" and "witch
+     brand"). They take the same stackLeft here, inside this
+     same sync: clear of the rail while it stands, riding
+     the panel's outer edge while it is expanded (the
+     stylesheet's pagenav-open rule carries the same value;
+     on phone widths that rule set hides them instead, like
+     the pair), and cleared when there is no rail, so picker
+     and sign-in geometry are untouched. Sign out is resolved
+     by id on purpose: its element is boot-local, and the
+     hubSignOutBtns list also carries the focus header's
+     sign-out control, which is not in this corner and is
+     never offset. */
+  if(switchBrandBtn && switchBrandBtn.style) switchBrandBtn.style.left = stackLeft;
+  const menuSignOutEl = (typeof document !== 'undefined' && typeof document.getElementById === 'function') ? document.getElementById('menuSignOutBtn') : null;
+  if(menuSignOutEl && menuSignOutEl.style) menuSignOutEl.style.left = stackLeft;
   const clearFeedLift = () => { if(feedRoot && feedRoot.style && feedRoot.style.bottom) feedRoot.style.bottom = ''; };
   const clearAll = () => { if(btn.style.bottom) btn.style.bottom = ''; clearFeedLift(); };
   if(btn.classList.contains('hidden')){ clearAll(); return; }
