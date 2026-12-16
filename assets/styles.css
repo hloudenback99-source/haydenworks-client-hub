@@ -26,6 +26,12 @@
   --dur-instant:80ms;--dur-fast:120ms;--dur-med:200ms;--dur-slow:300ms;
   --ease-standard:cubic-bezier(.2,0,0,1);--ease-out:cubic-bezier(0,0,.2,1);--dur-chart:320ms;
   --radius:30px;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);
+  /* The collapsed left page rail's width (Standard 14,
+     CLIENTOS-0028): the rail's own width, the scenes' left
+     clearance, and the corner pair's JS offset all derive
+     from this one token, so they can never drift apart
+     (relocation fix, 2026-12-15). */
+  --pagenav-rail-w:46px;
   /* Canonical UI Standard 9 shared sizing tokens (v1, published
      2026-12-10 in plan/CANONICAL-UI-STANDARDS.md; values sourced
      from the engine console and Affiliate Hub shipped sizing per
@@ -186,7 +192,12 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .picker-status{border:1px solid rgba(231,199,109,.32);background:var(--state-held-fill);border-radius:999px;padding:5px 9px;font-size:11px;font-weight:800;text-transform:capitalize}
 .picker-role{color:var(--muted);font-size:12px;margin-left:auto}
 .picker-badge{border:1px solid rgba(116,227,160,.38);background:var(--state-done-fill);color:var(--green);border-radius:999px;padding:5px 9px;font-size:11px;font-weight:800}
-#switchBrandBtn{position:absolute;left:22px;bottom:calc(76px + var(--safe-bottom));z-index:60}
+/* Switch brand lives in the left panel's footer now
+   (relocation fix, CLIENTOS-0028, 2026-12-15): its old
+   absolute rule here anchored it to the menu scene's
+   bottom-left corner, where the rail and the feed pill
+   took turns covering it. The footer styles ride with
+   the .page-nav block at the end of this file. */
 
 /* Admin Overview (2026-12-01): the picker entry sits above the brand
    entries with the gold admin accent, and the overview screen lists
@@ -390,11 +401,13 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 @keyframes rise{from{opacity:0;transform:translateY(10px) scale(.99);filter:blur(3px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
 .scene.active .access-card,.scene.active .menu-layout,.scene.active .focus-shell{animation:rise var(--dur-slow) var(--ease-standard) both}
 .hello{animation:rise var(--dur-slow) var(--ease-standard) both}
-/* Sign-out controls (app.js builds both): the dashboard control
-   stacks above Switch brand in the same bottom-left account
-   corner; the focused-screen control sits in the focus header's
-   actions wrapper beside Back to Hub. */
-#menuSignOutBtn{position:absolute;left:22px;bottom:calc(132px + var(--safe-bottom));z-index:60}
+/* Sign-out controls (app.js builds both): the panel-footer
+   control sits under Switch brand in the left panel's footer
+   (relocation fix, CLIENTOS-0028, 2026-12-15; it began stacked
+   above Switch brand in the bottom-left account corner, under
+   the absolute rule that used to stand here); the focused-screen
+   control sits in the focus header's actions wrapper beside
+   Back to Hub. */
 .focus-head-actions{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
 /* Notifications tools row: Mark all read now rides inside the same
    pills group as the Active and Archived toggle (app.js), so the
@@ -767,15 +780,17 @@ html[data-theme="light"] .journey-trophy{border-color:rgba(133,92,6,.5)}
    slim and collapsed by default; expanded, the panel overlays
    the floor (the floor stays mounted underneath) at 248px on
    wide screens and most of the width on phones. While the
-   panel is present on wide screens the scenes take a left
-   inset so the rail never covers content. LIVE FIX (same day):
+   panel is present the scenes take a left inset at every
+   width so the rail never covers content (the clearance
+   rule below; widened from wide screens only in the
+   relocation fix, 2026-12-15). LIVE FIX (same day):
    the panel background is fully opaque (the solid surface
    token, no backdrop blur; even var(--panel) is translucent
    in both themes): the first version's 88% translucent
    frosted background let the bottom-left controls underneath
    show through as blurred ghosts while the panel was
    expanded. */
-.page-nav{position:fixed;left:0;top:0;bottom:0;width:46px;z-index:68;display:flex;flex-direction:column;background:var(--surface-solid);border-right:1px solid var(--line);transition:width .22s ease}
+.page-nav{position:fixed;left:0;top:0;bottom:0;width:var(--pagenav-rail-w);z-index:68;display:flex;flex-direction:column;background:var(--surface-solid);border-right:1px solid var(--line);transition:width .22s ease}
 .page-nav-toggle{appearance:none;border:0;background:transparent;color:var(--ink);height:52px;display:grid;place-items:center;cursor:pointer;border-bottom:1px solid var(--line);flex:none}
 .page-nav-panel{display:none;flex-direction:column;gap:6px;padding:12px 10px;overflow:auto}
 .page-nav.expanded{width:248px;box-shadow:24px 0 60px rgba(0,0,0,.35)}
@@ -783,7 +798,22 @@ html[data-theme="light"] .journey-trophy{border-color:rgba(133,92,6,.5)}
 .page-nav-btn{appearance:none;text-align:left;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:12px;padding:11px 12px;font:inherit;font-size:14px;font-weight:650;cursor:pointer}
 .page-nav-btn:hover{border-color:var(--gold)}
 .page-nav-btn[aria-current="page"]{border-color:var(--gold);color:var(--gold)}
-@media(min-width:701px){body.pagenav-visible .scene{padding-left:72px}}
+/* The panel's footer carries the account actions (Switch
+   brand, Sign out) since the relocation fix (CLIENTOS-0028,
+   2026-12-15): pinned to the panel's foot, shown only while
+   the panel is expanded, quieter than the page doors. */
+.page-nav-footer{display:none;flex-direction:column;gap:6px;padding:12px 10px;border-top:1px solid var(--line);margin-top:auto}
+.page-nav.expanded .page-nav-footer{display:flex}
+.page-nav-account-btn{appearance:none;text-align:left;border:1px solid var(--line);background:transparent;color:var(--ink-2);border-radius:12px;padding:11px 12px;font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.page-nav-account-btn:hover{border-color:var(--gold);color:var(--ink)}
+/* Floor clearance (relocation fix, CLIENTOS-0028, 2026-12-15):
+   while the rail stands, the scenes clear it at EVERY width,
+   the offset computed from the same --pagenav-rail-w token
+   the rail's own width reads. The old rule carried a fixed
+   72px and applied only at min-width 701px, so below that
+   the floor ran under the rail, and the two numbers could
+   drift independently. */
+body.pagenav-visible .scene{padding-left:calc(var(--pagenav-rail-w) + 26px)}
 .floor-strip{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:4px 2px;margin-bottom:14px;opacity:.6;transition:opacity .18s ease}
 .floor-strip:hover,.floor-strip:focus-within{opacity:1}
 .floor-strip-name{font-size:15px;font-weight:700;letter-spacing:-.01em;color:var(--ink-2)}
@@ -825,22 +855,17 @@ body.overlay-open .concierge-btn,body.overlay-open .notif-btn{display:none}
 body.overlay-open:not(.overlay-owner-cluster) .app-cluster{display:none}
 body.overlay-open:not(.overlay-owner-feed):not(.pagenav-open) .hwfeed-root{display:none}
 body.pagenav-open .hwfeed-root .hwf-root,body.pagenav-open .float-nav-btn{left:calc(var(--pagenav-w,248px) + 16px)}
-/* The scene's account controls (Switch brand, Sign out)
-   share the bottom-left corner with the pair. Collapsed, the
-   rail clipped their leading letters exactly as it clipped
-   the pair (CLIENTOS-0028 follow-on fix, 2026-12-15: the
-   live verifier's adjacent observation on the v1.2.17
-   re-check); the stacking sync gives them the same rail
-   offset inline. Expanded, they follow the pair's rule:
-   ride the panel's outer edge on wide screens (this rule,
-   with the sync setting the same value inline from the
-   first frame) and hide under it on phone widths (the
-   phone block below). They never sit under the panel's
-   footprint, so nothing ghosts through it. */
-body.pagenav-open #switchBrandBtn,body.pagenav-open #menuSignOutBtn{left:calc(var(--pagenav-w,248px) + 16px)}
+/* The account controls (Switch brand, Sign out) need no
+   rule here since the relocation fix (CLIENTOS-0028,
+   2026-12-15): they live in the panel's own footer, so
+   they are never under its footprint, never ride its edge,
+   and never ghost through it. The two rules that used to
+   stand here (the wide-screen ride and the phone-width
+   hide, from the follow-on fix earlier the same day) are
+   retired with the corner placement they served. */
 @media(max-width:700px){
   .page-nav.expanded{width:min(78vw,280px)}
-  body.pagenav-open .hwfeed-root,body.pagenav-open .float-nav-btn,body.pagenav-open .concierge-btn,body.pagenav-open .notif-btn,body.pagenav-open .app-cluster,body.pagenav-open #switchBrandBtn,body.pagenav-open #menuSignOutBtn{display:none}
+  body.pagenav-open .hwfeed-root,body.pagenav-open .float-nav-btn,body.pagenav-open .concierge-btn,body.pagenav-open .notif-btn,body.pagenav-open .app-cluster{display:none}
 }
 @media(prefers-reduced-motion:reduce){.page-nav{transition:none}.floor-strip{transition:none}}
 

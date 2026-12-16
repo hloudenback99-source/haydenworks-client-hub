@@ -319,50 +319,40 @@ function syncFeedBackStack(){
   const feedRoot = (hwfeedRootEl && typeof hwfeedRootEl.querySelector === 'function')
     ? hwfeedRootEl.querySelector('.hwf-root') : null;
   /* Rail-aware left offsets (CLIENTOS-0028 live fix, 2026-12-15):
-     the left page rail (46px wide, styles.css .page-nav) stands
-     over this corner whenever a hub is open, and the pair's
-     natural lefts (the feed pill at 16px, the Back pill at
-     22px) slide under it, so live the pill rendered clipped by
-     the rail. While the rail is present the pair shifts right
-     to the rail's width plus the usual 16px gap (62px); while
-     the panel is expanded the pair rides the panel's outer
-     edge instead (panel width plus 16px, the same value the
-     stylesheet's pagenav-open rule computes from --pagenav-w,
-     set inline here so it holds from the first frame, before
-     the width transition settles); with no rail (the picker,
-     the sign-in scenes, signed out) both inline lefts clear
-     and the stylesheet positions stand, so teardown and picker
-     geometry are untouched. This block runs BEFORE the bottom
-     geometry's early returns below on purpose: the feed pill
-     needs its offset even when the Back pill is hidden, and
-     the Back pill needs it even when the feed is absent. */
+     the left page rail (styles.css .page-nav, its width the
+     --pagenav-rail-w token) stands over this corner whenever
+     a hub is open, and the pair's natural lefts (the feed pill
+     at 16px, the Back pill at 22px) slide under it, so live
+     the pill rendered clipped by the rail. While the rail is
+     present the pair shifts right to the rail's width plus
+     the usual 16px gap (62px at the token's 46px), the width
+     read back from the same CSS variable the rail and the
+     scenes' left clearance use, so the three can never drift;
+     while the panel is expanded the pair rides the panel's
+     outer edge instead (panel width plus 16px, the same value
+     the stylesheet's pagenav-open rule computes from
+     --pagenav-w, set inline here so it holds from the first
+     frame, before the width transition settles); with no rail
+     (the picker, the sign-in scenes, signed out) both inline
+     lefts clear and the stylesheet positions stand, so
+     teardown and picker geometry are untouched. This block
+     runs BEFORE the bottom geometry's early returns below on
+     purpose: the feed pill needs its offset even when the
+     Back pill is hidden, and the Back pill needs it even when
+     the feed is absent. The corner holds ONLY this pair now:
+     the scene's account controls (Switch brand, Sign out)
+     moved into the expanded panel's footer in the relocation
+     fix (CLIENTOS-0028, 2026-12-15), after two rounds of
+     per-viewport offsets still left them colliding with the
+     pill at an 856x1758 live check; nothing else is offset
+     here. */
   const stackBody = (typeof document !== 'undefined' && document.body && document.body.classList) ? document.body : null;
   const railPresent = !!stackBody && stackBody.classList.contains('pagenav-visible');
   const panelOpen = !!stackBody && stackBody.classList.contains('pagenav-open');
-  const stackLeftPx = panelOpen ? pageNavExpandedWidthPx() + 16 : (railPresent ? 62 : null);
+  const stackLeftPx = panelOpen ? pageNavExpandedWidthPx() + 16 : (railPresent ? pageNavRailWidthPx() + 16 : null);
   const stackLeft = stackLeftPx === null ? '' : `${stackLeftPx}px`;
   if(btn.style) btn.style.left = stackLeft;
   if(feedRoot && feedRoot.style) feedRoot.style.left = stackLeft;
-  /* Follow-on fix (CLIENTOS-0028, 2026-12-15): the scene's
-     account controls (Switch brand, Sign out) share this
-     corner at the same natural left (22px), and the rail
-     clipped their leading letters the same way it clipped
-     the pair (the live verifier's adjacent observation on
-     the v1.2.17 re-check: the two read "ign out" and "witch
-     brand"). They take the same stackLeft here, inside this
-     same sync: clear of the rail while it stands, riding
-     the panel's outer edge while it is expanded (the
-     stylesheet's pagenav-open rule carries the same value;
-     on phone widths that rule set hides them instead, like
-     the pair), and cleared when there is no rail, so picker
-     and sign-in geometry are untouched. Sign out is resolved
-     by id on purpose: its element is boot-local, and the
-     hubSignOutBtns list also carries the focus header's
-     sign-out control, which is not in this corner and is
-     never offset. */
-  if(switchBrandBtn && switchBrandBtn.style) switchBrandBtn.style.left = stackLeft;
-  const menuSignOutEl = (typeof document !== 'undefined' && typeof document.getElementById === 'function') ? document.getElementById('menuSignOutBtn') : null;
-  if(menuSignOutEl && menuSignOutEl.style) menuSignOutEl.style.left = stackLeft;
   const clearFeedLift = () => { if(feedRoot && feedRoot.style && feedRoot.style.bottom) feedRoot.style.bottom = ''; };
   const clearAll = () => { if(btn.style.bottom) btn.style.bottom = ''; clearFeedLift(); };
   if(btn.classList.contains('hidden')){ clearAll(); return; }
@@ -1882,10 +1872,12 @@ function updateAssetBankVisibility(){
    as the panel's own button (visible in the picker and signed-in
    states, hidden otherwise): one in the focused-screen header
    beside Back to Hub, which covers the picker, the overview, the
-   notifications center, and every focused screen, and one on the
-   dashboard stacked with Switch brand, the other account control.
-   Both run the same signOutHub and then show the sign-in scene,
-   which is where the panel's button already was. */
+   notifications center, and every focused screen, and one with
+   Switch brand in the left panel's footer (relocation fix,
+   CLIENTOS-0028, 2026-12-15; it began on the dashboard, stacked
+   with Switch brand in the bottom-left account corner, and moved
+   with it). Both run the same signOutHub and then show the
+   sign-in scene, which is where the panel's button already was. */
 let hubSignOutBtns = [];
 function updateSignOutVisibility(){
   const show = hubAuthStateName === 'signed-in' || hubAuthStateName === 'picker';
@@ -3754,6 +3746,25 @@ function pageNavExpandedWidthPx(){
   if(vw && vw <= 700) return Math.min(Math.round(vw * 0.78), 280);
   return 248;
 }
+/* The collapsed rail's width is a stylesheet token
+   (--pagenav-rail-w, styles.css :root): the rail's own width
+   and the scenes' left clearance both read it in CSS, and
+   this reads it back for the corner pair's offset, so all
+   three derive from the one value and can never drift
+   (CLIENTOS-0028 relocation fix, 2026-12-15). The fallback
+   mirrors the token for worlds without computed style (the
+   harness stub). */
+function pageNavRailWidthPx(){
+  let raw = '';
+  try{
+    const win = typeof window !== 'undefined' ? window : null;
+    const doc = typeof document !== 'undefined' ? document : null;
+    const gcs = (win && typeof win.getComputedStyle === 'function') ? win.getComputedStyle : null;
+    if(gcs && doc && doc.documentElement) raw = String(gcs(doc.documentElement).getPropertyValue('--pagenav-rail-w') || '');
+  }catch(e){ raw = ''; }
+  const n = parseFloat(raw);
+  return isFinite(n) && n > 0 ? Math.round(n) : 46;
+}
 function applyBlueLayer(){
   const body = typeof document !== 'undefined' ? document.body : null;
   if(!body || !body.classList) return;
@@ -3778,6 +3789,7 @@ function applyBlueLayer(){
 let pageNavEl = null;
 let pageNavToggleEl = null;
 let pageNavPanelEl = null;
+let pageNavFooterEl = null;
 let pageNavBtns = {};
 let pageNavExpanded = false;
 const PAGENAV_PAGES = [
@@ -8619,39 +8631,18 @@ function boot(){
   updateFloatNavVisibility();
   updateAppClusterVisibility(activeSceneId());
   updateConciergeVisibility(activeSceneId());
-  /* Picker release: the Switch brand button lives on the menu scene
-     and is visible only for a signed-in user with more than one
-     served membership (updateSwitchBrandVisibility, driven from the
-     auth panel renders). It returns to the picker without signing
-     out. */
-  switchBrandBtn = document.createElement('button');
-  switchBrandBtn.id = 'switchBrandBtn';
-  switchBrandBtn.type = 'button';
-  switchBrandBtn.className = 'btn ghost hidden';
-  switchBrandBtn.textContent = 'Switch brand';
-  switchBrandBtn.addEventListener('click', () => { showTenantPicker(); });
-  const menuScene = $('scene-menu');
-  if(menuScene){ menuScene.appendChild(switchBrandBtn); }
-  /* Sign-out controls (visual fix pass, 2026-12-02): the dashboard
-     control stacks with Switch brand in the menu scene; the
-     focused-screen control joins Back to Hub in the focus header
-     inside a shared actions wrapper, so the header keeps the title
-     on the left and both controls on the right. Visibility follows
-     updateSignOutVisibility, driven from the auth panel renders. */
-  const menuSignOutBtn = document.createElement('button');
-  menuSignOutBtn.id = 'menuSignOutBtn';
-  menuSignOutBtn.type = 'button';
-  menuSignOutBtn.className = 'btn ghost hidden';
-  menuSignOutBtn.textContent = 'Sign out';
-  menuSignOutBtn.addEventListener('click', () => { signOutFromHub(); });
-  if(menuScene){ menuScene.appendChild(menuSignOutBtn); }
-  hubSignOutBtns.push(menuSignOutBtn);
+  /* The account controls (Switch brand, Sign out) are created
+     with the left edge panel below, as its footer's actions
+     (relocation fix, CLIENTOS-0028, 2026-12-15; see the panel
+     block). They no longer live on the menu scene: two rounds
+     of rail offsets in that corner still left them colliding
+     with the feed pill at an 856x1758 live check. */
   /* Left edge panel (Standard 14, CLIENTOS-0028, 2026-12-15):
      the hub's page doors live here now. This retires the
      bottom-left account stack as a door-holder: its Asset Bank,
-     Settings, and Connections buttons are no longer created
-     (the stack keeps Switch brand and Sign out, which are
-     account actions, not page doors). The panel is created
+     Settings, and Connections buttons are no longer created,
+     and its two account actions (Switch brand, Sign out) move
+     into the panel's own footer below. The panel is created
      once, collapsed to its slim rail, and
      updatePageNavVisibility governs when it shows: only while
      a brand hub is open. Its buttons run the same render paths
@@ -8682,6 +8673,46 @@ function boot(){
     pageNavBtns[p.key] = b;
   }
   pageNavEl.appendChild(pageNavPanelEl);
+  /* Panel footer: the account actions (relocation fix,
+     CLIENTOS-0028, 2026-12-15). Switch brand and Sign out
+     used to sit fixed at the menu scene's bottom-left, in
+     the same corner as the feed/Back stack and the rail:
+     the rail clipped their leading letters (v1.2.17 live
+     check), per-viewport offsets cleared the rail but left
+     the HWFeed pill overlapping Switch brand at 856x1758
+     (v1.2.18 live check), and the two floated over page
+     cards with content showing through. The corner now
+     holds only the feed/Back stack; the account actions
+     live here, shown only while the panel is expanded
+     (styles.css .page-nav-footer), one tap of the rail
+     away from anywhere in the hub. Same handlers as the
+     retired corner controls: Switch brand returns to the
+     picker without signing out (updateSwitchBrandVisibility
+     governs it, driven from the auth panel renders), and
+     Sign out runs signOutFromHub, whose shared reset makes
+     it the demo's exit while the demo runs, so in the demo
+     this footer carries the Exit demo action in its place
+     (updateSignOutVisibility relabels it; no real sign-out
+     exists there). The picker's own Sign out is a separate
+     control and is unchanged. */
+  pageNavFooterEl = document.createElement('div');
+  pageNavFooterEl.className = 'page-nav-footer';
+  switchBrandBtn = document.createElement('button');
+  switchBrandBtn.id = 'switchBrandBtn';
+  switchBrandBtn.type = 'button';
+  switchBrandBtn.className = 'page-nav-account-btn hidden';
+  switchBrandBtn.textContent = 'Switch brand';
+  switchBrandBtn.addEventListener('click', () => { showTenantPicker(); });
+  pageNavFooterEl.appendChild(switchBrandBtn);
+  const menuSignOutBtn = document.createElement('button');
+  menuSignOutBtn.id = 'menuSignOutBtn';
+  menuSignOutBtn.type = 'button';
+  menuSignOutBtn.className = 'page-nav-account-btn hidden';
+  menuSignOutBtn.textContent = 'Sign out';
+  menuSignOutBtn.addEventListener('click', () => { signOutFromHub(); });
+  pageNavFooterEl.appendChild(menuSignOutBtn);
+  hubSignOutBtns.push(menuSignOutBtn);
+  pageNavEl.appendChild(pageNavFooterEl);
   document.body.appendChild(pageNavEl);
   /* Backstop for the --pagenav-w variable (CLIENTOS-0028 live
      fix, 2026-12-15): applyBlueLayer sets it from the CSS
