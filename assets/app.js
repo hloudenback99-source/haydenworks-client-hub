@@ -745,6 +745,22 @@ function journeyCallCharged(trackKey){
 function journeyTrackEntries(){
   const byKey = {};
   (Array.isArray(DATA.journey && DATA.journey.tracks) ? DATA.journey.tracks : []).forEach(t => { if(t && t.track) byKey[t.track] = t; });
+  /* The White Label world is state-based, not step-based (Journey
+     Remodel design): its record of truth is DATA.white_label, and
+     the journey track row is a projection of that record (the
+     function's circuit projection re-derives the row's status
+     from the record at serve time). A served state can therefore
+     carry the record while its journey row is missing, and the
+     Circuit screen keeps working off the record either way. The
+     home must do the same: when the record is present but the row
+     is absent, synthesize the entry from the record so the gate
+     block still renders; a tenant with no record renders exactly
+     as before. (CLIENTOS-0036 fix pass, 2026-12-22: the gate
+     block's absence from the home was verified live while the
+     record-carrying tenants' Circuit screens still worked.) */
+  if(!byKey.white_label && DATA.white_label && typeof DATA.white_label === 'object'){
+    byKey.white_label = { track: 'white_label', status: DATA.white_label.status || 'not_eligible', steps: [] };
+  }
   const entries = [];
   for(const def of HUB_TRACKS){
     const raw = byKey[def.key];
