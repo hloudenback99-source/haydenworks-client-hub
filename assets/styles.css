@@ -335,6 +335,9 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .journey-world.locked .journey-name{color:#8ea3bd}
 .journey-state{font-size:10.5px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
 .journey-world.current .journey-state{color:var(--acc)}
+.journey-band{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--fill-1);border-radius:999px;padding:4px 9px;font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.journey-band[data-journey-band="delivered"]{border-color:rgba(116,227,160,.32);background:var(--state-done-fill);color:var(--green)}
+.journey-band[data-journey-band="production"]{border-color:var(--accent-line);background:var(--accent-fill);color:var(--ink)}
 .journey-expect{margin:6px 0 0;color:var(--muted);line-height:1.55;font-size:13.5px}
 .journey-miles{margin-top:12px;display:grid;gap:7px}
 .journey-mile{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px}
@@ -563,35 +566,18 @@ button,a{font:inherit}:focus-visible{outline:2px solid var(--cyan);outline-offse
 .app-report-success{color:var(--green);line-height:1.55;margin:0}
 @media(max-width:560px){.app-cluster{right:12px;bottom:calc(16px + var(--safe-bottom))}.app-cluster.below .app-status-panel{bottom:calc(100% + 128px)}}
 
-/* Constellation hero (2026-12-10, the constellation design
-   record in plan/): the HWOrb layer's sky card, spanning the hub
-   home's full width above the header card and journey map. The
-   stage reserves its band from first mount (loading line, then
-   the canvas, then the one-line fallback note), so the home
-   never shows a hole and never shifts when the layer arrives or
-   fails. */
-.constellation-hero{grid-column:1/-1;border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(180deg,var(--panel-strong),var(--panel-strong));box-shadow:var(--shadow);padding:20px 20px 12px;position:relative;overflow:hidden}
-.constellation-head{display:flex;justify-content:space-between;align-items:baseline;gap:14px;flex-wrap:wrap}
-.constellation-head .kicker{margin:0}
-.constellation-sub{margin:0;color:var(--muted);font-size:13px}
-.constellation-stage{position:relative;margin-top:12px;border-radius:18px;overflow:hidden;background:#04070d;aspect-ratio:2/1;max-height:440px}
-/* Standard 12 Phase 3 (2026-12-13): the stage ground matches the
-   HWOrb 1.8.0 light set's BG_BASE (#f2f5f9) so canvas and stage
-   never seam in light mode; the dark stage above is the dark
-   set's ground family. */
-html[data-theme="light"] .constellation-stage{background:#f2f5f9}
-.constellation-canvas{width:100%;height:100%;display:block}
-.constellation-popup{position:absolute;z-index:3;transform:translate(-50%,calc(-100% - 14px));max-width:260px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel-strong);box-shadow:var(--shadow);pointer-events:none}
-.constellation-popup strong{display:block;color:var(--ink);font-size:12.5px;line-height:1.35}
-.constellation-popup span{display:block;color:var(--muted);font-size:11.5px;line-height:1.35;margin-top:1px}
-.constellation-note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;margin:0;padding:16px;text-align:center;color:var(--muted);font-size:13px;line-height:1.55}
-.constellation-caption{margin:10px 2px 2px;min-height:18px;color:var(--ink);font-size:13px;font-weight:700}
-.constellation-caption span{color:var(--muted);font-weight:600}
-.constellation-actions{display:flex;gap:8px;flex-wrap:wrap;margin:6px 2px 4px}
-.constellation-action{cursor:pointer}
-.constellation-hero.is-fallback .constellation-stage{aspect-ratio:auto;max-height:none}
-.constellation-hero.is-fallback .constellation-note{position:static}
-@media(max-width:560px){.constellation-hero{padding:15px 13px 9px;border-radius:22px}.constellation-stage{border-radius:14px;aspect-ratio:4/3;max-height:360px}}
+/* Constellation hero styles REMOVED (Hayden ruling,
+   2026-12-22, CLIENTOS-0036): the constellation view is gone
+   from the shell entirely; no .constellation-* rule remains. */
+
+/* Maintenance scene (CLIENTOS-0037 shell half, 2026-12-22):
+   the soft lock screen shown when the function answers
+   403 hub_locked for a signed-in non-admin. The card takes
+   the access card treatment at a calmer size: this is a
+   pause, not an error. */
+.locked-card{width:min(720px,100%);padding:34px;border:1px solid var(--line);background:linear-gradient(180deg,var(--panel),var(--panel-strong));box-shadow:var(--shadow);border-radius:var(--radius);backdrop-filter:blur(22px)}
+.locked-card .title{font-size:clamp(34px,6vw,64px)}
+.scene.active .locked-card{animation:rise var(--dur-slow) var(--ease-standard) both}
 
 /* Standard 6 (2026-12-10): floating Back on long-scroll pages and
    floating Close on long-scroll popups. The page pill is fixed
@@ -725,17 +711,17 @@ html[data-theme="light"] .journey-trophy{border-color:rgba(133,92,6,.5)}
    extends the paint area past the ink on both sides while keeping
    the greeting optically centered. */
 
-/* RES-0020 adoption (2026-12-14): the working-surface home panel,
-   the Asset Bank's Standard 13 Show rail and ghost treatment, and
-   the Concierge contact card. The panel is a card surface in the
-   menu stack; its rows reuse the full-width row-button idiom of
-   the Help Desk session rows. Ghosted band groups stay fully
-   visible and tappable: opacity and saturation only, never a
-   display change, and the transition rides the chrome motion
-   tokens (killed under prefers-reduced-motion by the global
-   rule above). */
-#workingPanel{margin-bottom:18px}
-#workingPanel:empty{margin-bottom:0}
+/* RES-0020 adoption (2026-12-14): the working panel, the Asset
+   Bank's Standard 13 Show rail and ghost treatment, and the
+   Concierge contact card. The panel is a card surface; its rows
+   reuse the full-width row-button idiom of the Help Desk
+   session rows. Ghosted band groups stay fully visible and
+   tappable: opacity and saturation only, never a display
+   change, and the transition rides the chrome motion tokens
+   (killed under prefers-reduced-motion by the global rule
+   above). CLIENTOS-0036 (2026-12-22): the panel's #workingPanel
+   home host is retired with the working-surface floor; the
+   .work-panel card now renders on the Needs you page. */
 .work-panel{border:1px solid var(--line);background:linear-gradient(180deg,var(--panel),var(--panel-strong));box-shadow:var(--shadow);border-radius:24px;padding:16px 18px;backdrop-filter:blur(22px)}
 .work-row{display:flex;width:100%;align-items:center;justify-content:space-between;gap:14px;background:var(--fill-1);border:1px solid var(--line);border-radius:var(--radius-tile);color:var(--text);padding:11px 13px;margin:0 0 8px;cursor:pointer;text-align:left;font:inherit;transition:var(--dur-med) var(--ease-standard)}
 .work-row:hover{border-color:var(--accent-line);background:var(--accent-fill)}

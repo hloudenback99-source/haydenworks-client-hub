@@ -101,7 +101,7 @@ function themeInit(){
   try{
     if(window.matchMedia){
       themeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      const onChange = () => { if(themeChoice === 'system'){ themeApply('system'); refreshConstellationHero(); } };
+      const onChange = () => { if(themeChoice === 'system'){ themeApply('system'); } };
       if(themeMediaQuery && typeof themeMediaQuery.addEventListener === 'function') themeMediaQuery.addEventListener('change', onChange);
       else if(themeMediaQuery && typeof themeMediaQuery.addListener === 'function') themeMediaQuery.addListener(onChange);
     }
@@ -135,7 +135,6 @@ async function setThemeChoice(choice, fetchFn){
      while the applied (and persisted) theme was the new one
      (live defect, 2026-12-12). */
   if(hwfeedSettingsData) hwfeedSettingsData.theme = next;
-  refreshConstellationHero();
   if(hubDemoMode) return { ok: true, demo: true };
   if(THEME_PROFILE_SYNC){
     const res = await hwfeedSaveState({ ui_theme: next }, fetchFn);
@@ -176,10 +175,6 @@ function showScene(id){
      only have real positions once the menu scene is visible; redraw
      it on the next frame after every return to the menu. */
   if(target === 'scene-menu' && typeof requestAnimationFrame === 'function'){ requestAnimationFrame(() => drawJourneyRoad()); }
-  /* The hero head is only measurable once the menu scene is
-     visible; sync the orb layer's view inset on every arrival
-     (fleet GUI ruling 2026-12-15, HWOrb 1.10.0). */
-  if(target === 'scene-menu'){ syncHeroViewInset(); }
 }
 function updateConciergeVisibility(sceneId){
   const btn = $('conciergeBtn');
@@ -1040,10 +1035,22 @@ function journeyTrackWorldHtml(entry, index){
     return `<div class="journey-world ${side} ${entry.state}" style="--acc:${def.accent}" data-journey-track="white_label"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon('link')}</div></div><div class="journey-card"><div class="journey-card-head${wlGuideAttrs ? ' step-guide-title' : ''}"${wlGuideAttrs}><span class="journey-name">${esc(def.label)}${stepGuideChevron(wlGuideAttrs)}</span><span class="journey-state">${esc(stateLabel)}</span></div>${journeyWhiteLabelBodyHtml(entry)}</div></div>`;
   }
   const stateLabel = entry.state === 'done' ? 'Complete' : entry.state === 'current' ? 'In progress' : 'Ahead';
+  /* Standard 13 banding on the journey floor (CLIENTOS-0036,
+     2026-12-22): the hub's declared Standard 13 dimension is
+     deliverable status, and each track section carries its
+     band under the same labels the Asset Bank bands by: a
+     completed track is Delivered, the track in motion is In
+     production, an untouched track is Queued. The band derives
+     from the track's own served state (the same state the head
+     already renders), never from a new field. The White Label
+     gate block above keeps its own state label: it is a gate
+     machine, not a deliverable track. */
+  const bandKey = entry.state === 'done' ? 'delivered' : entry.state === 'current' ? 'production' : 'queued';
+  const bandLabel = bandKey === 'delivered' ? 'Delivered' : bandKey === 'production' ? 'In production' : 'Queued';
   const navByScreen = {};
   (DATA.navigation || []).forEach(n => { navByScreen[n.screen] = n; });
   const chips = (def.screens || []).filter(s => navByScreen[s]).map(s => `<button type="button" class="journey-chip" data-screen="${esc(s)}">${esc(navByScreen[s].label)}</button>`).join('');
-  return `<div class="journey-world ${side} ${entry.state}" style="--acc:${def.accent}" data-journey-track="${esc(def.key)}"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon(medalIcon)}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(def.label)}</span><span class="journey-state">${stateLabel} · ${entry.done} of ${entry.total}</span></div><p class="journey-expect">${esc(def.expect)}</p><div class="journey-miles">${journeyTrackStepsHtml(entry)}</div><div class="journey-chips">${chips}</div></div></div>`;
+  return `<div class="journey-world ${side} ${entry.state}" style="--acc:${def.accent}" data-journey-track="${esc(def.key)}"><div class="journey-medal-wrap">${here}<div class="journey-medal">${journeyIcon(medalIcon)}</div></div><div class="journey-card"><div class="journey-card-head"><span class="journey-name">${esc(def.label)}</span><span class="journey-state">${stateLabel} · ${entry.done} of ${entry.total}</span><span class="journey-band" data-journey-band="${bandKey}">${bandLabel}</span></div><p class="journey-expect">${esc(def.expect)}</p><div class="journey-miles">${journeyTrackStepsHtml(entry)}</div><div class="journey-chips">${chips}</div></div></div>`;
 }
 function journeyHeroHtml(entries){
   const next = journeyNextStep(entries);
@@ -1240,23 +1247,25 @@ function journeyFreshnessHtml(){
   const text = journeyFreshnessText();
   return text ? `<p class="home-freshness" data-journey-freshness>${esc(text)}</p>` : '';
 }
-/* Working-surface home (RES-0020 application map, Client Hub
-   section; Standard 13 adoption, 2026-12-14): the hub home opens
-   on the client's working surface, not a menu of sections. The
-   panel is the home's first block (its host sits above the
-   status card in scene-menu) and composes only served state:
-   the Opportunity Board's status from the served opportunities
-   array (the same array the board screen and the constellation
-   hero read, so the CLIENTOS-0022 live read lights this line up
-   with no new fetch and no freshness claim of its own; the
-   board's as-of line stays on the board screen), the rows for
-   what is waiting on the client (an unpicked concept set, the
-   unread notification count; a row whose count is zero is
-   omitted, never shown as a zero), and the verdict and
-   freshness lines, which moved here from the journey render so
-   the in-motion story opens the hub too (moved, not duplicated:
-   the journey render no longer carries them). A source that is
-   missing contributes nothing and no row is ever inferred. */
+/* The Needs you page (RES-0020 application map, Client Hub
+   section; Standard 13 adoption, 2026-12-14; RELOCATED
+   2026-12-22, Hayden ruling, CLIENTOS-0036): this composition
+   opened the hub home as the working panel until Hayden ruled
+   the client journey is the floor view and everything else is
+   a page in the left panel. The panel's content moved, whole
+   and unchanged, onto its own left-panel page ("Needs you",
+   screen key needs_you); nothing here renders on the home
+   floor anymore. It composes only served state: the
+   Opportunity Board's status from the served opportunities
+   array (the same array the board screen reads, so the
+   CLIENTOS-0022 live read lights this line up with no new
+   fetch and no freshness claim of its own; the board's as-of
+   line stays on the board screen), the rows for what is
+   waiting on the client (an unpicked concept set, the unread
+   notification count; a row whose count is zero is omitted,
+   never shown as a zero), and the verdict and freshness
+   lines. A source that is missing contributes nothing and
+   no row is ever inferred. */
 function workingBoardStatus(){
   const items = (DATA && DATA.native_display && Array.isArray(DATA.native_display.opportunities)) ? DATA.native_display.opportunities : [];
   const counts = [];
@@ -1283,8 +1292,14 @@ function workingPanelHtml(){
   }
   return `<section class="work-panel" data-working-panel>${rows.join('')}${journeyVerdictHtml()}${journeyFreshnessHtml()}</section>`;
 }
+/* Refresh path for the Needs you page: the notifications
+   loader settles through updateNotifVisibility, which calls
+   here, so an open Needs you page re-composes when the unread
+   count lands (or clears). Anywhere else this is a no-op: the
+   composition renders only on its page, never on the floor. */
 function renderWorkingPanel(){
-  const host = $('workingPanel');
+  if(hubFocusScreen !== 'needs_you') return;
+  const host = $('focusBody');
   if(!host) return;
   host.innerHTML = workingPanelHtml();
   bindScreenButtons();
@@ -1299,7 +1314,6 @@ function renderJourney(){
   const host = $('journeyWorlds');
   if(!host) return;
   renderFloorCtrl();
-  renderWorkingPanel();
   if(isJourneyV13()){
     const entries = journeyTrackEntries();
     host.innerHTML = journeyHeroHtml(entries) + journeyShownEntries(entries).map(journeyTrackWorldHtml).join('') + journeyTrophyHtml();
@@ -1564,6 +1578,19 @@ function renderFocus(screen, origin){
         </div></article>
       </div>`);
   }
+  if(screen === 'needs_you'){
+    /* Needs you (Hayden ruling, 2026-12-22, CLIENTOS-0036):
+       the working panel's content as its own left-panel page
+       (the board status row, the waiting-on-you rows, the
+       verdict and freshness lines), composed by
+       workingPanelHtml exactly as it was on the home floor
+       until the journey became the floor. The page refreshes
+       in place when the notifications count settles
+       (renderWorkingPanel, driven by updateNotifVisibility). */
+    const rendered = setFocus('Needs you', 'Waiting on you', 'Your board at a glance, and anything that needs you.', workingPanelHtml());
+    bindScreenButtons();
+    return rendered;
+  }
   if(screen === 'opportunity_board'){
     /* The Opportunity Board is the list of native record cards
        over the served array; see boardScreenHtml. */
@@ -1766,6 +1793,7 @@ let switchBrandBtn = null;
 let assetBankBtn = null;
 const AUTH_STATE_MESSAGES = {
   'signed-out': 'Not signed in. Sign in with your email and password to open your hub.',
+  'locked': 'Your hub is getting an upgrade and will be back shortly. Thank you for your patience.',
   'pending': 'Checking secure access.',
   'signed-in': 'Signed in.',
   'picker': 'Signed in. Choose your brand to continue.',
@@ -1810,7 +1838,7 @@ function renderAuthPanel(){
   if(authFormEls){
     const busy = hubAuthPending || hubCredPending;
     const showSignIn = (hubAuthMode === 'signin' || hubAuthMode === 'link-expired')
-      && hubAuthStateName !== 'pending' && hubAuthStateName !== 'signed-in' && hubAuthStateName !== 'picker';
+      && hubAuthStateName !== 'pending' && hubAuthStateName !== 'signed-in' && hubAuthStateName !== 'picker' && hubAuthStateName !== 'locked';
     authFormEls.signInWrap.classList.toggle('hidden', !showSignIn);
     authFormEls.setPwWrap.classList.toggle('hidden', hubAuthMode !== 'set-password');
     authFormEls.modeActions.classList.toggle('hidden', !(hubAuthMode === 'reset-sent' || hubAuthMode === 'link-expired'));
@@ -1904,7 +1932,7 @@ function setHubAuthState(name, identity){
      demo and token presence itself); leaving the session tears
      it down so no other identity's feed can survive sign-out. */
   if(name === 'picker' || name === 'signed-in'){ mountHwFeed(); }
-  else if(name === 'signed-out' || name === 'denied' || name === 'missing-config'){ teardownHwFeed(); }
+  else if(name === 'signed-out' || name === 'denied' || name === 'missing-config' || name === 'locked'){ teardownHwFeed(); }
   updateSettingsDoorVisibility();
 }
 function getHubAuthMode(){ return hubAuthMode; }
@@ -1969,6 +1997,13 @@ async function checkHubSession(fetchFn){
            leaves the bell unrendered. */
         await loadNotifications(doFetch, 'all');
       }
+    } else if(body && body.error === 'hub_locked'){
+      /* Admin-only access lock (CLIENTOS-0037): the user IS
+         signed in; the function is holding every non-admin at
+         the door. The maintenance scene is the answer, not an
+         auth failure and not a denial. */
+      setHubAuthState('locked', { email: body.email || '' });
+      showHubLocked(body.message);
     } else {
       setHubAuthState(classifyAuthStatus(res.status, body && body.error));
     }
@@ -2949,9 +2984,8 @@ async function selectPickerTenant(slug, fetchFn){
      client_operator role on the one fictional brand, the picker
      and Switch brand never render, and no admin surface (the
      overview, the step guide, the Board) can be reached. The
-     constellation hero renders the fictional journey through the
-     same payload builder a real sign-in uses, because the demo
-     state commits through applyHubState like any loaded state. */
+     demo state commits through applyHubState like any loaded
+     state, so the journey floor renders it the same way. */
 const DEMO_TENANT = 'demo-showcase';
 const DEMO_NAME = 'Harbor Lane Funding';
 const DEMO_OWNER = 'Dana Whitfield';
@@ -3288,9 +3322,8 @@ function isDemoNoticeOpen(){
    client_operator membership on the fictional brand (enough for
    the client view's own gates, never an admin surface), the
    seeds load, the fixture commits through applyHubState like
-   any loaded workspace (so the constellation hero renders it
-   through the same payload builder), and the hub home opens
-   under the banner. */
+   any loaded workspace, and the hub home opens under the
+   banner. */
 function enterDemo(){
   if(hubDemoMode) return DATA;
   hubDemoMode = true;
@@ -3376,7 +3409,6 @@ function applyHubState(state){
   hubPhase = null;
   renderBase();
   if(activeSceneId() === 'scene-focus' && hubFocusScreen){ renderFocus(hubFocusScreen, focusOrigin); }
-  refreshConstellationHero();
   updateFloatNavVisibility();
 }
 
@@ -3687,17 +3719,25 @@ function isHwfeedPanelOpen(){ return hwfeedPanelOpen; }
 function getHwfeedHandle(){ return hwfeedHandle; }
 
 /* ================= GUI Template v1 adoption (Standard 14,
-   RES-0022; CLIENTOS-0028, 2026-12-15) =================
+   RES-0022; CLIENTOS-0028, 2026-12-15; floor re-ruled
+   2026-12-22, CLIENTOS-0036) =================
    Design record: plan/GUI-TEMPLATE-ADOPTION.md. The hub's four
-   declared choices: floor = the Client working surface (the hub
-   home, working panel dominant with the journey constellation
-   below it); operation edge = FOOTER by variance (the floor is
-   a working panel, so its operations are the working panel's
-   contextual action rows; no generic chrome row is invented);
-   selection = heads-up then panel, built for Opportunity Board
-   records; generalized widget placements = the Dec 15, 2026
-   placements plus the panel law below. Where the template and
-   an earlier standard disagree on layout, the template wins. */
+   declared choices as re-ruled by Hayden on 2026-12-22 ("the
+   client journey needs to be the floor view. And everything
+   else should be a page in the left pages panel."): floor =
+   the client journey itself (the hub home is the journey:
+   header card with the shell-computed Journey %, the next-step
+   hero, and the track sections with their step rows; the
+   constellation view is removed entirely, and the working
+   panel's content lives on its own left-panel page, Needs
+   you); operation edge = NONE on the floor (no variance: the
+   journey floor carries no operation row; the hub's operations
+   live on the left-panel pages, the Needs you page's rows
+   first among them); selection = heads-up then panel, built
+   for Opportunity Board records; generalized widget
+   placements = the Dec 15, 2026 placements plus the panel law
+   below. Where the template and an earlier standard disagree
+   on layout, the template wins. */
 
 /* ---- The blue layer: one overlay registry (template
    Section 6). Every overlay's existing open and close path
@@ -3794,6 +3834,7 @@ let pageNavBtns = {};
 let pageNavExpanded = false;
 const PAGENAV_PAGES = [
   { key: 'home', label: 'Home' },
+  { key: 'needs_you', label: 'Needs you' },
   { key: 'opportunity_board', label: 'Opportunity Board' },
   { key: 'asset_bank', label: 'Asset Bank' },
   { key: 'connections', label: 'Connections' },
@@ -3858,6 +3899,7 @@ function pageNavNavigate(key){
     focusEl($('packageTitle'));
     return;
   }
+  if(key === 'needs_you'){ renderFocus('needs_you', 'scene-menu'); return; }
   if(key === 'opportunity_board'){ renderFocus('opportunity_board', 'scene-menu'); return; }
   if(key === 'asset_bank'){ renderFocus('asset_bank', 'scene-menu'); return; }
   if(key === 'connections'){ openConnections(); return; }
@@ -3866,16 +3908,16 @@ function pageNavNavigate(key){
 }
 
 /* ---- B. The floor control strip (template Section 3): the
-   header edge of the home floor, opposite the declared footer
-   operations. It carries the floor's name and the journey view
-   switcher (moved here from the journey render), shapes the
-   floor only, and carries no page doors and no operations. The
-   element is created by boot as the menu layout's first child,
-   so the generated template markup is untouched. ---- */
+   header edge of the home floor. It carries the floor's name
+   and the journey view switcher (moved here from the journey
+   render), shapes the floor only, and carries no page doors
+   and no operations. The element is created by boot as the
+   menu layout's first child, so the generated template markup
+   is untouched. ---- */
 let floorCtrlEl = null;
 function floorCtrlHtml(){
   const name = (DATA && DATA.client && DATA.client.client_name) || 'Your hub';
-  return `<span class="floor-strip-name">${esc(name)} <span class="floor-strip-kind">working surface</span></span>${journeyViewSelectorHtml()}`;
+  return `<span class="floor-strip-name">${esc(name)} <span class="floor-strip-kind">journey</span></span>${journeyViewSelectorHtml()}`;
 }
 function renderFloorCtrl(){
   if(!floorCtrlEl) return;
@@ -4389,206 +4431,16 @@ function openConnections(fetchFn){
   return connectionsFeedState;
 }
 function getConnectionsFeedState(){ return connectionsFeedState; }
-/* ------------------------------------------------------------------
-   Constellation hero (2026-12-10, the constellation design record in plan/):
-   the HWOrb canvas layer (the shared orb library, vendored
-   verbatim at assets/hw-orb.js per ORB-LIBRARY.md) mounted as
-   the hub home's hero, rendering
-   the signed-in client's own journey as a constellation: one band
-   per journey stage, one dot per step, their own Opportunity
-   Board records when their served state carries them, and their
-   earned achievements as star points, around a core that
-   brightens with journey progress.
-
-   HARD BOUNDARY: the payload is built ONLY from DATA, the state
-   this session already loaded for its own tenant from
-   GET /api/hub/state, and only from fields the hub already renders
-   for that client (step key/title/status/held/date, earned
-   achievement name/track/date, board contact/status). No new
-   fetch, no new route, no other tenant, nothing internal. The
-   layer holds no keys, fetches nothing, and writes nothing; the
-   shell owns session, data, and every consequence of its events.
-
-   FALLBACK: the hero is an additive sibling block on the home.
-   It is created only after a real tenant state loads, reveals
-   its canvas only when the layer is created with data, and
-   collapses to a one-line note if the layer cannot load or run.
-   The header card, the journey map, and every navigation path
-   are never touched by this code, so the standard home renders
-   complete with or without it.
-
-   INTERACTION (design sections 4A/4B): the layer renders hover
-   popups from each record's label + statusLine, the nested Orb
-   model on expansion, band migration on stage change, and
-   grab-drag with dwell re-anchor as its own internal view state
-   (never a server write, never the shell's business). Selection
-   surfaces here as the panel with the record's plain-view data
-   and the one-tap-deeper doors to the existing plain views. The
-   engagement pull is driven ONLY by diffing successive served
-   states under this session (a step completing, a badge earned,
-   a board record changing state), sent to the layer as field
-   events typed with this surface's own engagementTypes — real
-   served changes only; there is no feed of in-flight work here,
-   by the standing boundary. */
-const CONSTELLATION_LAYER_URL = './assets/hw-orb.js';
-const CONSTELLATION_LAYER_TIMEOUT_MS = 20000;
-let constellationEls = null; /* { root, stage, note, popup, caption, actions, canvas } */
-let constellationLayer = null; /* the HWOrb instance */
-let constellationLayerGround = null; /* the ground the live layer was created with (Standard 12 Phase 3 re-ground) */
-let constellationLayerStatus = 'idle'; /* idle | loading | ready | failed */
-let constellationLayerTimer = null;
-let constellationTenant = null;
-let constellationPayload = null; /* last payload built for the live tenant */
-let constellationPrevStates = null; /* id -> state at the previous build (change diff) */
-let constellationDotsById = {}; /* id -> { dot, title, sub, events } for panel lines + orb records */
-let constellationSelected = '';
-let constellationPopupId = ''; /* touch beat-one dot awaiting beat two */
-let constellationSyncingLayer = false; /* re-entrancy guard for expand/collapse sync */
-let constellationResizeBound = false;
-
-function constellationMotion(){
-  try{
-    if(typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'reduced';
-  }catch(e){ /* no preference readable: full motion */ }
-  return 'full';
-}
-/* The engagement pull's diff (design 4A.4): every dot, in
-   payload order, whose SERVED state just changed the way the
-   client surface marks — a step completing, a badge newly
-   earned, a board record changing state — typed with this
-   surface's engagementTypes. Empty on a first build (no
-   previous snapshot) and when nothing changed: real served
-   changes only, never simulated. Pure, so the harness can
-   drive it. */
-function constellationDetectChanges(prevStates, dots){
-  if(!prevStates || !Array.isArray(dots)) return [];
-  const changes = [];
-  for(const d of dots){
-    if(!d || !d.id) continue;
-    const before = prevStates[d.id];
-    if(d.kind === 'step' && before && before !== 'done' && d.state === 'done') changes.push({ id: d.id, type: 'step-completed' });
-    else if(d.kind === 'badge' && !before) changes.push({ id: d.id, type: 'badge-earned' });
-    else if(d.kind === 'board' && before && before !== d.state) changes.push({ id: d.id, type: 'board-changed' });
-  }
-  return changes;
-}
-/* The payload builder. Pure over the given state (defaults to the
-   live DATA / hubStateTenant) so the harness can drive it with a
-   fixture. Field whitelist per the design record: nothing outside
-   what the hub already renders for this client is read. A dot's
-   "orbit" counts the client-visible history points its selection
-   orb carries: a step's served date and its hold, a badge's
-   earned date; board records carry none (no timestamps served). */
-function buildConstellationPayload(state, tenant){
-  const S = state || DATA;
-  const slug = tenant || hubStateTenant;
-  if(!S || !slug || S === SHELL_PLACEHOLDER_STATE) return null;
-  const clusters = [];
-  const dots = [];
-  const clusterKeys = new Set();
-  const addCluster = (key, label, accent) => {
-    if(clusterKeys.has(key)) return;
-    clusterKeys.add(key);
-    clusters.push({ key, label, accent });
-  };
-  const saved = DATA;
-  try{
-    /* journeyTrackEntries() reads the global DATA; run it against
-       the state under construction, then restore. DATA is only
-       ever this session's own tenant state. */
-    DATA = S;
-    if(isJourneyV13()){
-      for(const e of journeyTrackEntries()){
-        if(e.track.key === 'white_label') continue; /* gate block: no steps, no dots */
-        if(!e.steps.length) continue;
-        addCluster(e.track.key, e.track.label, e.track.accent);
-        for(const s of e.steps){
-          if(!s || !s.key) continue;
-          dots.push({
-            id: 'step:' + s.key, kind: 'step', cluster: e.track.key,
-            state: s.held ? 'held' : (s.status === 'done' ? 'done' : s.status === 'current' ? 'current' : 'todo'),
-            label: s.title || '',
-            orbit: (s.date ? 1 : 0) + (s.held ? 1 : 0),
-          });
-        }
-      }
-    }
-    const progress = journeyProgress() / 100;
-    DATA = saved;
-    (Array.isArray(S.achievements) ? S.achievements : []).forEach(a => {
-      if(!a || a.status !== 'earned' || !a.name) return;
-      if(!clusterKeys.has(a.track)) return; /* a star lives in its track's cluster */
-      dots.push({ id: 'badge:' + a.name, kind: 'badge', cluster: a.track, state: 'earned', label: a.name, orbit: 1 });
-    });
-    const opps = (S.native_display && Array.isArray(S.native_display.opportunities)) ? S.native_display.opportunities : [];
-    if(opps.length){
-      addCluster('board', 'Opportunity Board', '#f0c979');
-      opps.forEach((o, i) => {
-        if(!o) return;
-        dots.push({
-          id: 'board:' + i, kind: 'board', cluster: 'board',
-          state: String(o.status || 'New').toLowerCase(),
-          label: o.contact || 'Opportunity',
-          orbit: 0,
-        });
-      });
-    }
-    return { tenant: slug, progress, motion: constellationMotion(), clusters, dots };
-  }catch(e){
-    DATA = saved;
-    return null;
-  }
-}
-/* Popup/panel lines for a dot, in the plain views' own words.
-   Built alongside the live payload so hover, the touch beats,
-   and the selection panel can never disagree with the lists. */
-function constellationIndexDots(payload){
-  const byId = {};
-  if(!payload) { constellationDotsById = byId; return; }
-  const clusterLabels = {};
-  for(const c of payload.clusters || []) clusterLabels[c.key] = c.label;
-  const S = DATA;
-  const saved = DATA;
-  try{
-    DATA = S;
-    const entries = isJourneyV13() ? journeyTrackEntries() : [];
-    DATA = saved;
-    const stepWhen = {};
-    const stepEvents = {};
-    for(const e of entries){
-      for(const s of e.steps || []){
-        if(!s || !s.key) continue;
-        stepWhen['step:' + s.key] = constellationStepWhen(s, e);
-        /* The record's client-visible history, from the served
-           fields only (design section 3): its date, and its hold.
-           These feed the layer's nested Orb model. */
-        const evs = [];
-        if(s.date) evs.push({ type: 'step-completed', at: String(s.date) });
-        if(s.held) evs.push({ type: 'step-held', at: s.date ? String(s.date) : '' });
-        stepEvents['step:' + s.key] = evs;
-      }
-    }
-    for(const d of payload.dots || []){
-      let sub = '';
-      let events = [];
-      if(d.kind === 'step'){ sub = `${clusterLabels[d.cluster] || ''} · ${stepWhen[d.id] || ''}`; events = stepEvents[d.id] || []; }
-      else if(d.kind === 'badge'){
-        const a = (Array.isArray(S.achievements) ? S.achievements : []).find(x => x && x.name === d.label);
-        sub = 'Achievement · ' + (a && a.date ? `Earned ${a.date}` : 'Earned');
-        events = [{ type: 'badge-earned', at: a && a.date ? String(a.date) : '' }];
-      }
-      else if(d.kind === 'board'){
-        const opps = (S.native_display && Array.isArray(S.native_display.opportunities)) ? S.native_display.opportunities : [];
-        const o = opps[Number(d.id.slice('board:'.length))];
-        sub = 'Opportunity Board · ' + ((o && o.status) || 'New');
-        events = []; /* no timestamps are served for board records */
-      }
-      byId[d.id] = { dot: d, title: d.label || '', sub, events };
-    }
-  }catch(e){ /* lines are an enhancement; the field still renders */ }
-  constellationDotsById = byId;
-}
+/* Constellation hero REMOVED (Hayden ruling, 2026-12-22,
+   CLIENTOS-0036): the hub carries no constellation view at
+   all, on the home floor or anywhere else, and no toggle or
+   alternate view keeps it. The HWOrb canvas layer, its
+   payload builders, hero mount, and selection panel are gone
+   with it; the journey floor renders the tracks and their
+   steps directly (renderJourney). The vendored hw-orb.js
+   file still ships in the package but is never loaded or
+   referenced by this shell; its fate is the open orb call
+   recorded in plan/GUI-TEMPLATE-ADOPTION.md. */
 /* ------------------------------------------------------------------
    Opportunity Board screen: the served native_display.opportunities
    array rendered as the list of native record cards (the board's
@@ -4615,567 +4467,71 @@ function boardScreenHtml(){
   }
   return boardFreshnessHtml() + opportunityCards(items);
 }
-function getConstellationGround(){ return { layerGround: constellationLayerGround, layerStatus: constellationLayerStatus, resolved: themeResolved }; }
 
 /* ------------------------------------------------------------------
-   The HWOrb translator: the internal payload (above) rendered
-   into the shared orb library's shape (design section 3). Bands
-   outermost to innermost carry stage; states are keyed
-   compositely ("<status>:<track>") so the track accent language
-   survives inside the library's state -> {band, color} map. */
-function constellationMixHex(hex, other, t){
-  const parse = (h) => {
-    const m = /^#?([0-9a-f]{6})$/i.exec(String(h || ''));
-    if(!m) return [0, 0, 0];
-    const n = parseInt(m[1], 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  };
-  const a = parse(hex), b = parse(other);
-  const c = a.map((v, i) => Math.round(v + (b[i] - v) * t));
-  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+   Admin-only access lock (Hayden ruling, 2026-12-22,
+   CLIENTOS-0037 in the function; this is the shell half,
+   CLIENTOS-0036): while the lock is on, the function answers
+   every authenticated route for a signed-in non-admin with
+   403 { error: 'hub_locked', message } (the enforcement lives
+   in the function's authenticate() choke point, so /api/me
+   and /api/hub/state both carry it). The shell's answer is a
+   clean, soft maintenance scene, never an error and never an
+   empty hub: the scene below, carrying the message the
+   function served (the constant here is only the fallback
+   when a body carries none; it mirrors the function's own
+   wording). The user is signed in, so the auth state is its
+   own 'locked', not a denial: the sign-in form stays hidden
+   behind the scene, and the scene's Sign out runs the normal
+   local sign-out (which never calls the function). This
+   handling is a permanent capability of the shell: it renders
+   whenever a hub_locked answer arrives, for as long as the
+   function lock stays on, and lies dormant when it lifts. */
+const HUB_LOCKED_DEFAULT_MESSAGE = 'Your hub is getting an upgrade and will be back shortly. Thank you for your patience.';
+let hubLockedEls = null; /* { root, message, signOutBtn }, built once by boot */
+let hubLockedMessage = '';
+function showHubLocked(message){
+  hubLockedMessage = (typeof message === 'string' && message.trim()) ? message : HUB_LOCKED_DEFAULT_MESSAGE;
+  if(hubLockedEls && hubLockedEls.message) hubLockedEls.message.textContent = hubLockedMessage;
+  showScene('scene-locked');
 }
-/* Corporate stylization (Hayden's ruling, 2026-12-10, Floor Feed
-   orb addendum): on the business webapps the orb reads corporate,
-   not gamified. Since HWOrb 1.2.0 the library's business theme
-   (its default, named explicitly in the options below) carries
-   that register natively: flattened band anchor tables, the
-   precise easeOutCubic snap, the business backdrop washes, fine
-   guide rings, tightened core glow, and comets off. The 1.0.0-era
-   host overrides that compensated for the unthemed library
-   (flattened band size/brightness/halo/speed, the explicit
-   comets switch) are retired; the theme owns them now. What
-   stays the host's is its own hues: this surface's states are
-   per-track composites the theme palette cannot key, so state,
-   family, and core colors remain the hub's own, desaturated
-   toward their own gray at one uniform ratio, so color and
-   radius carry state and stage, never heat theatre. See the
-   design record, section 4B. */
-const CONSTELLATION_TONE = 0.5;
-/* The tone pass, with the ground parameter the theme design
-   settled (plan/THEME-MODE-DESIGN.md section 2; Standard 12
-   Phase 3, 2026-12-13): the desaturation toward the hue's own
-   gray is ground-independent, but on a light ground the toned
-   result is then mixed toward the deep ink pole so host-carried
-   state, family, and core colors hold the same legibility the
-   business palette has on dark. Dark behavior is byte-identical
-   to the pre-Phase-3 pass. The ground defaults to the shell's
-   resolved theme, so every existing caller follows the theme;
-   callers may name a ground explicitly. */
-const CONSTELLATION_LIGHT_INK = '#16283f';
-const CONSTELLATION_LIGHT_TONE_MIX = 0.28;
-function constellationTone(hex, t, ground){
-  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
-  if(!m) return hex;
-  const n = parseInt(m[1], 16);
-  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  const gray = Math.round(0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]);
-  const c = rgb.map(v => Math.round(v + (gray - v) * t));
-  const toned = '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
-  const g = ground === 'light' || ground === 'dark' ? ground : themeResolved;
-  return g === 'light' ? constellationMixHex(toned, CONSTELLATION_LIGHT_INK, CONSTELLATION_LIGHT_TONE_MIX) : toned;
-}
-/* The two pole mixes in buildOrbOptions are ground-sensitive in
-   the same way (design section 2): the 'current' mix whitens the
-   accent on dark and darkens it on light; the 'todo' mix sinks
-   the accent toward the dark pole on dark and mutes it toward
-   the white pole on light. */
-function constellationCurrentMix(accent){
-  return themeResolved === 'light' ? constellationMixHex(accent, CONSTELLATION_LIGHT_INK, 0.18) : constellationMixHex(accent, '#ffffff', 0.18);
-}
-function constellationTodoMix(accent){
-  return themeResolved === 'light' ? constellationMixHex(accent, '#ffffff', 0.62) : constellationMixHex(accent, '#04070d', 0.62);
-}
-function constellationOrbStateOf(d){
-  if(d.kind === 'badge') return 'earned:' + d.cluster;
-  if(d.kind === 'board') return d.state === 'new' ? 'board:new' : 'board:other';
-  return d.state + ':' + d.cluster;
-}
-/* Phone-width test for the orb decisions (fleet GUI ruling
-   2026-12-15): the same 560px breakpoint the shell's mobile media
-   queries use. Read at layer construction time only. */
-function orbViewportNarrow(){
-  return typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 560;
-}
-/* The view inset the hero passes on phone widths (HWOrb 1.10.0
-   viewInsetTop; fleet GUI ruling 2026-12-15, library-side update
-   the same day): the library defines the inset as the px at the
-   top of the viewport occupied above the field. On the hub home
-   that is the hero's own head block (kicker + subtitle) sitting
-   above the stage, so its measured height is the inset: the
-   field centre rises by half of it, into the middle of the
-   visible band, and the upward pan bound widens by the full
-   inset. Desktop passes zero, which the library defines as
-   exactly the pre-1.10.0 geometry. Measured at construction
-   time, like ground. An unmeasurable head passes zero. */
-function heroViewInsetTop(){
-  if(!orbViewportNarrow()) return 0;
-  try{
-    const head = typeof document !== 'undefined' && typeof document.querySelector === 'function' ? document.querySelector('.constellation-head') : null;
-    const h = head && typeof head.offsetHeight === 'number' ? head.offsetHeight : 0;
-    return h > 0 ? Math.round(h) : 0;
-  }catch(e){ return 0; }
-}
-/* Live inset sync (HWOrb 1.10.0 setViewInsetTop): the layer is
-   often created while the menu scene is not yet visible, and a
-   head inside a display:none scene measures zero, so the
-   construction-time inset can land at zero. Every arrival at
-   the menu scene, and the end of layer creation, re-measures
-   and hands the layer the current inset; the library re-clamps
-   the pan against the new bound. Guarded end to end: the inset
-   is an enhancement and never breaks navigation. */
-function syncHeroViewInset(){
-  try{
-    if(!constellationLayer || constellationLayerStatus !== 'ready' || typeof constellationLayer.setViewInsetTop !== 'function') return;
-    const next = heroViewInsetTop();
-    if(typeof constellationLayer.viewInsetTop === 'function' && constellationLayer.viewInsetTop() === next) return;
-    constellationLayer.setViewInsetTop(next);
-  }catch(e){ /* guarded: see above */ }
-}
-function buildOrbOptions(payloadOverride){
-  const payload = payloadOverride || constellationPayload;
-  const states = {};
-  if(payload){
-    for(const c of payload.clusters || []){
-      if(c.key === 'board') continue;
-      states['done:' + c.key] = { band: 'done', color: constellationTone(c.accent, CONSTELLATION_TONE) };
-      states['current:' + c.key] = { band: 'working', color: constellationTone(constellationCurrentMix(c.accent), CONSTELLATION_TONE) };
-      states['todo:' + c.key] = { band: 'ahead', color: constellationTone(constellationTodoMix(c.accent), CONSTELLATION_TONE) };
-      states['held:' + c.key] = { band: 'held', color: constellationTone('#a89a7d', 0.35) };
-      states['earned:' + c.key] = { band: 'done', color: constellationTone('#ffe9a8', CONSTELLATION_TONE) };
-    }
-  }
-  states['board:new'] = { band: 'working', color: constellationTone('#f0c979', CONSTELLATION_TONE) };
-  states['board:other'] = { band: 'ahead', color: constellationTone('#8a744a', 0.35) };
-  const brand = (DATA && DATA.client && (DATA.client.client_name || DATA.client.brand_name)) || 'Your journey';
-  const firstTrack = payload ? (payload.clusters || []).find(c => c.key !== 'board') : null;
-  return {
-    /* The library's corporate register, named rather than ridden
-       (HWOrb 1.2.0): the business theme is the library default;
-       naming it keeps this surface's contract explicit. The
-       painted background is the 1.2.0 backdrop this hero has
-       always rendered (business washes, grain, vignette); the
-       transparent mode is for hosts that own their backdrop. */
-    theme: 'business',
-    background: 'painted',
-    /* Orb on mobile (fleet GUI ruling 2026-12-15, library-side
-       update the same day): the hero passes viewInsetTop, the
-       HWOrb 1.10.0 mechanism (the library is vendored at 1.12.0,
-       byte-identical, never edited; 1.12.0 since the CLIENTOS-0027
-       vendoring of 2026-12-15): on phone widths the
-       measured hero head height (heroViewInsetTop), zero on
-       desktop. The fit option is not passed: the library default
-       geometry stands, and at zero inset it is exactly the
-       pre-1.10.0 geometry. The interim shell-side cover fit
-       staged earlier the same day is superseded by this wiring
-       and removed; the record is in
-       evidence/fleet-gui-rulings-build-2026-12-15.md. The
-       library's 1.11.0 bandAt probe is not wired: the hub has no
-       banded orb view (the Asset Bank popup is the shell's DOM
-       implementation; the hero is not Show-rail banded). */
-    viewInsetTop: heroViewInsetTop(),
-    /* Standard 12 Phase 3 (2026-12-13): the library's ground
-       signal is the host's RESOLVED theme. The library resolves
-       it for real (the ground contract carried unchanged from
-       1.8.0 through the 1.11.0 re-vendor, CLIENTOS-0026, and
-       the 1.12.0 re-vendor, CLIENTOS-0027):
-       ground 'light' selects the businessLight
-       constant set (near-white base, slate ring ink, dark slate
-       labels, glow as a saturated halo), 'dark' is the shipped
-       dark set, and stats().ground reports what was resolved.
-       Ground is a construction-time constant set in the library,
-       so a theme flip re-creates the layer (see
-       refreshConstellationHero's re-ground step); there is no
-       live toggle to call. The host passes NO effects option:
-       the library default stands untouched on this surface
-       (the 0.5 fleet default is an HWHQ shell/state-layer
-       choice; its fleet-wide extension is Hayden's open call,
-       not ruled, recorded in
-       evidence/phase3-orb-180-2026-12-13.md). */
-    ground: themeResolved,
-    /* Bands outermost to innermost carry stage (design 4B); the
-       lo/hi fractions are the design's annuli, and they are all
-       the host passes: size, brightness, halo, and drift speed
-       resolve from the business theme's flattened anchor tables
-       per band position (near-uniform dots, tight glow, calm
-       drift), which the library owns since its themed release. */
-    bands: [
-      { key: 'ahead', label: 'Ahead', lo: 0.74, hi: 0.98 },
-      { key: 'held', label: 'On hold', lo: 0.66, hi: 0.74 },
-      { key: 'working', label: 'In progress', lo: 0.56, hi: 0.66 },
-      { key: 'done', label: 'Done', lo: 0.36, hi: 0.54 },
-    ],
-    states,
-    defaultState: firstTrack ? 'todo:' + firstTrack.key : 'board:other',
-    core: { label: brand, sublabel: 'Your journey', color: constellationTone('#36ccff', 0.62) },
-    engagementTypes: ['step-completed', 'badge-earned', 'board-changed'],
-    families: { completion: constellationTone('#7ee2a8', CONSTELLATION_TONE), milestone: constellationTone('#ffe9a8', CONSTELLATION_TONE), attention: constellationTone('#f0c979', CONSTELLATION_TONE) },
-    eventFamilies: { 'step-completed': 'completion', 'step-held': 'attention', 'badge-earned': 'milestone', 'board-changed': 'attention' },
-    /* The shared tuned constants (ORB-LIBRARY.md), named rather
-       than ridden so this surface's contract is explicit. Comets
-       are not named: the business theme's default is off, which
-       is design 4B's calm rule, and the theme owns it now. */
-    holdMs: 8000,
-    dwellMs: 1000,
-    dragThresholdPx: 6,
-    tapSlopPx: 8,
-    hitRadiusPx: 16,
-    maxDots: 400,
-    expandCap: 60,
-    reducedMotion: payload ? payload.motion === 'reduced' : constellationMotion() === 'reduced',
-    onSelect: (id, info) => constellationHandleTap(String(id || ''), info && info.kind === 'touch' ? 'touch' : 'mouse'),
-    onHover: (id, point) => onConstellationHover(id ? String(id) : null, point),
-    onExpand: () => { /* the panel already follows onSelect */ },
-    onCollapse: () => { if(!constellationSyncingLayer) constellationClearSelection(true); },
-  };
-}
-function buildOrbData(changes, payloadOverride){
-  const payload = payloadOverride || constellationPayload;
-  if(!payload) return null;
-  const records = (payload.dots || []).map(d => {
-    const meta = constellationDotsById[d.id] || {};
-    return {
-      id: d.id,
-      state: constellationOrbStateOf(d),
-      label: d.label || '',
-      statusLine: meta.sub || '',
-      events: Array.isArray(meta.events) ? meta.events : [],
-    };
-  });
-  const events = (changes || []).map(c => {
-    const meta = constellationDotsById[c.id] || {};
-    const own = (meta.events || []).find(e => e.type === c.type);
-    return { recordId: c.id, type: c.type, at: own && own.at ? own.at : new Date().toISOString() };
-  });
-  /* Volume is the caller's unit (ORB-LIBRARY.md): the library's
-     core intensity runs 0.35 + 0.55 * clamp(volume / 40), so the
-     journey progress fraction is handed over in fortieths and
-     the core fills with light across exactly the journey. */
-  return { records, events, volume: payload.progress * 40 };
-}
-function constellationStepWhen(step, entry){
-  /* The journey list's own state line (journeyStepHtml), reused so
-     a tap caption can never disagree with the list below it. */
-  if(step.held) return 'On hold';
-  if(step.date) return String(step.date) + (step.date_estimated ? ' est.' : '');
-  if(step.status === 'done') return 'Done';
-  if(step.status === 'current') return 'In progress';
-  return entry && entry.state === 'current' ? 'Up next' : 'Ahead';
-}
-function ensureConstellationHero(){
-  if(constellationEls) return constellationEls;
-  if(typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
-  const layout = document.querySelector('.menu-layout');
-  if(!layout || typeof layout.insertBefore !== 'function' || typeof document.createElement !== 'function') return null;
+function getHubLockedMessage(){ return hubLockedMessage; }
+function isHubLocked(){ return hubAuthStateName === 'locked'; }
+function buildHubLockedScene(){
+  if(typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
   const root = document.createElement('section');
-  root.className = 'constellation-hero';
-  root.id = 'constellationHero';
-  root.setAttribute('aria-label', 'Your journey as a constellation');
-  const head = document.createElement('div');
-  head.className = 'constellation-head';
-  head.innerHTML = '<p class="kicker">Your constellation</p><p class="constellation-sub">Every light is a step on your journey.</p>';
-  const stage = document.createElement('div');
-  stage.className = 'constellation-stage';
-  const note = document.createElement('p');
-  note.className = 'constellation-note';
-  note.textContent = 'Loading your constellation…';
-  stage.appendChild(note);
-  const canvas = document.createElement('canvas');
-  canvas.className = 'constellation-canvas';
-  canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', 'Your journey constellation');
-  canvas.style.display = 'none';
-  stage.appendChild(canvas);
-  const popup = document.createElement('div');
-  popup.className = 'constellation-popup';
-  popup.style.display = 'none';
-  stage.appendChild(popup);
-  const caption = document.createElement('p');
-  caption.className = 'constellation-caption';
-  caption.setAttribute('role', 'status');
-  caption.setAttribute('aria-live', 'polite');
+  root.id = 'scene-locked';
+  root.className = 'scene';
+  const card = document.createElement('div');
+  card.className = 'locked-card';
+  const kicker = document.createElement('p');
+  kicker.className = 'kicker';
+  kicker.textContent = 'HaydenWorks Client Hub';
+  const title = document.createElement('h1');
+  title.className = 'title';
+  title.textContent = 'Your hub is getting an upgrade';
+  const message = document.createElement('p');
+  message.className = 'subtitle';
+  message.id = 'hubLockedMessage';
+  message.textContent = HUB_LOCKED_DEFAULT_MESSAGE;
   const actions = document.createElement('div');
-  actions.className = 'constellation-actions';
-  actions.style.display = 'none';
-  root.appendChild(head);
-  root.appendChild(stage);
-  root.appendChild(caption);
-  root.appendChild(actions);
-  /* Mount order (RES-0020 placement fix, 2026-12-14): the hub
-     home opens on the working surface, so the hero mounts
-     immediately AFTER the working panel host, never ahead of
-     it. Inserting at the layout's firstChild was correct until
-     the panel host took that slot (v1.2.12); live verification
-     of that publish found the hero above the panel. The anchor
-     is the panel host's next sibling; when the host is absent
-     the hero keeps its original firstChild mount. */
-  let heroAnchor = layout.firstChild || null;
-  const layoutKids = layout.children || [];
-  for(let i = 0; i < layoutKids.length; i++){
-    if(layoutKids[i] && layoutKids[i].id === 'workingPanel'){ heroAnchor = layoutKids[i + 1] || null; break; }
-  }
-  layout.insertBefore(root, heroAnchor);
-  constellationEls = { root, stage, note, popup, caption, actions, canvas };
-  return constellationEls;
-}
-/* The layer lifecycle: load the vendored HWOrb file lazily,
-   create the instance on the hero canvas, and push the
-   translated data. Any failure lands in the fallback: the
-   standard home renders complete. */
-function constellationEnsureLayer(){
-  if(constellationLayerStatus === 'ready' || constellationLayerStatus === 'loading' || constellationLayerStatus === 'failed') return;
-  if(typeof window !== 'undefined' && window.HWOrb && typeof window.HWOrb.create === 'function'){
-    constellationCreateLayer();
-    return;
-  }
-  if(typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.head){
-    constellationFallback();
-    return;
-  }
-  constellationLayerStatus = 'loading';
-  const script = document.createElement('script');
-  script.src = CONSTELLATION_LAYER_URL;
-  script.async = true;
-  script.onload = () => {
-    if(typeof window !== 'undefined' && window.HWOrb && typeof window.HWOrb.create === 'function') constellationCreateLayer();
-    else constellationFallback();
-  };
-  script.onerror = () => constellationFallback();
-  document.head.appendChild(script);
-  constellationLayerTimer = setTimeout(() => {
-    if(constellationLayerStatus !== 'ready') constellationFallback();
-  }, CONSTELLATION_LAYER_TIMEOUT_MS);
-}
-function constellationCreateLayer(){
-  try{
-    if(!constellationEls || !constellationEls.canvas) return;
-    const layer = window.HWOrb.create(constellationEls.canvas, buildOrbOptions());
-    if(!layer || typeof layer.setData !== 'function'){ constellationFallback(); return; }
-    constellationLayer = layer;
-    constellationLayerGround = themeResolved;
-    constellationLayerStatus = 'ready';
-    if(constellationLayerTimer){ clearTimeout(constellationLayerTimer); constellationLayerTimer = null; }
-    if(!constellationResizeBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
-      constellationResizeBound = true;
-      window.addEventListener('resize', () => {
-        if(constellationLayer){ try{ constellationLayer.resize(); }catch(e){ /* resize is best-effort */ } }
-      });
-    }
-    constellationEls.note.style.display = 'none';
-    constellationEls.canvas.style.display = 'block';
-    /* If the menu is already visible at creation, the head
-       measures for real here; the showScene sync covers the
-       created-while-hidden case (fleet GUI ruling 2026-12-15). */
-    syncHeroViewInset();
-    constellationPushData([]);
-    if(constellationSelected && constellationDotsById[constellationSelected]){
-      try{ constellationLayer.expandRecord(constellationSelected); }catch(e){ /* selection is an enhancement */ }
-    }
-  }catch(e){ constellationFallback(); }
-}
-function constellationPushData(changes){
-  if(!constellationLayer || constellationLayerStatus !== 'ready') return;
-  const data = buildOrbData(changes || []);
-  if(!data) return;
-  try{ constellationLayer.setData(data); }catch(e){ /* a layer fault never breaks the home */ }
-}
-/* Hover popup (design 4A.2): the layer reports hover (id +
-   canvas point); the shell renders the popup as HTML over the
-   stage with the record's plain-view line — the words stay the
-   lists' own. Touch never hovers (the library sees to that). */
-function onConstellationHover(id, point){
-  if(!constellationEls || !constellationEls.popup) return;
-  const popup = constellationEls.popup;
-  const meta = id ? constellationDotsById[id] : null;
-  if(!meta || !point || !isFinite(point.x) || !isFinite(point.y)){ popup.style.display = 'none'; return; }
-  popup.innerHTML = '';
-  const strong = document.createElement('strong');
-  strong.textContent = meta.title;
-  const span = document.createElement('span');
-  span.textContent = meta.sub;
-  popup.appendChild(strong);
-  popup.appendChild(span);
-  popup.style.left = point.x + 'px';
-  popup.style.top = point.y + 'px';
-  popup.style.display = 'block';
-}
-function constellationHidePopup(){
-  if(constellationEls && constellationEls.popup) constellationEls.popup.style.display = 'none';
-}
-/* Tap routing (design 4A.2): a mouse click selects directly (the
-   hover already served beat one); a touch tap shows the record's
-   line in the panel first, and a second tap on the same dot — or
-   the panel's Open button — selects. */
-function constellationHandleTap(id, kind){
-  if(!id){ constellationClearSelection(); return; }
-  const meta = constellationDotsById[id];
-  if(!meta) return;
-  if(kind === 'touch' && constellationSelected !== id && constellationPopupId !== id){
-    constellationPopupId = id;
-    constellationPanelShow(meta, [{ label: 'Open', onClick: () => constellationSelect(id) }]);
-    return;
-  }
-  constellationSelect(id);
-}
-function constellationPanelShow(meta, buttons){
-  if(!constellationEls) return;
-  const { caption, actions } = constellationEls;
-  caption.innerHTML = '';
-  const strong = document.createElement('strong');
-  strong.textContent = meta.title;
-  caption.appendChild(strong);
-  if(meta.sub){
-    const span = document.createElement('span');
-    span.textContent = ' · ' + meta.sub;
-    caption.appendChild(span);
-  }
-  actions.innerHTML = '';
-  for(const b of buttons || []){
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn small ghost constellation-action';
-    btn.textContent = b.label;
-    btn.addEventListener('click', b.onClick);
-    actions.appendChild(btn);
-  }
-  actions.style.display = (buttons && buttons.length) ? 'flex' : 'none';
-}
-function constellationPanelClear(){
-  if(!constellationEls) return;
-  constellationEls.caption.textContent = '';
-  constellationEls.actions.innerHTML = '';
-  constellationEls.actions.style.display = 'none';
-}
-/* Selection (design 4A.1): the layer expands the record's own
-   Orb model; the panel carries its plain-view data and the
-   one-tap-deeper door to the existing plain view for that item.
-   onSelect from the layer lands here; the panel's Close and the
-   layer's own collapse stay in sync through the guard flag. */
-function constellationSelect(id){
-  if(!id){ constellationClearSelection(); return; }
-  const meta = constellationDotsById[id];
-  if(!meta) return;
-  constellationSelected = id;
-  constellationPopupId = '';
-  constellationHidePopup();
-  if(constellationLayer && constellationLayerStatus === 'ready'){
-    constellationSyncingLayer = true;
-    try{ constellationLayer.expandRecord(id); }catch(e){ /* the panel still carries the record */ }
-    constellationSyncingLayer = false;
-  }
-  const dot = meta.dot;
-  let door = null;
-  if(dot.kind === 'step'){
-    door = { label: 'View in your journey list', onClick: () => {
-      const cluster = dot.cluster;
-      constellationClearSelection();
-      let el = document.querySelector(`[data-journey-track="${cluster}"]`);
-      /* The home's default LIMITED view renders only the current
-         track's world; a step on any other track needs the FULL
-         list for its world to exist. Widen the list (the shell's
-         own view control) so the door always lands somewhere. */
-      if(!el && typeof setJourneyViewMode === 'function'){
-        setJourneyViewMode('full');
-        el = document.querySelector(`[data-journey-track="${cluster}"]`);
-      }
-      if(el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: constellationMotion() === 'reduced' ? 'auto' : 'smooth', block: 'start' });
-    } };
-  } else if(dot.kind === 'badge'){
-    door = { label: 'View in Achievements', onClick: () => { constellationClearSelection(); renderFocus('achievements', 'scene-menu'); } };
-  } else if(dot.kind === 'board'){
-    door = { label: 'Open the Opportunity Board', onClick: () => { constellationClearSelection(); renderFocus('opportunity_board', 'scene-menu'); } };
-  }
-  const buttons = [];
-  if(door) buttons.push(door);
-  buttons.push({ label: 'Close', onClick: () => constellationClearSelection() });
-  constellationPanelShow(meta, buttons);
-}
-function constellationClearSelection(fromLayer){
-  constellationSelected = '';
-  constellationPopupId = '';
-  constellationHidePopup();
-  if(!fromLayer && constellationLayer && constellationLayerStatus === 'ready'){
-    constellationSyncingLayer = true;
-    try{ constellationLayer.collapseRecord(); }catch(e){ /* panel state is the shell's own */ }
-    constellationSyncingLayer = false;
-  }
-  constellationPanelClear();
-}
-function constellationFallback(){
-  if(!constellationEls) return;
-  if(constellationLayerTimer){ clearTimeout(constellationLayerTimer); constellationLayerTimer = null; }
-  if(constellationLayer){ try{ constellationLayer.destroy(); }catch(e){ /* already gone */ } constellationLayer = null; }
-  constellationLayerGround = null;
-  constellationLayerStatus = 'failed';
-  const els = constellationEls;
-  if(els.canvas) els.canvas.style.display = 'none';
-  if(els.popup) els.popup.style.display = 'none';
-  constellationPanelClear();
-  els.note.style.display = '';
-  els.note.textContent = 'Your constellation could not load. Your journey below is complete and current.';
-  els.root.classList.add('is-fallback');
-}
-function teardownConstellationHero(){
-  if(constellationLayerTimer){ clearTimeout(constellationLayerTimer); constellationLayerTimer = null; }
-  if(constellationLayer){ try{ constellationLayer.destroy(); }catch(e){ /* already gone */ } constellationLayer = null; }
-  constellationLayerGround = null;
-  constellationLayerStatus = 'idle';
-  if(constellationEls && constellationEls.root){
-    try{ constellationEls.root.remove(); }catch(e){ if(constellationEls.root.parentNode) constellationEls.root.parentNode.removeChild(constellationEls.root); }
-  }
-  constellationEls = null;
-  constellationTenant = null;
-  constellationPayload = null;
-  constellationPrevStates = null;
-  constellationDotsById = {};
-  constellationSelected = '';
-  constellationPopupId = '';
-}
-/* Called from applyHubState, the single state-commit point: mount
-   on the first real tenant state, rebuild on a tenant switch, and
-   re-post the payload on every state refresh once booted. Each
-   rebuild diffs against the previous payload's states to drive
-   the engagement pull (design 4A.4: served changes only). Any
-   failure here must never reach the home render, so the body is
-   guarded end to end. */
-function refreshConstellationHero(){
-  try{
-    if(!hubStateTenant || DATA === SHELL_PLACEHOLDER_STATE){ teardownConstellationHero(); return; }
-    if(constellationTenant && constellationTenant !== hubStateTenant) teardownConstellationHero();
-    /* Standard 12 Phase 3 re-ground (2026-12-13): HWOrb's ground
-       is a construction-time constant set, not a live toggle, so
-       when the resolved theme has flipped since the live layer
-       was created, the layer is destroyed and re-created with
-       the new ground on this same refresh (both theme acts,
-       setThemeChoice and the System OS listener, already route
-       through here). No reload, no data loss: the payload below
-       re-posts to the fresh layer. */
-    if(constellationLayer && constellationLayerGround && constellationLayerGround !== themeResolved){
-      if(constellationLayerTimer){ clearTimeout(constellationLayerTimer); constellationLayerTimer = null; }
-      try{ constellationLayer.destroy(); }catch(e){ /* already gone */ }
-      constellationLayer = null;
-      constellationLayerGround = null;
-      constellationLayerStatus = 'idle';
-    }
-    if(!ensureConstellationHero()) return;
-    constellationTenant = hubStateTenant;
-    const payload = buildConstellationPayload();
-    if(payload){
-      /* The change diff (design 4A.4) runs against the previous
-         payload's served states; the changes ride the next
-         setData as field events, so the layer's engagement pull
-         fires on real served changes only. A state change also
-         re-bands the dot in the layer (design 4B). */
-      const changes = constellationDetectChanges(constellationPrevStates, payload.dots);
-      const states = {};
-      for(const d of payload.dots) states[d.id] = d.state;
-      constellationPrevStates = states;
-      constellationPayload = payload;
-      constellationIndexDots(payload);
-      if(constellationSelected && !constellationDotsById[constellationSelected]) constellationClearSelection();
-      constellationEnsureLayer();
-      constellationPushData(changes);
-    }
-  }catch(e){ /* the hero never breaks the home */ }
+  actions.className = 'screen-actions';
+  const signOutBtn = document.createElement('button');
+  signOutBtn.id = 'hubLockedSignOut';
+  signOutBtn.type = 'button';
+  signOutBtn.className = 'btn ghost';
+  signOutBtn.textContent = 'Sign out';
+  signOutBtn.addEventListener('click', () => { signOutFromHub(); });
+  actions.appendChild(signOutBtn);
+  card.appendChild(kicker);
+  card.appendChild(title);
+  card.appendChild(message);
+  card.appendChild(actions);
+  root.appendChild(card);
+  const appMain = $('app');
+  if(appMain && typeof appMain.appendChild === 'function') appMain.appendChild(root);
+  else if(document.body && typeof document.body.appendChild === 'function') document.body.appendChild(root);
+  return { root, message, signOutBtn };
 }
 async function loadHubState(slug, fetchFn){
   const tenant = slug || hubActiveTenant;
@@ -5190,6 +4546,16 @@ async function loadHubState(slug, fetchFn){
     const res = await doFetch(`${cfg.client_hub_api_base}/api/hub/state?tenant=${encodeURIComponent(tenant)}`, { headers: { Authorization: `Bearer ${hubSessionToken}` } });
     let body = {};
     try{ body = await res.json(); }catch(e){ body = {}; }
+    if(res.status === 403 && body && body.error === 'hub_locked'){
+      /* Admin-only access lock (CLIENTOS-0037): a session that
+         was already inside when the lock landed meets it here.
+         The maintenance scene is the answer; the loaded state
+         is left untouched and nothing is recorded as an error. */
+      hubStateLoadStatus = 'locked';
+      setHubAuthState('locked');
+      showHubLocked(body.message);
+      return null;
+    }
     if(res.status !== 200 || !body || body.tenant !== tenant || !body.state || typeof body.state !== 'object'){
       throw new Error('hub state unavailable');
     }
@@ -5415,7 +4781,6 @@ async function signOutHub(fetchFn){
   hubNotifLoading = false;
   updateNotifVisibility('scene-access');
   DATA = SHELL_PLACEHOLDER_STATE;
-  teardownConstellationHero();
   teardownHwFeed();
   renderBase();
   clearAuthPasswordFields();
@@ -6710,8 +6075,8 @@ function assetBankHtml(){
    it; it clears on release, on move-off, and on moving onto a
    card, and hovering a card keeps the card's own behavior. The
    hub carries no orb floor views (the board-records orb is dead
-   and the constellation hero is the journey view, not a
-   Show-rail banded view), so the Asset Bank is this surface's
+   and the constellation hero was removed 2026-12-22), so the
+   Asset Bank is this surface's
    adoption: a band group's empty space is its header (summary)
    and its non-card area, and an asset card is a .link-card. The
    popup is a boot-level element (bandLabelPopup) driven by one
@@ -8637,6 +8002,13 @@ function boot(){
      block). They no longer live on the menu scene: two rounds
      of rail offsets in that corner still left them colliding
      with the feed pill at an 856x1758 live check. */
+  /* Maintenance scene (CLIENTOS-0037 shell half, 2026-12-22):
+     the soft lock screen for the function's admin-only access
+     lock, created once here like every floating layer;
+     showHubLocked fills its message and shows it whenever a
+     hub_locked answer arrives. It renders nothing and is never
+     shown while the lock is off. */
+  hubLockedEls = buildHubLockedScene();
   /* Left edge panel (Standard 14, CLIENTOS-0028, 2026-12-15):
      the hub's page doors live here now. This retires the
      bottom-left account stack as a door-holder: its Asset Bank,
