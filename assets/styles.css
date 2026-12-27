@@ -804,8 +804,7 @@ body.pagenav-visible .scene{padding-left:calc(var(--pagenav-rail-w) + 26px)}
 .floor-strip:hover,.floor-strip:focus-within{opacity:1}
 .floor-strip-name{font-size:15px;font-weight:700;letter-spacing:-.01em;color:var(--ink-2)}
 .floor-strip-kind{color:var(--muted);font-weight:650;font-size:13px;margin-left:6px}
-.floor-strip .journey-viewbar{margin:0}
-.floor-strip .journey-view-select{border:0;background:transparent;box-shadow:none;padding:4px 6px;min-height:32px;font-size:12.5px}
+.journey-view-slot .journey-viewbar{margin:2px 0 16px;justify-content:center}
 .opp{cursor:pointer}
 .opp.selected{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 .board-popup{position:fixed;z-index:92;width:min(300px,86vw);border:1px solid var(--line);border-radius:var(--radius-popup);background:var(--panel);box-shadow:0 24px 60px rgba(0,0,0,.45);padding:14px 16px}

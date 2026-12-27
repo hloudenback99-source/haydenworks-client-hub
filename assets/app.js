@@ -1330,6 +1330,7 @@ function renderJourney(){
   const host = $('journeyWorlds');
   if(!host) return;
   renderFloorCtrl();
+  renderJourneyViewSlot();
   if(isJourneyV13()){
     const entries = journeyTrackEntries();
     host.innerHTML = journeyHeroHtml(entries) + journeyShownEntries(entries).map(journeyTrackWorldHtml).join('') + journeyTrophyHtml();
@@ -3925,19 +3926,29 @@ function pageNavNavigate(key){
 
 /* ---- B. The floor control strip (template Section 3): the
    header edge of the home floor. It carries the floor's name
-   and the journey view switcher (moved here from the journey
-   render), shapes the floor only, and carries no page doors
+   only, shapes the floor only, and carries no page doors
    and no operations. The element is created by boot as the
    menu layout's first child, so the generated template markup
-   is untouched. ---- */
+   is untouched. The journey view switcher lived here from
+   Standard 14 until 2026-12-27, when Hayden ruled it sits
+   directly below the "Your Journey" header (CLIENTOS-0043);
+   renderJourneyViewSlot fills that slot on every journey
+   render. ---- */
 let floorCtrlEl = null;
 function floorCtrlHtml(){
   const name = (DATA && DATA.client && DATA.client.client_name) || 'Your hub';
-  return `<span class="floor-strip-name">${esc(name)} <span class="floor-strip-kind">journey</span></span>${journeyViewSelectorHtml()}`;
+  return `<span class="floor-strip-name">${esc(name)} <span class="floor-strip-kind">journey</span></span>`;
 }
 function renderFloorCtrl(){
   if(!floorCtrlEl) return;
   floorCtrlEl.innerHTML = floorCtrlHtml();
+}
+let journeyViewSlotEl = null;
+function renderJourneyViewSlot(){
+  const byId = (typeof document !== 'undefined' && typeof document.getElementById === 'function') ? document.getElementById('journeyViewSlot') : null;
+  const slot = byId || journeyViewSlotEl;
+  if(!slot) return;
+  slot.innerHTML = journeyViewSelectorHtml();
 }
 
 /* ---- C. Board two-level selection (template Section 5).
@@ -8128,6 +8139,20 @@ function boot(){
   if(menuLayoutEl){
     if(menuLayoutEl.firstChild) menuLayoutEl.insertBefore(floorCtrlEl, menuLayoutEl.firstChild);
     else menuLayoutEl.appendChild(floorCtrlEl);
+  }
+  /* Journey view slot (Hayden, 2026-12-27, CLIENTOS-0043): the
+     journey View switcher sits directly below the "Your
+     Journey" header. Created here and inserted right after the
+     header element, like the floor strip, so the generated
+     template markup is untouched; renderJourneyViewSlot fills
+     it on every journey render. */
+  journeyViewSlotEl = document.createElement('div');
+  journeyViewSlotEl.id = 'journeyViewSlot';
+  journeyViewSlotEl.className = 'journey-view-slot';
+  const journeyLabelEl = typeof document.querySelector === 'function' ? document.querySelector('.journey-label') : null;
+  if(journeyLabelEl && journeyLabelEl.parentNode){
+    if(journeyLabelEl.nextSibling) journeyLabelEl.parentNode.insertBefore(journeyViewSlotEl, journeyLabelEl.nextSibling);
+    else journeyLabelEl.parentNode.appendChild(journeyViewSlotEl);
   }
   /* Board two-level selection layers (Standard 14): the
      heads-up popup and the right-hand info panel, created once
