@@ -153,6 +153,21 @@
       #trafficPanel .tp-list li { margin-bottom: 6px; }
       #trafficPanel .tp-time { color: var(--muted); font-size: .72rem; }
       #trafficPanel .tp-note { margin: 0; font-size: .74rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+      #trafficPanel .tp-sub { margin: 10px 0 4px; font-size: .68rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+      #trafficPanel .tp-flow { margin: 0 0 8px; }
+      #trafficPanel .tp-camlink { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+      #trafficPanel .tp-camlink:hover { text-decoration: underline; }
+      #trafficCamDetail { margin: 0 0 8px; }
+      #trafficCamDetail img { width: 100%; display: block; border-radius: 8px; border: 1px solid var(--line); }
+      #trafficCamDetail .tp-camcap { margin: 4px 0 0; font-size: .72rem; color: var(--muted); word-break: break-all; }
+      .tcam { cursor: pointer; }
+      .tcam .cam-ring { fill: var(--surface); stroke: var(--teal); stroke-width: 2.5; }
+      .tcam .cam-dot { fill: var(--teal); }
+      .tcam.sel .cam-ring { stroke: var(--amber); }
+      .tcam.sel .cam-dot { fill: var(--amber); }
+      #trafficPanel .tp-gbtn { margin: 2px 0 8px; }
+      #googlePanel iframe { width: 100%; height: 260px; border: 1px solid var(--line); border-radius: 8px; display: block; background: var(--surface-2); }
+      #googlePanel .tp-gcap { margin: 6px 0 8px; font-size: .74rem; color: var(--muted); }
       .pin-label, .pin-sub { pointer-events: none; }
       /* facility floor blocks */
       .blk { cursor: pointer; stroke: var(--surface); stroke-width: 1.5; }
@@ -670,9 +685,21 @@
           <div class="tp-head"><strong>Live traffic</strong><span class="chip public">WSDOT · US-12</span><button class="tp-x" id="trafficClose" type="button" aria-label="Close traffic panel">×</button></div>
           <p class="tp-status" id="trafficStatus">Loading…</p>
           <ul class="tp-list" id="trafficList"></ul>
-          <p class="tp-note">Source: Washington State DOT traveler information — active alerts and incidents for the US-12 corridor through Walla Walla. No live street-level traffic feed is published for E Isaacs Ave, Melrose St or W Main St, so no flow or congestion data is shown for those streets. Real data only; this layer is separate from the SIMULATED IdentifyAI facility traffic on the facility floor.</p>
+          <p class="tp-sub">Cameras in the cluster area</p>
+          <ul class="tp-list" id="trafficCamList"></ul>
+          <div id="trafficCamDetail"></div>
+          <p class="tp-sub">Traffic flow</p>
+          <p class="tp-flow" id="trafficFlow">Not loaded yet.</p>
+          <p class="tp-sub">Feed status</p>
+          <ul class="tp-list" id="trafficFeeds"></ul>
+          <button class="btn tp-gbtn" id="googleTrafficBtn" type="button" aria-expanded="false">Street-level traffic — Google Maps</button>
+          <div id="googlePanel" hidden>
+            <iframe id="googleFrame" title="Google Maps, centred on the Walla Walla cluster, showing Google's live traffic layer"></iframe>
+            <p class="tp-gcap">Google's live traffic data, rendered by Google — not WSDOT data and not ours. The embed asks Google for its traffic layer; if the traffic colours are not showing, switch Traffic on from the layers control inside the map.</p>
+          </div>
+          <p class="tp-note">Source: Washington State DOT traveler information — alerts, WZDx work zones, cameras and flow stations, filtered to the cluster area around Walla Walla and the US-12 corridor through it. No live street-level traffic feed is published for E Isaacs Ave, Melrose St or W Main St, so no flow or congestion data is shown for those streets in this WSDOT layer; street-level traffic appears only in the Google panel above, as Google's own data. Real data only; this layer is separate from the SIMULATED IdentifyAI facility traffic on the facility floor.</p>
         </div>
-        <p class="floor-caption">Cluster floor — the six acquired facilities projected from their published coordinates at one consistent scale (see the scale bar), so relative distances and bearings are true; Elite Storage is projected from its public listing address, 417 Wellington Ave, and shown as a presence only. The street skeleton is schematic-aligned, not surveyed. Drag to pan · scroll or pinch to zoom · double-click a pin to open that facility floor. Traffic toggle: live WSDOT alerts for the US-12 corridor — off by default, and the page makes no external request until it is switched on. Pins 1–6: acquired Aug 20, 2026, in all cluster totals. Pin 7: excluded from priced totals.</p>
+        <p class="floor-caption">Cluster floor — the six acquired facilities projected from their published coordinates at one consistent scale (see the scale bar), so relative distances and bearings are true; Elite Storage is projected from its public listing address, 417 Wellington Ave, and shown as a presence only. The street skeleton is schematic-aligned, not surveyed. Drag to pan · scroll or pinch to zoom · double-click a pin to open that facility floor. Traffic toggle: live WSDOT traffic for the cluster area — alerts, WZDx work zones, cameras and flow stations, plus a Google street-level panel — off by default, and the page makes no external request until it is switched on. Pins 1–6: acquired Aug 20, 2026, in all cluster totals. Pin 7: excluded from priced totals.</p>
       </div>
 
       <!-- FACILITY FLOOR (3D cutaway) -->
@@ -1291,7 +1318,7 @@
               <div class="acc-row"><span class="acc-item">Gates and offices — all six sites</span><span class="acc-status"><span class="chip est">SCHEMATIC</span></span><span class="acc-note">Not established at any site: gates and offices were not distinguishable in the satellite imagery, and no public source fixes their positions. They stay placed schematically in the renders and the schematic label keeps covering them.</span></div>
               <div class="acc-row"><span class="acc-item">Unit layout inside the buildings</span><span class="acc-status"><span class="chip est">SCHEMATIC BY SIZE CLASS</span></span><span class="acc-note">Blocks are sized by the five standard size classes and colored by simulated state. Per-facility unit counts and the actual unit map are UNKNOWN — no site plan exists in public sources, so no block claims to be a real unit in a real position.</span></div>
               <div class="acc-row"><span class="acc-item">Unresolved in the evidence</span><span class="acc-status"><span class="chip unknown">NOT ASSERTED</span></span><span class="acc-note">Two points in the satellite read contradict themselves and are flagged, not resolved: which side E Isaacs Ave fronts at Eastgate, and Mill Creek's entry-drive corner. Both scenes are oriented by their building geometry (which is established); neither frontage nor entry claim is made anywhere in the twin.</span></div>
-              <div class="acc-row"><span class="acc-item">Live traffic overlay (cluster floor)</span><span class="acc-status"><span class="chip public">REAL DATA ONLY</span></span><span class="acc-note">The Traffic toggle is off by default and the page makes zero external requests while it is off. Switched on, it queries Washington State DOT traveler information for the US-12 corridor and draws only what the feed returns, stamped with the feed's own times; if the feed cannot be reached from this page, the overlay says so instead of simulating. No live street-level feed is published for E Isaacs Ave, Melrose St or W Main St — the overlay states that in words and shows no invented congestion. This layer is distinct from the SIMULATED IdentifyAI facility traffic.</span></div>
+              <div class="acc-row"><span class="acc-item">Live traffic overlay (cluster floor)</span><span class="acc-status"><span class="chip public">REAL DATA ONLY</span></span><span class="acc-note">The Traffic toggle is off by default and the page makes zero external requests while it is off. Switched on, it queries four Washington State DOT feeds — the keyless WZDx work-zone GeoJSON feed and, with the owner's WSDOT access code over JSONP, Highway Alerts, Highway Cameras and Traffic Flow — filters every result to the cluster bounding box (lat 46.03–46.10, lon −118.38 to −118.25) and draws only what the feeds return, stamped with fetch times; any feed that cannot be reached, or that publishes nothing inside the box, is stated in words on the panel instead of being simulated or filled in. Camera pictures are WSDOT's own image URLs, loaded directly from WSDOT, never copied. No live street-level feed is published for E Isaacs Ave, Melrose St or W Main St — street-level congestion appears only in the companion Google Maps panel, labeled as Google's live traffic data, which loads only when opened. This layer is distinct from the SIMULATED IdentifyAI facility traffic.</span></div>
               <div class="acc-row"><span class="acc-item">Main Street Self Storage</span><span class="acc-status"><span class="chip public">BUILDINGS · SATELLITE</span> <span class="chip est">GATE/OFFICE · SCHEMATIC</span> <span class="chip est">UNITS · SIZE CLASS</span></span><span class="acc-note">Wedge parcel, 3 long parallel buildings NE–SW, lanes opening SE, open yard W/SW.</span></div>
               <div class="acc-row"><span class="acc-item">Mill Creek Self Storage</span><span class="acc-status"><span class="chip public">BUILDINGS · SATELLITE</span> <span class="chip est">GATE/OFFICE · SCHEMATIC</span> <span class="chip est">UNITS · SIZE CLASS</span></span><span class="acc-note">7 footprints — N–S rows west/centre with a teal north section, short E–W building at the north end, three long dark buildings across the south. Entry-drive corner unresolved.</span></div>
               <div class="acc-row"><span class="acc-item">Eastgate Self Storage</span><span class="acc-status"><span class="chip public">BUILDINGS · SATELLITE</span> <span class="chip est">GATE/OFFICE · SCHEMATIC</span> <span class="chip est">UNITS · SIZE CLASS</span></span><span class="acc-note">3 long parallel N–S buildings (west pale with orange-red north cap, centre salmon, east orange-red) plus a low dark E–W cross-bar at the south end. Street-frontage side unresolved.</span></div>
@@ -1429,6 +1456,17 @@
       #clusterFloor svg.floor-svg:active { cursor: grabbing; }
       .cluster-controls { position: absolute; right: var(--s12); top: 100px; z-index: 6; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 76px); }
       .cluster-controls .btn { background: var(--glass); backdrop-filter: blur(6px); font-size: .85rem; padding: 6px 11px; min-height: 2rem; min-width: 2.2rem; }
+      /* ---------- no text selection on the floor views or their chrome ----------
+         Dragging to pan/orbit must never select text. Covers both floor
+         containers (SVG labels and pins, 3D canvas, overlays, legend, view
+         controls), the floor control strip, the footer operation row, the
+         heads-up popup and the corner widgets. Left-panel reading pages
+         (Data & Sources, Financials, feed, info body) stay selectable. */
+      #clusterFloor, #facilityFloor, #controlStrip, #opRow, #hudPopup, #cornerWidgets {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
       /* ---------- security & traffic panel (facility floor) ---------- */
       #secPanel {
         position: absolute; left: var(--s12); top: 252px; z-index: 6; width: min(318px, calc(100vw - 76px));
@@ -3334,6 +3372,13 @@
           CV.y = Math.max(-650, Math.min(380, CV.y));
         }
         function clusterResetView() { CV.s = 1; CV.x = 0; CV.y = 0; applyCV(); }
+        /* A drag that begins on a floor view or its chrome must not start a
+           text selection, even if the drag crosses a panel edge where the
+           CSS user-select rule no longer applies. Reading surfaces in the
+           left panel are not matched and stay selectable. */
+        document.addEventListener("selectstart", function (e) {
+          if (e.target && e.target.closest && e.target.closest("#clusterFloor, #facilityFloor, #controlStrip, #opRow, #hudPopup, #cornerWidgets")) e.preventDefault();
+        });
         if (clusterSvg) {
           var cPointers = {}, cLast = null, cPinchD = 0, cCaptured = false;
           clusterSvg.addEventListener("pointerdown", function (e) {
@@ -3389,21 +3434,41 @@
         $("clusterZoomReset").addEventListener("click", clusterResetView);
         /* ================= LIVE TRAFFIC OVERLAY (cluster floor) =================
            Real data only. OFF by default: while off, this page makes zero
-           external requests. When switched on, it queries the Washington
-           State DOT traveler-information alerts feed for the US-12 corridor
-           through Walla Walla and plots only what the feed actually
-           returns, stamped with the feed's own times, refreshed every
-           4 minutes while on. The public feed requires an access code this
-           page does not hold; if the feed cannot be reached or parsed, the
-           overlay states that plainly ("live traffic feed unavailable
-           from this page") and shows nothing simulated in its place. No
-           live street-level feed is published for E Isaacs Ave, Melrose St
-           or W Main St, and the overlay says so in words — no invented
-           congestion, no simulated flow colours, ever. This layer is
-           visually and verbally distinct from the SIMULATED IdentifyAI
-           facility traffic on the facility floor. */
-        var TR = { on: false, timer: null, ok: false, stale: false, lastOk: 0, items: [] };
-        var TR_URL = "https://www.wsdot.wa.gov/traffic/api/HighwayAlerts/HighwayAlertsREST.svc/GetAlertsAsJson";
+           external requests. When switched on, it loads four Washington
+           State DOT feeds and filters every result to the cluster bounding
+           box (lat 46.03 to 46.10, lon -118.38 to -118.25 — Walla Walla and
+           the US-12 corridor through it), so statewide results never reach
+           the map:
+             1. WZDx WorkZoneFeed — keyless public GeoJSON (work zones and
+                road events), fetched directly; the feed serves CORS.
+             2. Highway Alerts — WSDOT REST, via JSONP with the owner's
+                access code (registered to executive@haydenworks.us).
+             3. Highway Cameras — WSDOT REST via JSONP; cameras inside the
+                box are plotted as markers, and selecting one shows the
+                camera's own WSDOT image URL, loaded from WSDOT directly
+                (never proxied or copied).
+             4. Traffic Flow — WSDOT REST via JSONP; stations inside the
+                box with their latest published reading and its time.
+           Every reading carries its fetch time. A feed that cannot be
+           reached, or that publishes nothing inside the box, is stated in
+           words on the panel — nothing is simulated or filled in. The
+           Google street-level panel is separate: its iframe src is set
+           only when the panel is opened, and it is labeled as Google's
+           live traffic data. No live street-level feed is published for
+           E Isaacs Ave, Melrose St or W Main St, and the overlay says so
+           in words. This layer is visually and verbally distinct from the
+           SIMULATED IdentifyAI facility traffic on the facility floor. */
+        var TR_CODE = "f0cb247c-969c-4690-88ea-8f875310c628";
+        var TR_BOX = { latS: 46.03, latN: 46.10, lonW: -118.38, lonE: -118.25 };
+        var TR_API = "https://www.wsdot.wa.gov/traffic/api/";
+        var TR_WZDX_URL = "https://wzdx.wsdot.wa.gov/api/v4/WorkZoneFeed";
+        var TR = { on: false, timer: null, selCam: null,
+          f: {
+            wzdx:   { label: "WZDx work zones (keyless GeoJSON)", state: "idle", stale: false, at: 0, total: 0, items: [] },
+            alerts: { label: "WSDOT Highway Alerts", state: "idle", stale: false, at: 0, total: 0, items: [] },
+            cams:   { label: "WSDOT Highway Cameras", state: "idle", stale: false, at: 0, total: 0, items: [] },
+            flows:  { label: "WSDOT Traffic Flow", state: "idle", stale: false, at: 0, total: 0, items: [] }
+          } };
         function trProject(lat, lon) {
           /* Same projection as the pins: 101.5 px/km about Main Street. */
           return { x: 105 + (lon + 118.3527482) * 6178.5, y: 205 - (lat - 46.0617472) * 8880 };
@@ -3414,79 +3479,318 @@
         }
         function trParseDate(s) {
           if (typeof s === "number") return s;
-          var m = /\/Date\((\d+)/.exec(String(s || ""));
+          var m = /\/Date\((-?\d+)/.exec(String(s || ""));
           if (m) return parseInt(m[1], 10);
           var t = Date.parse(String(s || ""));
           return isNaN(t) ? 0 : t;
         }
+        function trInBox(lat, lon) {
+          return isFinite(lat) && isFinite(lon) && lat >= TR_BOX.latS && lat <= TR_BOX.latN && lon >= TR_BOX.lonW && lon <= TR_BOX.lonE;
+        }
+        function trStrip(s) { return String(s || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim(); }
+        var trCbN = 0;
+        function trJsonp(url, done, fail) {
+          /* WSDOT's REST services support JSONP, which is how this static
+             page calls them cross-origin. */
+          var name = "__trcb" + (++trCbN), s = document.createElement("script"), settled = false;
+          var to = setTimeout(function () { finish(null); }, 15000);
+          function finish(data) {
+            if (settled) return; settled = true;
+            clearTimeout(to);
+            try { delete window[name]; } catch (e) { window[name] = undefined; }
+            if (s.parentNode) s.parentNode.removeChild(s);
+            if (data === null || data === undefined) fail(); else done(data);
+          }
+          window[name] = function (data) { finish(data); };
+          s.onerror = function () { finish(null); };
+          s.src = url + (url.indexOf("?") >= 0 ? "&" : "?") + "callback=" + name;
+          document.head.appendChild(s);
+        }
+        function trFeedFail(key) {
+          var f = TR.f[key];
+          if (f.state === "ok") { f.stale = true; } else { f.state = "fail"; }
+          trRender();
+        }
+        function trFeedOk(key, total, items) {
+          var f = TR.f[key];
+          f.state = "ok"; f.stale = false; f.at = Date.now(); f.total = total; f.items = items;
+          trRender();
+        }
+        function trFetchWzdx() {
+          var ctrl = ("AbortController" in window) ? new AbortController() : null;
+          var to = ctrl ? setTimeout(function () { ctrl.abort(); }, 12000) : null;
+          fetch(TR_WZDX_URL, ctrl ? { signal: ctrl.signal } : {})
+            .then(function (r) { if (!r.ok) throw new Error("feed " + r.status); return r.json(); })
+            .then(function (data) {
+              if (to) clearTimeout(to);
+              var feats = (data && Array.isArray(data.features)) ? data.features : null;
+              if (!feats) throw new Error("unexpected feed shape");
+              var items = [];
+              feats.forEach(function (ft) {
+                var g = ft.geometry; if (!g || !g.coordinates) return;
+                var pt = null;
+                (function walk(c) {
+                  if (pt || !Array.isArray(c)) return;
+                  if (typeof c[0] === "number" && typeof c[1] === "number") { if (trInBox(c[1], c[0])) pt = { lat: c[1], lon: c[0] }; return; }
+                  for (var i = 0; i < c.length && !pt; i++) walk(c[i]);
+                })(g.coordinates);
+                if (!pt) return;
+                var p = ft.properties || {}, core = p.core_details || {};
+                var roads = Array.isArray(core.road_names) ? core.road_names.join(", ") : "";
+                var kind = String(core.event_type || "road event").replace(/-/g, " ");
+                items.push({ lat: pt.lat, lon: pt.lon,
+                  title: kind.charAt(0).toUpperCase() + kind.slice(1) + (roads ? " — " + roads : ""),
+                  desc: trStrip(core.description || ""),
+                  startMs: trParseDate(p.start_date), endMs: trParseDate(p.end_date) });
+              });
+              trFeedOk("wzdx", feats.length, items);
+            })
+            .catch(function () { if (to) clearTimeout(to); trFeedFail("wzdx"); });
+        }
+        function trFetchAlerts() {
+          trJsonp(TR_API + "HighwayAlerts/HighwayAlertsREST.svc/GetAlertsAsJson?AccessCode=" + TR_CODE, function (data) {
+            if (!Array.isArray(data)) { trFeedFail("alerts"); return; }
+            var items = [];
+            data.forEach(function (a) {
+              var loc = a.StartRoadwayLocation || {};
+              var lat = parseFloat(loc.Latitude), lon = parseFloat(loc.Longitude);
+              if (!trInBox(lat, lon)) return;
+              items.push({ lat: lat, lon: lon,
+                title: a.EventCategory || "WSDOT alert",
+                desc: trStrip(a.HeadlineDescription || a.EventDescription || ""),
+                road: loc.RoadName || "", mp: loc.MilePost,
+                startMs: trParseDate(a.StartTime), updMs: trParseDate(a.LastUpdatedTime) });
+            });
+            trFeedOk("alerts", data.length, items);
+          }, function () { trFeedFail("alerts"); });
+        }
+        function trFetchCams() {
+          trJsonp(TR_API + "HighwayCameras/HighwayCamerasREST.svc/GetCamerasAsJson?AccessCode=" + TR_CODE, function (data) {
+            if (!Array.isArray(data)) { trFeedFail("cams"); return; }
+            var items = [];
+            data.forEach(function (c) {
+              var loc = c.CameraLocation || {};
+              var lat = parseFloat(loc.Latitude), lon = parseFloat(loc.Longitude);
+              if (!trInBox(lat, lon)) return;
+              items.push({ id: c.CameraID, lat: lat, lon: lon,
+                title: c.Title || ("Camera " + c.CameraID),
+                url: c.ImageURL || "", active: c.IsActive !== false,
+                road: loc.RoadName || "", mp: loc.MilePost, owner: c.CameraOwner || "" });
+            });
+            /* Cameras WSDOT lists at one shared location (the airport
+               group) are fanned out a few map units so each marker can be
+               picked; the panel says so where it happens. */
+            var groups = {};
+            items.forEach(function (it) { var k = it.lat.toFixed(5) + "," + it.lon.toFixed(5); (groups[k] = groups[k] || []).push(it); });
+            Object.keys(groups).forEach(function (k) {
+              var g = groups[k];
+              g.forEach(function (it, i) {
+                it.groupSize = g.length;
+                if (g.length > 1 && i > 0) { var a = (i - 1) * 2.4; it.ox = Math.cos(a) * 13; it.oy = Math.sin(a) * 13; }
+                else { it.ox = 0; it.oy = 0; }
+              });
+            });
+            trFeedOk("cams", data.length, items);
+          }, function () { trFeedFail("cams"); });
+        }
+        function trFetchFlows() {
+          trJsonp(TR_API + "TrafficFlow/TrafficFlowREST.svc/GetTrafficFlowsAsJson?AccessCode=" + TR_CODE, function (data) {
+            if (!Array.isArray(data)) { trFeedFail("flows"); return; }
+            var items = [];
+            data.forEach(function (fl) {
+              var loc = fl.FlowStationLocation || {};
+              var lat = parseFloat(loc.Latitude), lon = parseFloat(loc.Longitude);
+              if (!trInBox(lat, lon)) return;
+              items.push({ lat: lat, lon: lon, name: fl.StationName || "Flow station",
+                road: loc.RoadName || "", dir: loc.Direction || "", mp: loc.MilePost,
+                desc: loc.Description || "", value: fl.FlowReadingValue, timeMs: trParseDate(fl.Time) });
+            });
+            trFeedOk("flows", data.length, items);
+          }, function () { trFeedFail("flows"); });
+        }
+        function trFetchAll() { trFetchWzdx(); trFetchAlerts(); trFetchCams(); trFetchFlows(); }
+        function trFeedLine(key) {
+          var f = TR.f[key];
+          if (f.state === "idle") return f.label + " — not loaded yet.";
+          if (f.state === "fail") return f.label + " — could not be reached from this page. Nothing is shown in its place.";
+          var s = f.label + " — " + (f.stale ? "stale: the last refresh failed, showing the most recent data it returned" : "live") +
+            " · fetched " + trTime(f.at) + " · " + f.items.length + " inside the cluster area of " + f.total + " published statewide.";
+          return s;
+        }
         function trRender() {
           var layer = $("trafficLayer"), panel = $("trafficPanel"), list = $("trafficList"), status = $("trafficStatus"), markers = $("trafficMarkers");
+          var camList = $("trafficCamList"), camDetail = $("trafficCamDetail"), flowEl = $("trafficFlow"), feedsEl = $("trafficFeeds");
           if (!layer || !panel) return;
           if (!TR.on) { layer.setAttribute("hidden", ""); layer.style.display = "none"; panel.hidden = true; return; }
           layer.removeAttribute("hidden"); layer.style.display = ""; panel.hidden = false;
           var NS = "http://www.w3.org/2000/svg";
           while (markers.firstChild) markers.removeChild(markers.firstChild);
+          var anyOk = false, anyFail = false, latest = 0;
+          ["wzdx", "alerts", "cams", "flows"].forEach(function (k) {
+            var f = TR.f[k];
+            if (f.state === "ok") { anyOk = true; if (f.at > latest) latest = f.at; if (f.stale) anyFail = true; }
+            else if (f.state === "fail") anyFail = true;
+          });
+          /* --- event markers: WSDOT alerts + WZDx events --- */
+          var evItems = [];
+          TR.f.alerts.items.forEach(function (it) { evItems.push({ it: it, kind: "alert" }); });
+          TR.f.wzdx.items.forEach(function (it) { evItems.push({ it: it, kind: "wz" }); });
+          evItems.forEach(function (e) {
+            var p = trProject(e.it.lat, e.it.lon);
+            var c = document.createElementNS(NS, "circle");
+            c.setAttribute("cx", p.x.toFixed(1)); c.setAttribute("cy", p.y.toFixed(1)); c.setAttribute("r", 7);
+            c.setAttribute("class", "tmark");
+            var t = document.createElementNS(NS, "title"); t.textContent = e.it.title;
+            c.appendChild(t);
+            markers.appendChild(c);
+          });
+          /* --- camera markers --- */
+          TR.f.cams.items.forEach(function (cam) {
+            var p = trProject(cam.lat, cam.lon);
+            var g = document.createElementNS(NS, "g");
+            g.setAttribute("class", "tcam" + (TR.selCam === cam.id ? " sel" : ""));
+            g.setAttribute("transform", "translate(" + (p.x + cam.ox).toFixed(1) + " " + (p.y + cam.oy).toFixed(1) + ")");
+            g.setAttribute("tabindex", "0"); g.setAttribute("role", "button");
+            g.setAttribute("aria-label", "WSDOT camera: " + cam.title);
+            var ring = document.createElementNS(NS, "circle");
+            ring.setAttribute("r", 7); ring.setAttribute("class", "cam-ring");
+            var dot = document.createElementNS(NS, "circle");
+            dot.setAttribute("r", 2.6); dot.setAttribute("class", "cam-dot");
+            var t = document.createElementNS(NS, "title"); t.textContent = "WSDOT camera — " + cam.title;
+            g.appendChild(ring); g.appendChild(dot); g.appendChild(t);
+            (function (id) {
+              g.addEventListener("click", function () { if (clusterDragMoved) return; trSelectCam(id); });
+              g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); trSelectCam(id); } });
+            })(cam.id);
+            markers.appendChild(g);
+          });
+          /* --- status line --- */
+          if (!anyOk && !anyFail) status.innerHTML = "Loading live traffic from WSDOT…";
+          else if (!anyOk) status.innerHTML = "<strong>Live traffic feeds unavailable from this page.</strong> None of the WSDOT feeds could be reached from here. Nothing is simulated in their place — per-feed detail is under Feed status below.";
+          else status.innerHTML = "Live from WSDOT. " + evItems.length + " alerts / work-zone events · " + TR.f.cams.items.length + " cameras · " + TR.f.flows.items.length + " flow stations inside the cluster area. Updated " + trTime(latest) + "." + (anyFail ? " One or more feeds could not be refreshed — see Feed status below." : "");
+          /* --- events list --- */
           list.innerHTML = "";
-          if (!TR.ok) {
-            status.innerHTML = "<strong>Live traffic feed unavailable from this page.</strong> The Washington State DOT traveler-information feed could not be reached from here — it requires an access code this page does not hold. Nothing is simulated in its place.";
-            return;
-          }
-          TR.items.forEach(function (it) {
-            var p = trProject(it.lat, it.lon);
-            if (p.x >= -20 && p.x <= 660 && p.y >= -20 && p.y <= 420) {
-              var c = document.createElementNS(NS, "circle");
-              c.setAttribute("cx", p.x.toFixed(1)); c.setAttribute("cy", p.y.toFixed(1)); c.setAttribute("r", 7);
-              c.setAttribute("class", "tmark");
-              markers.appendChild(c);
-            }
-            var li = document.createElement("li");
-            li.innerHTML = "<strong>" + esc(it.title) + "</strong>" + (it.desc ? "<br />" + esc(it.desc) : "") + '<br /><span class="tp-time">WSDOT · reported ' + esc(it.when) + "</span>";
+          evItems.forEach(function (e) {
+            var it = e.it, li = document.createElement("li");
+            var meta = e.kind === "alert"
+              ? "WSDOT highway alert" + (it.road ? " · " + esc(it.road) + (it.mp != null ? " MP " + it.mp : "") : "") + (it.startMs ? " · started " + trTime(it.startMs) : "") + (it.updMs ? " · updated " + trTime(it.updMs) : "") + " · fetched " + trTime(TR.f.alerts.at)
+              : "WZDx work zone / road event (WSDOT, keyless)" + (it.startMs ? " · " + trTime(it.startMs) : "") + (it.endMs ? " – " + trTime(it.endMs) : "") + " · fetched " + trTime(TR.f.wzdx.at);
+            li.innerHTML = "<strong>" + esc(it.title) + "</strong>" + (it.desc ? "<br />" + esc(it.desc) : "") + '<br /><span class="tp-time">' + esc(meta) + "</span>";
             list.appendChild(li);
           });
-          if (!TR.items.length) list.innerHTML = "<li>No active alerts returned for the cluster area.</li>";
-          status.innerHTML = (TR.stale
-            ? "<strong>Stale</strong> — the last refresh failed; showing the most recent data the feed returned. "
-            : "Live from WSDOT traveler information. ") +
-            "Updated " + trTime(TR.lastOk) + " · " + TR.items.length + " active alert(s) in the Walla Walla / US-12 area.";
+          if (!evItems.length) {
+            var li0 = document.createElement("li");
+            if (TR.f.alerts.state === "ok" || TR.f.wzdx.state === "ok")
+              li0.textContent = "No active alerts or work-zone events inside the cluster area right now." + ((TR.f.alerts.state === "fail" || TR.f.wzdx.state === "fail") ? " One of the two event feeds could not be reached — see Feed status." : "");
+            else if (anyFail) li0.textContent = "The alert and work-zone feeds could not be reached from this page, so no events can be shown.";
+            else li0.textContent = "Loading events…";
+            list.appendChild(li0);
+          }
+          /* --- cameras list + detail --- */
+          camList.innerHTML = "";
+          TR.f.cams.items.forEach(function (cam) {
+            var li = document.createElement("li");
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "tp-camlink";
+            b.textContent = cam.title;
+            b.addEventListener("click", function () { trSelectCam(cam.id); });
+            li.appendChild(b);
+            var m = document.createElement("span");
+            m.className = "tp-time";
+            m.innerHTML = "<br />WSDOT camera" + (cam.road ? " · " + esc(cam.road) + (cam.mp != null ? " MP " + cam.mp : "") : "") + (cam.active ? "" : " · reported inactive by WSDOT") + " · fetched " + trTime(TR.f.cams.at);
+            li.appendChild(m);
+            camList.appendChild(li);
+          });
+          if (!TR.f.cams.items.length) {
+            var lic = document.createElement("li");
+            if (TR.f.cams.state === "ok") lic.textContent = "No WSDOT cameras inside the cluster area.";
+            else if (TR.f.cams.state === "fail") lic.textContent = "The camera service could not be reached from this page.";
+            else lic.textContent = "Loading cameras…";
+            camList.appendChild(lic);
+          }
+          trRenderCamDetail(camDetail);
+          /* --- traffic flow --- */
+          if (TR.f.flows.state === "ok") {
+            if (!TR.f.flows.items.length) {
+              flowEl.innerHTML = "No traffic flow stations are published inside the cluster area. WSDOT's flow service returned " + TR.f.flows.total + " stations statewide and none fall inside the cluster box — this stretch of US-12 is not instrumented for flow readings. Fetched " + trTime(TR.f.flows.at) + ".";
+            } else {
+              flowEl.innerHTML = TR.f.flows.items.map(function (fl) {
+                return "<strong>" + esc(fl.name) + "</strong>" + (fl.road ? " · " + esc(fl.road) + (fl.dir ? " " + esc(fl.dir) : "") + (fl.mp != null ? " MP " + fl.mp : "") : "") + (fl.desc ? " · " + esc(fl.desc) : "") + "<br />Latest flow reading: <strong>" + esc(String(fl.value)) + "</strong> (value as published by WSDOT)" + (fl.timeMs ? " · reading time " + trTime(fl.timeMs) : "") + " · fetched " + trTime(TR.f.flows.at);
+              }).join("<br /><br />");
+            }
+          } else if (TR.f.flows.state === "fail") {
+            flowEl.textContent = "The WSDOT traffic flow service could not be reached from this page, so no flow readings can be shown.";
+          } else {
+            flowEl.textContent = "Loading flow stations…";
+          }
+          /* --- feed status --- */
+          feedsEl.innerHTML = "";
+          ["wzdx", "alerts", "cams", "flows"].forEach(function (k) {
+            var li = document.createElement("li");
+            li.textContent = trFeedLine(k);
+            feedsEl.appendChild(li);
+          });
         }
-        function trFetch() {
-          var ctrl = ("AbortController" in window) ? new AbortController() : null;
-          var to = ctrl ? setTimeout(function () { ctrl.abort(); }, 9000) : null;
-          fetch(TR_URL, ctrl ? { signal: ctrl.signal } : {})
-            .then(function (r) { if (!r.ok) throw new Error("feed " + r.status); return r.json(); })
-            .then(function (data) {
-              if (to) clearTimeout(to);
-              var arr = Array.isArray(data) ? data : null;
-              if (!arr) throw new Error("unexpected feed shape");
-              var items = [];
-              arr.forEach(function (a) {
-                var loc = a.StartRoadwayLocation || {};
-                var lat = parseFloat(loc.Latitude), lon = parseFloat(loc.Longitude);
-                if (isNaN(lat) || isNaN(lon)) return;
-                if (lat < 45.9 || lat > 46.3 || lon < -118.65 || lon > -117.9) return;
-                items.push({ lat: lat, lon: lon,
-                  title: a.EventCategory || "WSDOT alert",
-                  desc: a.HeadlineDescription || a.EventDescription || "",
-                  when: trTime(trParseDate(a.StartTime)) });
-              });
-              TR.items = items; TR.ok = true; TR.stale = false; TR.lastOk = Date.now();
-              trRender();
-            })
-            .catch(function () {
-              if (to) clearTimeout(to);
-              if (TR.ok) TR.stale = true;
-              trRender();
-            });
+        function trRenderCamDetail(camDetail) {
+          if (!camDetail) return;
+          camDetail.innerHTML = "";
+          if (TR.selCam === null || TR.selCam === undefined) return;
+          var cam = null;
+          TR.f.cams.items.forEach(function (c) { if (c.id === TR.selCam) cam = c; });
+          if (!cam) return;
+          var h = document.createElement("p");
+          h.style.margin = "0 0 4px";
+          h.innerHTML = "<strong>" + esc(cam.title) + "</strong>";
+          camDetail.appendChild(h);
+          if (!cam.active) {
+            var na = document.createElement("p");
+            na.style.margin = "0";
+            na.textContent = "WSDOT reports this camera inactive, so no image is shown for it.";
+            camDetail.appendChild(na);
+            return;
+          }
+          if (cam.url) {
+            var img = document.createElement("img");
+            img.src = cam.url;
+            img.alt = "Live image from the WSDOT camera: " + cam.title;
+            camDetail.appendChild(img);
+          }
+          var cap = document.createElement("p");
+          cap.className = "tp-camcap";
+          cap.innerHTML = "Image served directly by WSDOT at " + esc(cam.url) + " — not copied or proxied. Camera list fetched " + trTime(TR.f.cams.at) + "; WSDOT's camera feed publishes no per-image timestamp, so the frame shown is the image WSDOT serves at that address now." +
+            (cam.groupSize > 1 ? " WSDOT lists " + cam.groupSize + " cameras at this one location; their markers are fanned out on the map so each can be picked." : "");
+          camDetail.appendChild(cap);
+        }
+        function trSelectCam(id) {
+          TR.selCam = (TR.selCam === id) ? null : id;
+          trRender();
+          var d = $("trafficCamDetail");
+          if (d && TR.selCam !== null && d.scrollIntoView) { try { d.scrollIntoView({ block: "nearest" }); } catch (e) {} }
         }
         function trSet(on) {
           TR.on = on;
           var btn = $("trafficToggle");
           if (btn) { btn.classList.toggle("on", on); btn.setAttribute("aria-pressed", on ? "true" : "false"); }
-          if (on) { trRender(); trFetch(); TR.timer = setInterval(trFetch, 240000); }
+          if (on) { trRender(); trFetchAll(); TR.timer = setInterval(trFetchAll, 240000); }
           else { if (TR.timer) clearInterval(TR.timer); TR.timer = null; trRender(); }
         }
         $("trafficToggle").addEventListener("click", function () { trSet(!TR.on); });
         $("trafficClose").addEventListener("click", function () { trSet(false); });
+        /* Google street-level panel: the iframe has no src in the markup,
+           so Google is not contacted until this panel is first opened. */
+        (function () {
+          var gBtn = $("googleTrafficBtn"), gPanel = $("googlePanel"), gFrame = $("googleFrame"), gLoaded = false;
+          if (!gBtn || !gPanel || !gFrame) return;
+          gBtn.addEventListener("click", function () {
+            var open = gPanel.hidden;
+            gPanel.hidden = !open;
+            gBtn.setAttribute("aria-expanded", open ? "true" : "false");
+            if (open && !gLoaded) {
+              gLoaded = true;
+              gFrame.src = "https://www.google.com/maps?q=46.0655,-118.3155&z=14&layer=t&output=embed";
+            }
+          });
+        })();
 
         /* Cinematic opening move for the tour: a slow push-in on step 1. */
         var cineZoomAnim = null;
