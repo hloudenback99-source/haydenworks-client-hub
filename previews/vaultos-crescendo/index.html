@@ -274,6 +274,17 @@
       #hudPopup[hidden] { display: none; }
       #hudPopup h3 { margin: 0 0 4px; font-size: .98rem; }
       #hudPopup .hud-status { font-size: .84rem; color: var(--ink-2); margin: 5px 0 10px; }
+      #hudPopup .hud-fac { font-size: .84rem; font-weight: 600; color: var(--ink-2); margin: 0 0 6px; }
+      #hudPopup .hud-rate { font-size: .84rem; color: var(--ink-2); margin: 5px 0 0; }
+      #hudPopup .hud-rate b { font-family: "IBM Plex Mono", monospace; }
+      #hudPopup .hud-note { font-size: .72rem; color: var(--muted); margin: 8px 0 10px; line-height: 1.35; }
+      #hudPopup .hud-note[hidden], #hudPopup .hud-rate[hidden] { display: none; }
+      .hud-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; vertical-align: -1px; margin-right: 5px; }
+      .hud-swatch.st-occupied { background: var(--st-occ); }
+      .hud-swatch.st-vacant { background: var(--st-vac); }
+      .hud-swatch.st-delinquent { background: var(--st-del); }
+      .hud-swatch.st-reserved { background: var(--st-res); }
+      .hud-swatch.st-oos { background: var(--st-oos); }
       #hudPopup .hud-btns { display: flex; gap: 7px; }
 
       /* ---------- RIGHT INFO PANEL ---------- */
@@ -740,6 +751,8 @@
       <h3 id="hudName">Facility</h3>
       <div id="hudLabel"></div>
       <p class="hud-status" id="hudStatus"></p>
+      <p class="hud-rate" id="hudRate" hidden></p>
+      <p class="hud-note" id="hudNote" hidden></p>
       <div class="hud-btns">
         <button class="btn primary" id="hudViewMore" type="button">View more</button>
         <button class="btn" id="hudClose" type="button">Close</button>
@@ -2402,7 +2415,11 @@
               var mouse = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
               var ray = new THREE.Raycaster(); ray.setFromCamera(mouse, T3.camera);
               var hits = ray.intersectObjects(T3.units, false);
-              if (hits.length) selectFacility(selectedFacility, e.clientX, e.clientY);
+              if (hits.length) {
+                var ud = hits[0].object.userData || {};
+                if (ud.size && ud.state) showBlockHud(selectedFacility, ud, e.clientX, e.clientY);
+                else selectFacility(selectedFacility, e.clientX, e.clientY);
+              }
             });
             window.addEventListener("resize", size3D);
             T3.ok = true;
@@ -2500,17 +2517,85 @@
 
         /* ================= SELECTION: heads-up, then info panel ================= */
         var hudFac = null;
+        /* Block attributes the 3D model itself carries: size class (from the
+           block's geometry) and simulated state (from its color / legend key).
+           Display names match the legend exactly. */
+        var STATE_LABELS = { occupied: "Occupied", vacant: "Vacant", delinquent: "Delinquent", reserved: "Reserved", oos: "Out of service" };
+        var STATE_SWATCH = { occupied: "st-occupied", vacant: "st-vacant", delinquent: "st-delinquent", reserved: "st-reserved", oos: "st-oos" };
+        /* Attested size/rate pairs ONLY, mirroring the facility table.
+           A size class with no entry here gets NO dollar figure: the rate is
+           stated as not listed. Main Street 10×10 is the CONFLICTED pair
+           ($99 and $108, both shown, neither picked); its larger-units
+           $117–$265 range is never paired with a size. Storage Quest has no
+           attested rate at any size — UNKNOWN everywhere. */
+        var BLOCK_RATES = {
+          main: { "10×10": { conflicted: [99, 108] } },
+          eastside: { "5×10": 36, "10×10": 83 },
+          quest: {},
+          eastgate: { "5×5": 61, "10×10": 60 },
+          melrose: { "10×10": 95 },
+          millcreek: { "5×5": 63, "10×10": 82 },
+          elite: {}
+        };
+        function blockRateHTML(id, size) {
+          if (id === "quest") {
+            return 'Listed rate: <span class="unk">UNKNOWN</span> — no rate is listed for Storage Quest; no dollar figure is shown.';
+          }
+          var table = BLOCK_RATES[id] || {};
+          var entry = table[size];
+          if (entry && entry.conflicted) {
+            return "Listed rate for " + esc(size) + ": <b>$" + entry.conflicted[0] + "/mo</b> and <b>$" + entry.conflicted[1] + "/mo</b> " +
+              '<span class="chip conflicted">CONFLICTED</span> — both captures shown, neither is picked.';
+          }
+          if (typeof entry === "number") {
+            return "Listed rate for " + esc(size) + ": <b>$" + entry + "/mo</b> " + '<span class="chip public">PUBLIC</span>';
+          }
+          return "Rate not listed for " + esc(size) + " at this facility — no attested rate for this size class, so no dollar figure is shown.";
+        }
+        function positionHud(x, y) {
+          var pop = $("hudPopup");
+          pop.hidden = false;
+          var w = pop.offsetWidth || Math.min(280, window.innerWidth - 70);
+          var h = pop.offsetHeight || 190;
+          pop.style.left = Math.max(58, Math.min(x - w / 2, window.innerWidth - w - 10)) + "px";
+          pop.style.top = Math.max(64, Math.min(y - h - 18, window.innerHeight - h - 130)) + "px";
+        }
         function showHud(id, x, y) {
           hudFac = id;
           var f = FAC_INFO[id];
+          var pop = $("hudPopup");
+          pop.setAttribute("aria-label", "Facility summary");
           $("hudName").textContent = f.num + " · " + f.name;
           $("hudLabel").innerHTML = f.labelHTML;
           $("hudStatus").textContent = f.status;
+          $("hudRate").hidden = true; $("hudRate").innerHTML = "";
+          $("hudNote").hidden = true; $("hudNote").textContent = "";
+          positionHud(x, y);
+        }
+        /* Block heads-up: describes the BLOCK clicked, not the facility.
+           View more still opens the facility info panel (hudFac is the
+           facility id), so the two-level selection flow is unchanged. */
+        function showBlockHud(id, block, x, y) {
+          hudFac = id;
+          var f = FAC_INFO[id];
           var pop = $("hudPopup");
-          pop.hidden = false;
-          var w = Math.min(280, window.innerWidth - 70), h = 190;
-          pop.style.left = Math.max(58, Math.min(x - w / 2, window.innerWidth - w - 10)) + "px";
-          pop.style.top = Math.max(64, Math.min(y - h - 18, window.innerHeight - h - 130)) + "px";
+          pop.setAttribute("aria-label", "Unit block summary");
+          var stateLabel = STATE_LABELS[block.state] || block.state;
+          var swatch = STATE_SWATCH[block.state] || "st-oos";
+          $("hudName").textContent = block.size + " unit block";
+          $("hudLabel").innerHTML =
+            '<p class="hud-fac">' + f.num + " · " + esc(f.name) + "</p>" +
+            '<span class="chip sim">SIZE ' + esc(block.size) + "</span>";
+          $("hudStatus").innerHTML =
+            '<span class="hud-swatch ' + swatch + '" aria-hidden="true"></span>' + esc(stateLabel) +
+            ' <span class="chip sim">SIMULATED</span>';
+          var rate = $("hudRate");
+          rate.innerHTML = blockRateHTML(id, block.size);
+          rate.hidden = false;
+          var note = $("hudNote");
+          note.textContent = "Schematic block by size class — not a real unit and not a unit count. This facility's unit counts are UNKNOWN and no site plan exists; the block's color is a simulated state, not real unit data.";
+          note.hidden = false;
+          positionHud(x, y);
         }
         function hideHud() { $("hudPopup").hidden = true; hudFac = null; }
         function selectFacility(id, x, y) {
