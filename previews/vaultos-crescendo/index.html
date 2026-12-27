@@ -1495,8 +1495,12 @@
       body.demo-on #opRow { bottom: 172px; }
       /* In the tour the caption parks in the empty land at upper left of the
          map, clear of every pin label (its old bottom slot covered the
-         Main Street label). */
-      body.demo-on .floor-caption { top: 204px; bottom: auto; }
+         Main Street label). It is also narrowed in the tour: at its
+         natural width its right edge reached over the first letters of
+         the WALLA WALLA, WA title at the title's default position, so a
+         capture of tour step 1 could not show the title fully readable
+         even with the map itself at the exact default framing. */
+      body.demo-on .floor-caption { top: 204px; bottom: auto; max-width: 300px; }
       body.demo-on #cornerWidgets { display: none; }
       @media (max-width: 700px) {
         body.demo-on #opRow { bottom: 218px; max-height: 36dvh; }
@@ -3906,15 +3910,26 @@
                 owner: c.CameraOwner || "" });
             });
             /* Cameras WSDOT lists at one shared location (the airport
-               group) are fanned out a few map units so each marker can be
-               picked; the panel says so where it happens. */
+               group) are fanned out around that shared point so each
+               marker can be picked; the panel says so where it happens.
+               Every member of a group takes an even slot on a small
+               circle around the true position — radius 22 map units,
+               so for a group of four the neighbouring glyph centres
+               sit ≈31 units apart, clear of the 19-unit ring diameter,
+               and all four read as separate glyphs at the default
+               framing. The previous fan kept one glyph on the point
+               and the rest only 13 units out, where the rings still
+               overlapped and the fourth glyph could not be read as
+               separate (live re-check, Dec 27, 2026). The fan stays
+               centred on the location WSDOT published — no glyph is
+               moved off the airport's true position, only around it. */
             var groups = {};
             items.forEach(function (it) { var k = it.lat.toFixed(5) + "," + it.lon.toFixed(5); (groups[k] = groups[k] || []).push(it); });
             Object.keys(groups).forEach(function (k) {
               var g = groups[k];
               g.forEach(function (it, i) {
                 it.groupSize = g.length;
-                if (g.length > 1 && i > 0) { var a = (i - 1) * 2.4; it.ox = Math.cos(a) * 13; it.oy = Math.sin(a) * 13; }
+                if (g.length > 1) { var a = -Math.PI / 2 + (i * 2 * Math.PI) / g.length; it.ox = Math.cos(a) * 22; it.oy = Math.sin(a) * 22; }
                 else { it.ox = 0; it.oy = 0; }
               });
             });
@@ -4139,27 +4154,24 @@
           });
         })();
 
-        /* Cinematic opening move for the tour: a slow push-in on step 1. */
+        /* Step 1 of the tour is presented at exactly the fresh-load
+           default framing, and the map is never moved by the cinema.
+           An earlier build played a slow push-in here: it eased the
+           cluster view from the default to a displaced end state
+           (scale 1.15, pan −70/−12) over six seconds and left it there.
+           That is the defect the live re-checks kept catching (Dec 27,
+           2026): at step 1 the zoom read as restored — pins back in a
+           normal spread — while the pan sat shifted off the default,
+           and no capture of step 1 could ever match a fresh reload.
+           The cinematic feel now lives only in the tour chrome that
+           never touches the map's view state — the fade through black,
+           the caption rise, the letterbox bars, the progress bar — and
+           showing step 1 simply forces the complete default view
+           state, pan translation included, and re-renders from it. */
         var cineZoomAnim = null;
         function startCineZoom() {
           cancelCineZoom();
-          /* The push-in always starts from the forced default framing —
-             the cluster state is assigned, not read — so a viewer who
-             panned or zoomed away before starting the tour still gets
-             step 1 from the default view. */
-          CV.s = 1; CV.x = 0; CV.y = 0; applyCV();
-          var t0 = performance.now(), dur = 6000, from = { s: 1, x: 0, y: 0 };
-          var to = { s: 1.15, x: -70, y: -12 };
-          cineZoomAnim = requestAnimationFrame(function step(now) {
-            var t = Math.min(1, (now - t0) / dur);
-            var k = 1 - Math.pow(1 - t, 2);
-            CV.s = from.s + (to.s - from.s) * k;
-            CV.x = from.x + (to.x - from.x) * k;
-            CV.y = from.y + (to.y - from.y) * k;
-            applyCV();
-            if (t < 1 && demoOn) cineZoomAnim = requestAnimationFrame(step);
-            else cineZoomAnim = null;
-          });
+          clusterResetView();
         }
         function cancelCineZoom() { if (cineZoomAnim) { cancelAnimationFrame(cineZoomAnim); cineZoomAnim = null; } }
 
@@ -5173,8 +5185,9 @@
           $("demoBack").disabled = n === 0;
           $("demoNext").textContent = n === steps.length - 1 ? "Finish" : "Next →";
           Array.prototype.forEach.call(dots.children, function (d, i) { d.classList.toggle("on", i <= n); });
-          /* Step 1 plays over a slow push-in on the cluster floor; any other
-             step (or the viewer's own drag) cancels the move. */
+          /* Step 1 is shown at the forced default framing of the cluster
+             floor (see startCineZoom); any other step leaves the view
+             state alone. */
           if (n === 0) { clusterResetView(); startCineZoom(); } else cancelCineZoom();
         }
         /* Demo hygiene: the tour starts from — and leaves behind — the
@@ -5185,9 +5198,25 @@
            map panned/zoomed away and the slider at 79% and found both
            still displaced at step 1 and at the Financials step, and
            still displaced after Skip. */
+        /* The complete default cluster view state — scale AND pan
+           translation — assigned outright through the one reset path
+           (clusterResetView), exactly as a fresh page load presents
+           it, and re-rendered from that state. Tour start and tour end
+           both finish here, and the assignment is re-asserted one
+           frame later (unless the viewer is already dragging the map),
+           so nothing in tour setup or teardown that runs afterwards
+           can leave the map displaced behind it. */
+        function forceClusterDefault() {
+          clusterResetView();
+          requestAnimationFrame(function () {
+            var dragging = false;
+            try { dragging = (typeof cPointers !== "undefined") && !!Object.keys(cPointers).length; } catch (e) {}
+            if (!dragging) clusterResetView();
+          });
+        }
         function resetDemoDefaults() {
           cancelCineZoom();
-          CV.s = 1; CV.x = 0; CV.y = 0; applyCV();
+          clusterResetView();
           var s = $("occSlider");
           if (s) { s.value = "90"; finCalc(); }
           snapHome3D();
@@ -5201,14 +5230,13 @@
           showStep(0);
           /* Final word on the cluster map at tour START, mirroring the
              teardown re-assert in endDemo: after step 1 has been shown,
-             the cluster view is forced back to its defaults once more
-             and the cinematic push-in restarts from exactly that
-             framing — so a map the viewer panned/zoomed away before
-             starting the tour cannot still be displaced at step 1
-             (repeat live re-check, Dec 27, 2026: slider reset to 90%
-             but the map stayed displaced at step 1). */
-          clusterResetView();
-          startCineZoom();
+             the complete default view state — pan translation included
+             — is forced once more as the last write, so a map the
+             viewer panned/zoomed away before starting the tour sits at
+             exactly the fresh-load framing at step 1 (repeat live
+             re-check, Dec 27, 2026: slider reset to 90% and the zoom
+             restored, but the map stayed panned off its default). */
+          forceClusterDefault();
         }
         function endDemo() {
           demoOn = false;
@@ -5220,13 +5248,14 @@
           document.querySelectorAll(".demo-target").forEach(function (el) { el.classList.remove("demo-target"); });
           closePage();
           demoIdx = -1;
-          /* Final word on the cluster map: the reset is re-asserted as
-             the LAST state write of the tour teardown, after every
-             other teardown step has run, so nothing that runs during
+          /* Final word on the cluster map: the complete default view
+             state — pan translation included — is forced as the LAST
+             state write of the tour teardown, after every other
+             teardown step has run, so nothing that runs during
              teardown can leave the map displaced behind it (repeat
              live re-check, Dec 27, 2026: after Skip the slider read
-             90% but the cluster map was still panned/zoomed away). */
-          clusterResetView();
+             90% but the cluster map was still panned away). */
+          forceClusterDefault();
         }
         $("demoStart").addEventListener("click", startDemo);
         $("demoExit").addEventListener("click", endDemo);
