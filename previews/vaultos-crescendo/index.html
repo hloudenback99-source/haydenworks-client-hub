@@ -137,8 +137,13 @@
       .pin text { font-family: "IBM Plex Mono", monospace; font-weight: 700; fill: #fff; }
       .pin.excluded circle.core { fill: var(--muted); }
       .pin circle.hit { fill: transparent; stroke: none; }
-      .pin circle.selring { fill: none; stroke: var(--amber); stroke-width: 3; display: none; }
+      /* Selection is marked in place — an amber core outline plus a small
+         marker dot under the pin — never a wide ring: the east pins stand
+         ~16 units apart, so any ring around one pin would cross its
+         neighbours. The dot sits inside the selected pin's own footprint. */
+      .pin circle.selring { fill: var(--amber); stroke: var(--surface); stroke-width: 1.5; display: none; }
       .pin.selected circle.selring { display: block; }
+      .pin.selected circle.core { stroke: var(--amber); stroke-width: 3.5; }
       .pin.dim, .pin-label.dim, .pin-sub.dim { opacity: .22; }
       .street-label { font-family: "IBM Plex Sans", sans-serif; fill: var(--muted); paint-order: stroke; stroke: var(--map-land); stroke-width: 3px; stroke-linejoin: round; }
       .pin-label, .pin-sub { paint-order: stroke; stroke: var(--map-land); stroke-width: 3px; stroke-linejoin: round; }
@@ -161,10 +166,9 @@
       #trafficCamDetail img { width: 100%; display: block; border-radius: 8px; border: 1px solid var(--line); }
       #trafficCamDetail .tp-camcap { margin: 4px 0 0; font-size: .72rem; color: var(--muted); word-break: break-all; }
       .tcam { cursor: pointer; }
-      .tcam .cam-ring { fill: var(--surface); stroke: var(--teal); stroke-width: 2.5; }
-      .tcam .cam-dot { fill: var(--teal); }
-      .tcam.sel .cam-ring { stroke: var(--amber); }
-      .tcam.sel .cam-dot { fill: var(--amber); }
+      .tcam .cam-ring { fill: var(--teal); stroke: var(--surface); stroke-width: 2; }
+      .tcam .cam-glyph { fill: var(--surface); }
+      .tcam.sel .cam-ring { fill: var(--amber); }
       #trafficPanel .tp-gbtn { margin: 2px 0 8px; }
       #googlePanel iframe { width: 100%; height: 260px; border: 1px solid var(--line); border-radius: 8px; display: block; background: var(--surface-2); }
       #googlePanel .tp-gcap { margin: 6px 0 8px; font-size: .74rem; color: var(--muted); }
@@ -234,7 +238,17 @@
         padding-bottom: calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
         overflow: hidden;
       }
-      #leftRail.expanded { width: 218px; box-shadow: var(--shadow); }
+      #leftRail.expanded { width: 244px; box-shadow: var(--shadow); }
+      /* With the menu expanded the whole shell shifts right with it, so no
+         floor panel (cluster caption included) is ever clipped by the menu. */
+      body.rail-open #floorStage { left: 244px; }
+      body.rail-open #controlStrip { left: 244px; }
+      body.rail-open #opRow { left: 244px; }
+      body.rail-open .demo-bar { left: 244px; }
+      #floorStage, #controlStrip, #opRow { transition: left var(--d240) var(--ease); }
+      /* The guided-tour label is the longest in the rail: it wraps inside
+         the expanded rail instead of truncating. */
+      #demoStart .rl { white-space: normal; line-height: 1.3; }
       .rail-btn {
         display: flex; align-items: center; gap: 11px; border: none; background: transparent; color: var(--ink-2);
         border-radius: 9px; padding: 9px var(--s8); font-size: .86rem; font-weight: 600; text-align: left; white-space: nowrap; min-height: 2.5rem;
@@ -274,7 +288,7 @@
       #opAlert .dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--amber); margin-top: 5px; }
       #opAlert p { margin: 0; font-size: .8rem; line-height: 1.4; }
       #opActions { display: flex; flex-direction: column; gap: 7px; justify-content: center; background: none; border: none; box-shadow: none; padding: 0; }
-      #opDraft { flex: 1 1 300px; max-height: 148px; overflow-y: auto; }
+      #opDraft { flex: 1 1 260px; max-height: 148px; overflow-y: auto; overflow-x: hidden; }
       #opDraft .draft-mini { font-size: .82rem; }
       #opDraft .draft-mini .dm-title { font-weight: 700; display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
       #opDraft .draft-mini .dm-body {
@@ -311,7 +325,7 @@
       /* ---------- HEADS-UP POPUP ---------- */
       #hudPopup {
         animation: hudIn var(--d240) var(--ease);
-        position: fixed; z-index: 45; width: min(280px, calc(100vw - 70px));
+        position: fixed; z-index: 45; width: min(344px, calc(100vw - 70px));
         background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--s12); box-shadow: var(--shadow);
         padding: var(--s12) 14px;
       }
@@ -329,7 +343,9 @@
       .hud-swatch.st-delinquent { background: var(--st-del); }
       .hud-swatch.st-reserved { background: var(--st-res); }
       .hud-swatch.st-oos { background: var(--st-oos); }
-      #hudPopup .hud-btns { display: flex; gap: 7px; }
+      #hudPopup .hud-btns { display: flex; gap: 7px; flex-wrap: nowrap; }
+      #hudPopup .hud-btns .btn { white-space: nowrap; }
+      #hudPopup .hud-addr { font-size: .8rem; color: var(--muted); margin: 0 0 2px; }
 
       /* ---------- RIGHT INFO PANEL ---------- */
       #infoPanel {
@@ -481,6 +497,7 @@
       .offer .price { font-family: "IBM Plex Mono", monospace; font-size: 2rem; font-weight: 700; }
       .offer p { max-width: 68ch; margin: var(--s8) 0; opacity: .92; }
       .offer .next { font-weight: 700; }
+      .offer a.btn { display: inline-block; text-decoration: none; margin-top: var(--s8); }
       .offer ul { margin: 10px 0; padding-left: 20px; }
       .offer li { margin: var(--s4) 0; }
       /* data cards */
@@ -619,56 +636,56 @@
                labels live outside the group with pointer-events:none so
                they can never occlude a pin. -->
           <g class="pin" data-fac="main" tabindex="0" role="button" aria-label="Main Street Self Storage pin">
-            <circle class="hit" cx="105" cy="205" r="22" />
-            <circle class="selring" cx="105" cy="205" r="17" />
+            <circle class="hit" cx="105" cy="205" r="16" />
+            <circle class="selring" cx="105" cy="221" r="3.2" />
             <circle class="core" cx="105" cy="205" r="12" fill="var(--teal)" />
             <text x="105" y="210" text-anchor="middle" font-size="12">1</text>
           </g>
           <text class="pin-label" data-fac="main" x="128" y="170" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">Main Street</text>
           <text class="pin-sub" data-fac="main" x="128" y="156" text-anchor="middle" font-size="9" fill="var(--muted)">1010 W Main St</text>
           <g class="pin" data-fac="eastside" tabindex="0" role="button" aria-label="Eastside Mini Storage pin">
-            <circle class="hit" cx="462" cy="99" r="22" />
-            <circle class="selring" cx="462" cy="99" r="17" />
+            <circle class="hit" cx="462" cy="99" r="16" />
+            <circle class="selring" cx="462" cy="115" r="3.2" />
             <circle class="core" cx="462" cy="99" r="12" fill="var(--teal)" />
             <text x="462" y="104" text-anchor="middle" font-size="12">2</text>
           </g>
           <text class="pin-label" data-fac="eastside" x="455" y="182" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">Eastside Mini</text>
           <text class="pin-sub" data-fac="eastside" x="455" y="196" text-anchor="middle" font-size="9" fill="var(--muted)">2283 E Isaacs Ave</text>
           <g class="pin" data-fac="quest" tabindex="0" role="button" aria-label="Storage Quest pin">
-            <circle class="hit" cx="425" cy="96" r="22" />
-            <circle class="selring" cx="425" cy="96" r="17" />
+            <circle class="hit" cx="425" cy="96" r="16" />
+            <circle class="selring" cx="425" cy="112" r="3.2" />
             <circle class="core" cx="425" cy="96" r="12" fill="var(--teal)" />
             <text x="425" y="101" text-anchor="middle" font-size="12">3</text>
           </g>
           <text class="pin-label" data-fac="quest" x="400" y="140" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">Storage Quest</text>
           <text class="pin-sub" data-fac="quest" x="400" y="154" text-anchor="middle" font-size="9" fill="var(--muted)">2340 Melrose St</text>
           <g class="pin" data-fac="eastgate" tabindex="0" role="button" aria-label="Eastgate Self Storage pin">
-            <circle class="hit" cx="526" cy="89" r="22" />
-            <circle class="selring" cx="526" cy="89" r="17" />
+            <circle class="hit" cx="526" cy="89" r="16" />
+            <circle class="selring" cx="526" cy="105" r="3.2" />
             <circle class="core" cx="526" cy="89" r="12" fill="var(--teal)" />
             <text x="526" y="94" text-anchor="middle" font-size="12">4</text>
           </g>
           <text class="pin-label" data-fac="eastgate" x="552" y="182" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">Eastgate</text>
           <text class="pin-sub" data-fac="eastgate" x="552" y="196" text-anchor="middle" font-size="9" fill="var(--ink-2)">2850 E Isaacs Ave</text>
           <g class="pin" data-fac="melrose" tabindex="0" role="button" aria-label="Melrose Mini Storage pin">
-            <circle class="hit" cx="499" cy="84" r="22" />
-            <circle class="selring" cx="499" cy="84" r="17" />
+            <circle class="hit" cx="499" cy="84" r="16" />
+            <circle class="selring" cx="499" cy="100" r="3.2" />
             <circle class="core" cx="499" cy="84" r="12" fill="var(--teal)" />
             <text x="499" y="89" text-anchor="middle" font-size="12">5</text>
           </g>
           <text class="pin-label" data-fac="melrose" x="490" y="140" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">Melrose Mini</text>
           <text class="pin-sub" data-fac="melrose" x="490" y="154" text-anchor="middle" font-size="9" fill="var(--muted)">2830 Melrose St</text>
           <g class="pin" data-fac="millcreek" tabindex="0" role="button" aria-label="Mill Creek Self Storage pin">
-            <circle class="hit" cx="542" cy="85" r="22" />
-            <circle class="selring" cx="542" cy="85" r="17" />
+            <circle class="hit" cx="542" cy="85" r="16" />
+            <circle class="selring" cx="542" cy="101" r="3.2" />
             <circle class="core" cx="542" cy="85" r="12" fill="var(--teal)" />
             <text x="542" y="90" text-anchor="middle" font-size="12">6</text>
           </g>
           <text class="pin-label" data-fac="millcreek" x="634" y="140" text-anchor="end" font-size="11" font-weight="600" fill="var(--ink)">Mill Creek</text>
           <text class="pin-sub" data-fac="millcreek" x="628" y="154" text-anchor="end" font-size="9" fill="var(--ink-2)">2932 E Isaacs Ave</text>
           <g class="pin excluded" data-fac="elite" tabindex="0" role="button" aria-label="Elite Storage presence pin">
-            <circle class="hit" cx="368" cy="112" r="22" />
-            <circle class="selring" cx="368" cy="112" r="17" />
+            <circle class="hit" cx="368" cy="112" r="16" />
+            <circle class="selring" cx="368" cy="128" r="3.2" />
             <circle class="core" cx="368" cy="112" r="12" />
             <text x="368" y="117" text-anchor="middle" font-size="12">7</text>
           </g>
@@ -821,6 +838,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="3"/><path d="M5 5.5v13c0 1.7 3.1 3 7 3s7-1.3 7-3v-13"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>
         <span class="rl">Data and Sources</span>
       </button>
+      <button class="rail-btn" type="button" data-page="connections">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="8" r="2.6"/><circle cx="9" cy="18" r="2.6"/><path d="M8.3 7.1 15.5 7.8M7.1 8.5l1.1 6.9M16.8 10.4l-6.2 5.7"/></svg>
+        <span class="rl">Connections</span>
+      </button>
       <button class="rail-btn" type="button" data-page="audit">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 11h6M9 15h6"/></svg>
         <span class="rl">Systems Audit</span>
@@ -906,6 +927,7 @@
     <!-- ================= HEADS-UP POPUP (selection level 1) ================= -->
     <div id="hudPopup" hidden role="dialog" aria-label="Facility summary">
       <h3 id="hudName">Facility</h3>
+      <p class="hud-addr" id="hudAddr"></p>
       <div id="hudLabel"></div>
       <p class="hud-status" id="hudStatus"></p>
       <p class="hud-rate" id="hudRate" hidden></p>
@@ -1155,7 +1177,7 @@
               <h2>Live activity <span class="chip sim">SIMULATED</span></h2>
               <span class="fresh" id="freshBadge"><span class="fdot"></span><span id="freshText">LIVE</span></span>
             </div>
-            <p class="sub">Demo feed on a demo time scale. These events are simulated to show how the operation moves — they are not Crescendo's real activity. The attested Aug 2026 figures never change.</p>
+            <p class="sub">Simulated events, each stamped at the real current time as it occurs. These events are simulated to show how the operation moves — they are not Crescendo's real activity. The attested Aug 2026 figures never change.</p>
             <p class="sim-line">Simulated occupancy <strong id="simOcc">72.0%</strong> · Revenue collected today <strong id="simRev">$0</strong> · Units occupied <strong id="simUnits">930 / 1,291</strong> · Missed payments today <strong id="simDelinq">0</strong></p>
             <div class="feed-error" id="feedError" hidden role="alert">
               <span><strong>Feed interrupted.</strong> The simulated connection dropped — no new events are arriving. The attested figures on this floor are unaffected.</span>
@@ -1216,6 +1238,56 @@
           <div class="panel">
             <h3>How an inquiry moves</h3>
             <p class="sub">Inquiry arrives (web listing, phone, or walk-in) → the system drafts the follow-up with its priced reasoning attached → a person approves, edits, or dismisses it in Approvals. The same stream appears under the Inquiry feed tab on the Live Feed page; the system activity (gates, payments, move-ins) stays on the System feed tab.</p>
+          </div>
+        </section>
+
+        <!-- CONNECTIONS PAGE -->
+        <section class="page-sec" data-sec="connections" hidden>
+          <div class="panel" id="connDataPanel">
+            <h2>Data connections</h2>
+            <p class="sub">Every connection this twin uses, with its true state on its face: LIVE connections fetch real data when the traffic overlay is switched on; CAPTURED sources are dated captures, not live APIs, and never refresh on their own.</p>
+            <div class="acc-rows">
+              <div class="acc-row"><span class="acc-item">WSDOT Traveler Information API</span><span class="acc-status"><span class="chip public">LIVE</span></span><span class="acc-note">Registered access code; serves Highway Alerts, Highway Cameras and Traffic Flow to the traffic overlay on the cluster floor. The overlay is off by default and fetches only when switched on. <strong id="connWsdotFetch">Not fetched yet this session</strong></span></div>
+              <div class="acc-row"><span class="acc-item">WZDx work-zone feed (Washington)</span><span class="acc-status"><span class="chip public">LIVE</span></span><span class="acc-note">Keyless public GeoJSON — WSDOT's work-zone and road-event feed, read by the same traffic overlay. <strong id="connWzdxDate">Not fetched yet this session</strong></span></div>
+              <div class="acc-row"><span class="acc-item">Google Traffic</span><span class="acc-status"><span class="chip sim">EMBED</span></span><span class="acc-note">Google's live traffic, rendered by Google in the street-level panel on the cluster floor. It loads only when that panel is opened — nothing is fetched from Google before that — and it stays Google's data, never merged into the WSDOT layer.</span></div>
+              <div class="acc-row"><span class="acc-item">SpareFoot and self-storage directories</span><span class="acc-status"><span class="chip est">CAPTURED · DEC 26, 2026</span></span><span class="acc-note">Rates and market figures on this twin come from a dated capture of the operator and marketplace listings (Dec 26, 2026) — not a live API. Nothing from this source refreshes on its own.</span></div>
+              <div class="acc-row"><span class="acc-item">County and public records</span><span class="acc-status"><span class="chip est">CAPTURED · DEC 26–27, 2026</span></span><span class="acc-note">Layout evidence and listing data gathered Dec 26–27, 2026 for the accuracy pass — satellite imagery, county and public records. A dated capture, not a live connection.</span></div>
+            </div>
+          </div>
+          <div class="panel" id="connSecurityPanel">
+            <h2>Security connection</h2>
+            <p class="sub">The security-vision connection, labeled as it is in this demo: simulated, on its face.</p>
+            <div class="acc-rows">
+              <div class="acc-row"><span class="acc-item">HW IdentifyAI</span><span class="acc-status"><span class="chip sim">SIMULATED</span></span><span class="acc-note"><strong>SIMULATED in this demo.</strong> HW IdentifyAI is HaydenWorks' security-vision layer: cameras, gates, doors, locks, people and vehicles. In a real deployment it connects to the per-facility camera and sensor network feeding the Security &amp; traffic panels on each facility floor. Here, the camera tiles, door events and on-site counts are its simulated output — not a live feed from any Crescendo site.</span></div>
+            </div>
+          </div>
+          <div class="panel" id="connInquiryPanel">
+            <h2>Inquiry channels and response</h2>
+            <p class="sub">The channels a deployment monitors for new inquiries. Every channel is labeled SIMULATED in this demo: inquiries here arrive only through the demo's simulated feed and its Simulate an inquiry control.</p>
+            <div class="acc-rows">
+              <div class="acc-row"><span class="acc-item">Website inquiry form</span><span class="acc-status"><span class="chip sim">SIMULATED</span></span><span class="acc-note">Inquiries sent from the operator's own website form. SIMULATED in this demo.</span></div>
+              <div class="acc-row"><span class="acc-item">SpareFoot</span><span class="acc-status"><span class="chip sim">SIMULATED</span></span><span class="acc-note">Inquiries arriving through the SpareFoot marketplace listing. SIMULATED in this demo.</span></div>
+              <div class="acc-row"><span class="acc-item">Storage directories</span><span class="acc-status"><span class="chip sim">SIMULATED</span></span><span class="acc-note">Inquiries arriving through self-storage directory listings. SIMULATED in this demo.</span></div>
+              <div class="acc-row"><span class="acc-item">Google Business profile</span><span class="acc-status"><span class="chip sim">SIMULATED</span></span><span class="acc-note">Inquiries and messages arriving through the facilities' Google Business profiles. SIMULATED in this demo.</span></div>
+              <div class="acc-row"><span class="acc-item">Phone</span><span class="acc-status"><span class="chip sim">SIMULATED</span></span><span class="acc-note">Inquiries that start as a phone call to a facility. SIMULATED in this demo.</span></div>
+              <div class="acc-row"><span class="acc-item">Email</span><span class="acc-status"><span class="chip sim">SIMULATED</span></span><span class="acc-note">Inquiries that arrive by email. SIMULATED in this demo.</span></div>
+              <div class="acc-row"><span class="acc-item">Inquiries in this demo</span><span class="acc-status"><span class="chip sim">SIMULATED</span></span><span class="acc-note"><strong id="connInqState">No inquiries yet this session</strong> This is the same live state shown on the Inquiries page and under the Inquiry feed tab — one count, read from the app itself.</span></div>
+            </div>
+          </div>
+          <div class="panel" id="connResponsePanel">
+            <h2>How a reply goes out</h2>
+            <p class="sub">The response path, in the order the app actually works it.</p>
+            <div class="acc-rows">
+              <div class="acc-row"><span class="acc-item">1 · The inquiry lands</span><span class="acc-status"><span class="chip sim">INQUIRY FEED</span></span><span class="acc-note">A new inquiry appears in the INQUIRY tab of Live Feed, and on the Inquiries page.</span></div>
+              <div class="acc-row"><span class="acc-item">2 · A draft reply is written</span><span class="acc-status"><span class="chip draft">DRAFT_ONLY</span></span><span class="acc-note">The system drafts the follow-up with its priced reasoning attached. A draft is all it ever is at this point.</span></div>
+              <div class="acc-row"><span class="acc-item">3 · The draft waits in Approvals</span><span class="acc-status"><span class="chip draft">APPROVALS</span></span><span class="acc-note">Current state, read from Approvals itself: <strong id="connDraftState">No draft waiting</strong></span></div>
+              <div class="acc-row"><span class="acc-item">4 · A human approves it</span><span class="acc-status"><span class="chip draft">HUMAN GATE</span></span><span class="acc-note">A person approves, edits, or dismisses the exact draft. Nothing moves before this step.</span></div>
+              <div class="acc-row"><span class="acc-item">5 · The reply goes out</span><span class="acc-status"><span class="chip sim">SAME CHANNEL</span></span><span class="acc-note">The approved reply is sent back on the same channel the inquiry came in on.</span></div>
+            </div>
+            <div class="alertbox" role="note" style="margin:14px 0 0;">
+              <span class="dot" aria-hidden="true"></span>
+              <p><strong>Standing rule:</strong> nothing is ever sent without a human approving the exact draft first.</p>
+            </div>
           </div>
         </section>
 
@@ -1345,6 +1417,7 @@
               <li>Automations ship draft-only, human-approved, exactly as demonstrated here.</li>
             </ul>
             <p class="next">Next step: book the audit conversation. Bring one month of rent roll — the model does the rest.</p>
+            <p><a class="btn primary" href="https://calendly.com/d/cxxh-9bw-ccm/haydenworks-free-consultation" target="_blank" rel="noopener">Book the audit conversation</a></p>
           </div>
         </section>
       </div>
@@ -1468,11 +1541,17 @@
         -webkit-touch-callout: none;
       }
       /* ---------- security & traffic panel (facility floor) ---------- */
+      /* Security & traffic lives in the right column, under the layer
+         toggles — clear of the floor description text at bottom-left at
+         every height. It sizes to its content and scrolls internally
+         rather than ever clipping a line at its bottom edge. */
       #secPanel {
-        position: absolute; left: var(--s12); top: 252px; z-index: 6; width: min(318px, calc(100vw - 76px));
+        position: absolute; right: var(--s12); top: 218px; z-index: 6; width: min(318px, calc(100vw - 76px));
+        max-height: calc(100% - 218px - 168px); display: flex; flex-direction: column;
         background: var(--glass); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: var(--s12);
         box-shadow: var(--shadow); padding: 10px 12px; font-size: .78rem; color: var(--ink-2);
       }
+      #secPanel .sec-body { overflow-y: auto; min-height: 0; }
       .sec-head { display: flex; align-items: center; gap: 7px; font-size: .86rem; color: var(--ink); }
       .sec-toggle { margin-left: auto; border: none; background: var(--surface-2); color: var(--ink); width: 1.7rem; height: 1.7rem; border-radius: 999px; font-weight: 700; line-height: 1; }
       .sec-line { margin: 8px 0 6px; line-height: 1.45; }
@@ -1543,9 +1622,26 @@
       .demo-hint { font-size: .74rem; color: var(--muted); }
       body.cine #controlStrip, body.cine #leftRail { transition: opacity 500ms var(--ease); }
       @media (max-width: 1000px) { .acc-row { grid-template-columns: 1fr; gap: 3px; } }
+      /* Short desktop viewport (e.g. 1600×725): the shell compacts so the
+         whole app fits — footer operation row fully on screen in one row,
+         floating controls clear of it, nothing clipped at the edges and
+         no vertical overflow of the shell. */
+      @media (max-height: 780px) and (min-width: 701px) {
+        #opRow { gap: 8px; padding-top: 8px; }
+        .op-widget { padding: 7px 11px; }
+        .op-widget .v { font-size: 1.02rem; }
+        #opLeak .v { font-size: 1.3rem; }
+        .op-widget .s { font-size: .7rem; line-height: 1.3; }
+        #opDraft { max-height: 116px; }
+        #cornerWidgets { bottom: 118px; }
+        .floor-caption { bottom: 138px; }
+        #facilityFloor .floor-caption { bottom: 166px; }
+        #secPanel { max-height: calc(100% - 218px - 148px); }
+        #trafficPanel { max-height: 62%; }
+      }
       @media (max-width: 700px) {
         .cluster-controls { top: 96px; }
-        #secPanel { top: 372px; bottom: auto; font-size: .74rem; }
+        #secPanel { top: 372px; bottom: auto; left: var(--s12); right: auto; max-height: none; font-size: .74rem; }
         #facilityFloor .floor-caption { top: 424px; }
         .cam { height: 44px; }
         .fin-out { grid-template-columns: 1fr 1fr; }
@@ -2693,9 +2789,10 @@
         });
 
         /* ================= LEFT RAIL + PAGES ================= */
-        var PAGE_TITLES = { facilities: "Facilities", leak: "Financials", feed: "Live Feed", inquiries: "Inquiries", approvals: "Approvals", data: "Data and Sources", audit: "Systems Audit" };
+        var PAGE_TITLES = { facilities: "Facilities", leak: "Financials", feed: "Live Feed", inquiries: "Inquiries", approvals: "Approvals", data: "Data and Sources", connections: "Connections", audit: "Systems Audit" };
         $("railToggle").addEventListener("click", function () {
           var rail = $("leftRail"), open = rail.classList.toggle("expanded");
+          document.body.classList.toggle("rail-open", open);
           this.setAttribute("aria-expanded", open ? "true" : "false");
         });
         var pageSkelTimer = null;
@@ -2703,6 +2800,7 @@
           $("pageOverlay").hidden = false;
           document.querySelectorAll(".page-sec").forEach(function (s) { s.hidden = true; });
           $("pageTitle").textContent = PAGE_TITLES[name] || name;
+          if (name === "connections") renderConnections();
           $("pageOverlay").scrollTop = 0;
           var skel = $("pageSkeleton");
           skel.hidden = false;
@@ -2767,15 +2865,12 @@
         function pickFrom(rnd, arr) { return arr[Math.floor(rnd() * arr.length)]; }
         /* Simulated unit history log entries, by state. Dates are demo
            dressing on a simulated record — the panel labels the whole log
-           SIMULATED, and no entry is presented as a real event. The three
-           units the Security & traffic door log seeds at boot (A-04, B-19,
-           C-07) carry that log's own entries verbatim, so the per-unit log
-           and the facility door log never disagree. */
-        var DOOR_SEED_TEXT = {
-          "A-04": { t: "9:21 AM", x: "Door opened, closed after 6 min" },
-          "B-19": { t: "9:14 AM", x: "Door open 1 h 12 min — flagged: open too long" },
-          "C-07": { t: "9:02 AM", x: "Door opened — tenant on site" }
-        };
+           SIMULATED, and no entry is presented as a real event. The door
+           entries the Security & traffic panel seeds for a facility are
+           applied to that facility's own blocks by applyDoorSeeds (per
+           facility, from the blocks actually built on that floor), so a
+           floor's door log and its units' history logs never disagree
+           and never borrow another facility's units. */
         function unitHistory(st, door, tenant, rnd, uid, vacantSince) {
           var H = [];
           if (st === "occupied" || st === "delinquent") {
@@ -2796,10 +2891,7 @@
             H.push({ t: "Dec 08, 2026", x: "Flagged out of service — door track repair noted" });
             H.push({ t: "Dec 16, 2026", x: "Door sensor check — opened and closed by staff during inspection" });
           }
-          var seed = uid ? DOOR_SEED_TEXT[uid] : null;
-          if (seed) {
-            H.push({ t: "Today · " + seed.t, x: seed.x });
-          } else if (door === "open") {
+          if (door === "open") {
             H.push({ t: "Today", x: "Door opened — still open, inside the normal window" });
           } else if (door === "long") {
             H.push({ t: "Today", x: "Door open past the alert threshold — flagged on the Security & traffic panel" });
@@ -2838,6 +2930,11 @@
         var STATE_COLORS = { occupied: 0x16725b, vacant: 0xdbac49, delinquent: 0xa82d24, reserved: 0x2b55ca, oos: 0x8796a5 };
         var T3 = { ok: false, renderer: null, scene: null, camera: null, controls: null, group: null, units: [], mats: {}, doorMats: {}, edgeMat: null, downX: 0, downY: 0, layers: { units: true, site: true, labels: true }, gUnits: null, gSite: null, gLabels: null, tween: null, fpsAcc: 0, fpsN: 0, fpsLast: 0, fpsDropped: false };
         var CAM_HOME = { x: 30, y: 28, z: 36, tx: 0, ty: 0, tz: 1 };
+        /* Per-facility home framing, computed from each layout's bounds in
+           buildFacilityFloor so the WHOLE site — Mill Creek's south row
+           included — sits inside the frame at the default angle. */
+        T3.camHome = null;
+        T3.selectedBlock = null; /* { ud, pos } — set on unit-block tap */
         function flyTo(px, py, pz, tx, ty, tz, dur) {
           if (!T3.ok || !T3.camera || !T3.controls) return;
           T3.tween = { t0: performance.now(), dur: dur || 600,
@@ -2854,13 +2951,27 @@
           T3.camera.lookAt(T3.controls.target);
           if (t >= 1) { T3.tween = null; T3.controls.enabled = true; T3.controls.update(); }
         }
+        function homeView() { return T3.camHome || CAM_HOME; }
         function reset3DView() {
           if (!T3.ok) return;
-          flyTo(CAM_HOME.x, CAM_HOME.y, CAM_HOME.z, CAM_HOME.tx, CAM_HOME.ty, CAM_HOME.tz, 600);
+          var h = homeView();
+          flyTo(h.x, h.y, h.z, h.tx, h.ty, h.tz, 600);
         }
+        /* Locate: with a unit selected it flies to that unit; with nothing
+           selected it restores the facility's default framing. It must
+           never read as dead after an orbit drag, so a stuck disabled
+           controls state (a tween interrupted by a floor switch) is
+           cleared before the flight starts. */
         function locateView() {
           if (!T3.ok) return;
-          flyTo(13, 9, 24, -8, 1.2, 8, 600);
+          if (T3.controls && !T3.tween) T3.controls.enabled = true;
+          var b = T3.selectedBlock;
+          if (b && b.pos) {
+            flyTo(b.pos.x + 10, 9.5, b.pos.z + 13, b.pos.x, 1.2, b.pos.z, 700);
+          } else {
+            var h = homeView();
+            flyTo(h.x, h.y, h.z, h.tx, h.ty, h.tz, 700);
+          }
         }
         function size3D() {
           if (!T3.ok) return;
@@ -2907,7 +3018,10 @@
               T3.controls.enableDamping = true; T3.controls.dampingFactor = 0.08;
               T3.controls.maxPolarAngle = Math.PI * 0.49;
               T3.controls.minDistance = 12; T3.controls.maxDistance = 95;
-              if (T3.controls.listenToKeyEvents) T3.controls.listenToKeyEvents(window); /* arrow keys pan */
+              /* No listenToKeyEvents: OrbitControls' window-level arrow-key
+                 handler preventDefaults arrow keys everywhere, which killed
+                 keyboard control of the Financials slider after pointer
+                 use. Orbiting stays pointer-driven. */
             }
             /* Tap (not drag) on a unit block feeds the two-level selection. */
             var dom = T3.renderer.domElement;
@@ -2920,7 +3034,12 @@
               var hits = ray.intersectObjects(T3.units, false);
               if (hits.length) {
                 var ud = hits[0].object.userData || {};
-                if (ud.size && ud.state) { hideHud(); openUnitPanel(selectedFacility, ud); }
+                if (ud.size && ud.state) {
+                  var wp = new THREE.Vector3();
+                  hits[0].object.getWorldPosition(wp);
+                  T3.selectedBlock = { ud: ud, pos: wp };
+                  hideHud(); openUnitPanel(selectedFacility, ud);
+                }
                 else selectFacility(selectedFacility, e.clientX, e.clientY);
               }
             });
@@ -3045,7 +3164,7 @@
               { cx: -17, cz: -3, axis: "z", len: 23, face: 1, roof: ROOF.pale },
               { cx: -8, cz: -3, axis: "z", len: 23, face: -1, roof: ROOF.pale },
               { cx: 1, cz: -3, axis: "z", len: 23, face: -1, roof: ROOF.pale },
-              { cx: -8, cz: -18.5, axis: "x", len: 32, face: 1, roof: ROOF.lightgrey }
+              { cx: -8, cz: -18.5, axis: "x", len: 32, face: 1, roof: ROOF.lightgrey, tag: "STREET BUILDING" }
             ],
             aisles: [ { cx: -8, cz: -15.3, w: 34, d: 2.2 }, { cx: -12.5, cz: -3, w: 3.6, d: 21 }, { cx: -3.5, cz: -3, w: 3.6, d: 21 } ],
             planes: [ { x: 0, z: 15.5, w: 64, d: 12, c: ROOF.grass } ]
@@ -3079,12 +3198,31 @@
           T3.scene.add(T3.group);
           var g = T3.group;
           var lay = LAYOUTS[id] || LAYOUTS.main;
-          var gSite = new THREE.Group(), gUnits = new THREE.Group(), gLabels = new THREE.Group();
-          g.add(gSite); g.add(gUnits); g.add(gLabels);
+          T3.selectedBlock = null;
+          /* Home framing from this layout's own bounds: centre the camera
+             target on the site and pull back far enough that every
+             building — Mill Creek's south row included — is in frame at
+             the default angle. */
+          (function () {
+            var minX = 99, maxX = -99, minZ = 99, maxZ = -99;
+            function ext(x, z) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (z < minZ) minZ = z; if (z > maxZ) maxZ = z; }
+            lay.buildings.forEach(function (b) {
+              if (b.axis === "x") { ext(b.cx - b.len / 2 - 2, b.cz - 5); ext(b.cx + b.len / 2 + 2, b.cz + 5); }
+              else { ext(b.cx - 5, b.cz - b.len / 2 - 2); ext(b.cx + 5, b.cz + b.len / 2 + 2); }
+            });
+            (lay.planes || []).forEach(function (p) { ext(p.x - p.w / 2, p.z - p.d / 2); ext(p.x + p.w / 2, p.z + p.d / 2); });
+            var off = lay.office || { x: -24, z: 16.5 }; ext(off.x, off.z);
+            var mx = (minX + maxX) / 2, mz = (minZ + maxZ) / 2;
+            var r = Math.max(maxX - minX, maxZ - minZ) / 2;
+            var d = Math.max(46, Math.min(84, r * 2.35));
+            T3.camHome = { x: mx + d * 0.55, y: d * 0.52, z: mz + d * 0.65, tx: mx, ty: 0, tz: mz };
+          })();
+          var gSite = new THREE.Group(), gUnits = new THREE.Group(), gLabels = new THREE.Group(), gBase = new THREE.Group();
+          g.add(gBase); g.add(gSite); g.add(gUnits); g.add(gLabels);
           T3.gSite = gSite; T3.gUnits = gUnits; T3.gLabels = gLabels;
           T3.layerGroups = { units: [gUnits], site: [gSite], labels: [gLabels] };
           var groundMat = new THREE.MeshStandardMaterial({ color: 0x9fadb9, roughness: 1, metalness: 0 });
-          var aisleMat = new THREE.MeshStandardMaterial({ color: 0xd9dfe5, roughness: 1, metalness: 0 });
+          var aisleMat = new THREE.MeshStandardMaterial({ color: 0x707f8e, roughness: 1, metalness: 0 });
           var markMat = new THREE.MeshStandardMaterial({ color: 0xf2f5f7, roughness: 1, metalness: 0 });
           var wallMat = new THREE.MeshStandardMaterial({ color: 0x7e93a5, roughness: 0.95, metalness: 0 });
           /* Layout parent groups: Main Street's buildings run NE–SW, so
@@ -3101,13 +3239,13 @@
             var shape = new THREE.Shape();
             shape.moveTo(-29, 16); shape.lineTo(29, 10); shape.lineTo(29, -10); shape.lineTo(-29, -16); shape.closePath();
             var wedge = new THREE.Mesh(new THREE.ShapeGeometry(shape), groundMat);
-            wedge.rotation.x = -Math.PI / 2; wedge.position.y = -0.02; wedge.receiveShadow = true; rSite.add(wedge);
+            wedge.rotation.x = -Math.PI / 2; wedge.position.y = -0.02; wedge.receiveShadow = true; rotG.add(wedge);
           } else {
             var ground = new THREE.Mesh(new THREE.PlaneGeometry(64, 44), groundMat);
-            ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; ground.receiveShadow = true; gSite.add(ground);
+            ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; ground.receiveShadow = true; gBase.add(ground);
             /* perimeter low cut-away walls */
             [[64, 1.1, 0.5, 0, 0.55, -21.5], [64, 1.1, 0.5, 0, 0.55, 21.5], [0.5, 1.1, 44, -31.5, 0.55, 0], [0.5, 1.1, 44, 31.5, 0.55, 0]].forEach(function (s) {
-              var wm = box(s[0], s[1], s[2], wallMat, s[3], s[4], s[5], gSite); wm.castShadow = true; wm.receiveShadow = true;
+              var wm = box(s[0], s[1], s[2], wallMat, s[3], s[4], s[5], gBase); wm.castShadow = true; wm.receiveShadow = true;
             });
           }
           /* office & gate: SCHEMATIC placement at every site — their true
@@ -3115,12 +3253,16 @@
           var officeMat = new THREE.MeshStandardMaterial({ color: 0x5a6d7f, roughness: 0.9, metalness: 0.02 });
           var amberMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.8, metalness: 0.02 });
           var offPos = lay.office || { x: -24, z: 16.5 };
-          var office = box(9, 3.2, 6.5, officeMat, offPos.x, 1.6, offPos.z, gSite); office.castShadow = true; office.receiveShadow = true;
-          var orf = box(9.7, 0.45, 7.2, amberMat, offPos.x, 3.42, offPos.z, gSite); orf.castShadow = true;
+          var office = box(9, 3.2, 6.5, officeMat, offPos.x, 1.6, offPos.z, gBase); office.castShadow = true; office.receiveShadow = true;
+          var orf = box(9.7, 0.45, 7.2, amberMat, offPos.x, 3.42, offPos.z, gBase); orf.castShadow = true;
           var gt = lay.gate || { x1: 6, x2: 16, z: 21.2 };
-          var gp1 = box(0.7, 3.4, 0.7, wallMat, gt.x1, 1.7, gt.z, gSite); gp1.castShadow = true;
-          var gp2 = box(0.7, 3.4, 0.7, wallMat, gt.x2, 1.7, gt.z, gSite); gp2.castShadow = true;
-          var gbar = box(Math.abs(gt.x2 - gt.x1) + 0.7, 0.55, 0.55, amberMat, (gt.x1 + gt.x2) / 2, 3.1, gt.z, gSite); gbar.castShadow = true;
+          var gp1 = box(0.7, 3.4, 0.7, wallMat, gt.x1, 1.7, gt.z, gBase); gp1.castShadow = true;
+          var gp2 = box(0.7, 3.4, 0.7, wallMat, gt.x2, 1.7, gt.z, gBase); gp2.castShadow = true;
+          var gbar = box(Math.abs(gt.x2 - gt.x1) + 0.7, 0.55, 0.55, amberMat, (gt.x1 + gt.x2) / 2, 3.1, gt.z, gBase); gbar.castShadow = true;
+          /* Gate apron: part of the Aisles & site layer — it shows and
+             hides with the toggle, like the lanes and striping. */
+          var apron = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(gt.x2 - gt.x1) + 7, 5.5), aisleMat);
+          apron.rotation.x = -Math.PI / 2; apron.position.set((gt.x1 + gt.x2) / 2, 0.012, gt.z); apron.receiveShadow = true; gSite.add(apron);
           /* labels: canvas sprites in their own layer */
           function makeLabel(text) {
             var cv = document.createElement("canvas"); cv.height = 64; cv.width = Math.max(256, Math.ceil(text.length * 19.5));
@@ -3128,8 +3270,11 @@
             cx.fillStyle = "rgba(19,26,33,0.82)"; cx.fillRect(0, 0, cv.width, 64);
             cx.font = "700 30px 'IBM Plex Sans', sans-serif"; cx.fillStyle = "#ffffff"; cx.textAlign = "center"; cx.textBaseline = "middle";
             cx.fillText(text, cv.width / 2, 34);
-            var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
+            /* depthTest off + high render order: a label is never hidden
+               behind a unit block, on any floor. */
+            var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, depthTest: false }));
             sp.scale.set(7 * cv.width / 256, 1.75, 1);
+            sp.renderOrder = 10;
             return sp;
           }
           var lo = makeLabel("OFFICE"); lo.position.set(offPos.x, 5.6, offPos.z); gLabels.add(lo);
@@ -3147,6 +3292,17 @@
             p.rotation.x = -Math.PI / 2; p.position.set(a.cx, 0.01, a.cz); p.receiveShadow = true; siteP.add(p);
             if (a.w >= a.d) { [-1, 1].forEach(function (s) { var m = new THREE.Mesh(new THREE.PlaneGeometry(a.w, 0.14), markMat); m.rotation.x = -Math.PI / 2; m.position.set(a.cx, 0.02, a.cz + s * (a.d / 2 - 0.25)); siteP.add(m); }); }
             else { [-1, 1].forEach(function (s) { var m = new THREE.Mesh(new THREE.PlaneGeometry(0.14, a.d), markMat); m.rotation.x = -Math.PI / 2; m.position.set(a.cx + s * (a.w / 2 - 0.25), 0.02, a.cz); siteP.add(m); }); }
+            /* Dashed centre line, so a drive lane reads as a lane at a
+               glance — and its disappearance with the Aisles & site
+               toggle is unmissable. */
+            var horiz = a.w >= a.d, total = horiz ? a.w : a.d, n = Math.max(2, Math.floor(total / 3.4));
+            for (var di = 0; di < n; di++) {
+              var off = -total / 2 + (di + 0.5) * (total / n);
+              var dash = horiz ? new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.16), markMat) : new THREE.Mesh(new THREE.PlaneGeometry(0.16, 1.7), markMat);
+              dash.rotation.x = -Math.PI / 2;
+              dash.position.set(horiz ? a.cx + off : a.cx, 0.021, horiz ? a.cz : a.cz + off);
+              siteP.add(dash);
+            }
           }
           (lay.aisles || []).forEach(addAisle);
           /* Main Street open yard: scattered vehicles on gravel */
@@ -3180,9 +3336,29 @@
           lay.buildings.forEach(function (b, bi) {
             var rowLetter = "ABCDEFGH".charAt(bi);
             var lr = makeLabel("ROW " + rowLetter);
-            if (b.axis === "x") lr.position.set(b.cx - b.len / 2 + 2, 3.9, b.cz + b.face * 4.9);
-            else lr.position.set(b.cx + b.face * 4.9, 3.9, b.cz - b.len / 2 + 2);
+            /* The label sits at the END of its own row, on the row's own
+               axis line — never in the aisle between two rows, where the
+               label beside a row could belong to the row next door (the
+               Main Street Row B / Row C mismatch). The block a visitor
+               taps in the row under a ROW C label is a Row C block, and
+               its panel says Row C, on every floor. */
+            /* The label goes at whichever end of the row is farther from
+               the office, so a row label never collides with the OFFICE
+               label (Eastgate's Row D sits beside its office). */
+            if (b.axis === "x") {
+              var endW = b.cx - b.len / 2 - 4.6, endE = b.cx + b.len / 2 + 4.6;
+              lr.position.set(Math.abs(endW - offPos.x) >= Math.abs(endE - offPos.x) ? endW : endE, 4.3, b.cz);
+            } else {
+              var endN = b.cz - b.len / 2 - 4.6, endS = b.cz + b.len / 2 + 4.6;
+              lr.position.set(b.cx, 4.3, Math.abs(endN - offPos.z) >= Math.abs(endS - offPos.z) ? endN : endS);
+            }
             labelsP.add(lr);
+            if (b.tag) {
+              var lt = makeLabel(b.tag);
+              if (b.axis === "x") lt.position.set(b.cx, 4.8, b.cz - 4.4);
+              else lt.position.set(b.cx + 4.4, 4.8, b.cz);
+              labelsP.add(lt);
+            }
             /* building slab in its satellite roof character, with an
                optional contrasting cap section at the north end */
             var slab;
@@ -3213,12 +3389,6 @@
               var dr = rnd();
               var door = dr < 0.8 ? "closed" : (dr < 0.92 ? "open" : "long");
               var doorMin = door === "open" ? 4 + Math.floor(rnd() * 20) : (door === "long" ? 65 + Math.floor(rnd() * 80) : 0);
-              /* The Security & traffic door log seeds three named units at
-                 boot; force those blocks to the door state the log reports
-                 so the facility log and the per-unit log agree. */
-              if (uid === "A-04") { if (st !== "occupied" && st !== "delinquent") { st = "occupied"; unit.material = T3.mats[st]; } door = "closed"; doorMin = 0; }
-              if (uid === "C-07") { if (st !== "occupied" && st !== "delinquent") { st = "occupied"; unit.material = T3.mats[st]; } door = "open"; doorMin = 19; }
-              if (uid === "B-19") { door = "long"; doorMin = 72; }
               var tenant = null;
               if (st === "occupied" || st === "delinquent") {
                 var sp = pickFrom(rnd, SAMPLE_PROFILES);
@@ -3254,6 +3424,10 @@
           ["units", "site", "labels"].forEach(function (k) {
             T3.layerGroups[k].forEach(function (gr) { gr.visible = T3.layers[k]; });
           });
+          /* Cache this floor's real unit IDs for the live door tick, and
+             (re)apply this facility's own door-log seeds to its blocks. */
+          facUnitUids[id] = T3.units.map(function (u) { return u.userData.uid; });
+          if (typeof applyDoorSeeds === "function") applyDoorSeeds(id);
           reset3DView(); size3D();
         }
 
@@ -3464,7 +3638,7 @@
         var TR_WZDX_URL = "https://wzdx.wsdot.wa.gov/api/v4/WorkZoneFeed";
         var TR = { on: false, timer: null, selCam: null,
           f: {
-            wzdx:   { label: "WZDx work zones (keyless GeoJSON)", state: "idle", stale: false, at: 0, total: 0, items: [] },
+            wzdx:   { label: "WZDx work zones (keyless GeoJSON)", state: "idle", stale: false, at: 0, total: 0, items: [], feedMs: 0 },
             alerts: { label: "WSDOT Highway Alerts", state: "idle", stale: false, at: 0, total: 0, items: [] },
             cams:   { label: "WSDOT Highway Cameras", state: "idle", stale: false, at: 0, total: 0, items: [] },
             flows:  { label: "WSDOT Traffic Flow", state: "idle", stale: false, at: 0, total: 0, items: [] }
@@ -3525,6 +3699,11 @@
               if (to) clearTimeout(to);
               var feats = (data && Array.isArray(data.features)) ? data.features : null;
               if (!feats) throw new Error("unexpected feed shape");
+              /* The feed dates itself in feed_info.update_date — kept on
+                 the module state so the Connections page can show the
+                 feed's own date instead of a remembered one. */
+              var fi = (data.feed_info || data.road_event_feed_info) || {};
+              TR.f.wzdx.feedMs = trParseDate(fi.update_date);
               var items = [];
               feats.forEach(function (ft) {
                 var g = ft.geometry; if (!g || !g.coordinates) return;
@@ -3621,7 +3800,18 @@
           var layer = $("trafficLayer"), panel = $("trafficPanel"), list = $("trafficList"), status = $("trafficStatus"), markers = $("trafficMarkers");
           var camList = $("trafficCamList"), camDetail = $("trafficCamDetail"), flowEl = $("trafficFlow"), feedsEl = $("trafficFeeds");
           if (!layer || !panel) return;
-          if (!TR.on) { layer.setAttribute("hidden", ""); layer.style.display = "none"; panel.hidden = true; return; }
+          renderConnections();
+          if (!TR.on) {
+            /* OFF means off: every marker node — camera markers and their
+               buttons included — is removed from the document entirely,
+               not merely hidden, so nothing of the overlay remains in
+               the accessibility tree. */
+            while (markers.firstChild) markers.removeChild(markers.firstChild);
+            TR.selCam = null;
+            if (camDetail) camDetail.innerHTML = "";
+            layer.setAttribute("hidden", ""); layer.style.display = "none"; panel.hidden = true;
+            return;
+          }
           layer.removeAttribute("hidden"); layer.style.display = ""; panel.hidden = false;
           var NS = "http://www.w3.org/2000/svg";
           while (markers.firstChild) markers.removeChild(markers.firstChild);
@@ -3653,11 +3843,16 @@
             g.setAttribute("tabindex", "0"); g.setAttribute("role", "button");
             g.setAttribute("aria-label", "WSDOT camera: " + cam.title);
             var ring = document.createElementNS(NS, "circle");
-            ring.setAttribute("r", 7); ring.setAttribute("class", "cam-ring");
-            var dot = document.createElementNS(NS, "circle");
-            dot.setAttribute("r", 2.6); dot.setAttribute("class", "cam-dot");
+            ring.setAttribute("r", 8); ring.setAttribute("class", "cam-ring");
+            /* A distinct camera glyph — body, top bump and lens — drawn
+               in the marker, so a camera reads as a camera on the map at
+               any zoom, not as another pin or a plain dot. */
+            var glyph = document.createElementNS(NS, "path");
+            glyph.setAttribute("class", "cam-glyph");
+            glyph.setAttribute("d", "M -4.6 -1.2 L -2.2 -1.2 L -1.2 -3 L 1.6 -3 L 2.6 -1.2 L 4.6 -1.2 Q 5.4 -1.2 5.4 -0.4 L 5.4 3.4 Q 5.4 4.2 4.6 4.2 L -4.6 4.2 Q -5.4 4.2 -5.4 3.4 L -5.4 -0.4 Q -5.4 -1.2 -4.6 -1.2 Z M 0.2 -0.6 A 2 2 0 1 0 0.2 3.4 A 2 2 0 1 0 0.2 -0.6 Z");
+            glyph.setAttribute("fill-rule", "evenodd");
             var t = document.createElementNS(NS, "title"); t.textContent = "WSDOT camera — " + cam.title;
-            g.appendChild(ring); g.appendChild(dot); g.appendChild(t);
+            g.appendChild(ring); g.appendChild(glyph); g.appendChild(t);
             (function (id) {
               g.addEventListener("click", function () { if (clusterDragMoved) return; trSelectCam(id); });
               g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); trSelectCam(id); } });
@@ -3851,7 +4046,7 @@
         function positionHud(x, y) {
           var pop = $("hudPopup");
           pop.hidden = false;
-          var w = pop.offsetWidth || Math.min(280, window.innerWidth - 70);
+          var w = pop.offsetWidth || Math.min(344, window.innerWidth - 70);
           var h = pop.offsetHeight || 190;
           pop.style.left = Math.max(58, Math.min(x - w / 2, window.innerWidth - w - 10)) + "px";
           pop.style.top = Math.max(64, Math.min(y - h - 18, window.innerHeight - h - 130)) + "px";
@@ -3863,6 +4058,7 @@
           var pop = $("hudPopup");
           pop.setAttribute("aria-label", "Facility summary");
           $("hudName").textContent = f.num + " · " + f.name;
+          $("hudAddr").textContent = f.addr;
           $("hudLabel").innerHTML = f.labelHTML;
           $("hudStatus").textContent = f.status;
           $("hudRate").hidden = true; $("hudRate").innerHTML = "";
@@ -3891,6 +4087,7 @@
           var stateLabel = STATE_LABELS[block.state] || block.state;
           var swatch = STATE_SWATCH[block.state] || "st-oos";
           $("hudName").textContent = "Unit " + (block.uid || "") + " · " + block.size;
+          $("hudAddr").textContent = f.addr;
           $("hudLabel").innerHTML =
             '<p class="hud-fac">' + f.num + " · " + esc(f.name) + "</p>" +
             '<span class="chip sim">SIZE ' + esc(block.size) + "</span>";
@@ -3949,6 +4146,7 @@
         function closeUnitPanel() {
           $("unitPanel").classList.remove("open");
           $("unitPanel").setAttribute("aria-hidden", "true");
+          T3.selectedBlock = null;
           if (!$("infoPanel").classList.contains("open")) document.body.classList.remove("info-open");
         }
         $("unitClose").addEventListener("click", closeUnitPanel);
@@ -3975,17 +4173,16 @@
           } else {
             profileHTML = "<dt>Customer profile</dt><dd>No tenant — unit is " + esc(stateLabel.toLowerCase()) + ".</dd>";
           }
-          /* Merge this unit's entries from the live door log — the same
-             entries the Security & traffic panel shows — into its history,
-             skipping the boot seeds already baked into the generated log. */
+          /* Merge this unit's entries from THIS facility's door log — the
+             same entries the Security & traffic panel on this floor
+             shows — into its history. Seed entries are already written
+             into the generated log by applyDoorSeeds, so only live tick
+             events are merged here. */
           var hist = (block.hist || []).slice();
-          if (typeof doorEvents !== "undefined") {
-            doorEvents.slice().reverse().forEach(function (d) {
-              var prefix = "Unit " + block.uid + " ";
-              if (d.text.indexOf(prefix) !== 0) return;
-              var seed = DOOR_SEED_TEXT[block.uid];
-              if (seed && d.t === seed.t) return;
-              hist.push({ t: "Today · " + d.t, x: d.text.slice(prefix.length).charAt(0).toUpperCase() + d.text.slice(prefix.length + 1) });
+          if (typeof doorEventsByFac !== "undefined") {
+            (doorEventsByFac[fid] || []).slice().reverse().forEach(function (d) {
+              if (d.uid !== block.uid || d.seed) return;
+              hist.push({ t: "Today · " + d.t, x: d.act.charAt(0).toUpperCase() + d.act.slice(1) });
             });
           }
           var histHTML = hist.map(function (h) {
@@ -4049,7 +4246,7 @@
           if (id !== "elite") {
             $("ipFloor").addEventListener("click", function () { closeInfo(); setFloor("facility"); locateView(); });
             $("ipInquiry").addEventListener("click", function () {
-              closeInfo(); state.clockMin += 3; fireInquiryScenario(FAC_SCENARIO[id]);
+              closeInfo(); state.clockMin += 3; fireInquiryScenario(FAC_SCENARIO[id], true);
               flashDraft();
             });
           }
@@ -4078,7 +4275,7 @@
           if (floorMode === "cluster") {
             $("opOccK").textContent = "Cluster occupancy · simulated";
             renderStats(false);
-            $("opOccS").innerHTML = state.occupied.toLocaleString("en-US") + " / 1,291 units · Simulated tick, demo only. Attested figure, kept separate: <strong>72% physical at acquisition, Aug 20, 2026</strong> <span class='chip public'>PUBLIC · HIGH</span>";
+            $("opOccS").innerHTML = occFooterHTML();
             $("opLeakK").textContent = "Priced leak · gap to 90%";
             $("opLeakV").textContent = "$226,645 / yr";
             $("opLeakS").innerHTML = "≈ $18,900/mo · ≈ 232 units at $81.41 market avg rent <span class='chip est'>EST.</span>";
@@ -4102,12 +4299,12 @@
            and Main Street's only single-size rate (10×10) is CONFLICTED, so
            both carry rates:null and print no amount. */
         var FACS = [
-          { name: "Mill Creek Self Storage", short: "Mill Creek", rates: { "5×5": 63, "10×10": 82 }, rateStatus: null },
-          { name: "Eastgate Self Storage", short: "Eastgate", rates: { "5×5": 61, "10×10": 60 }, rateStatus: null },
-          { name: "Eastside Mini Storage", short: "Eastside Mini", rates: { "5×10": 36, "10×10": 83 }, rateStatus: null },
-          { name: "Melrose Mini Storage", short: "Melrose Mini", rates: { "10×10": 95 }, rateStatus: null },
-          { name: "Storage Quest Self Storage", short: "Storage Quest", rates: null, rateStatus: "UNKNOWN" },
-          { name: "Main Street Self Storage", short: "Main Street", rates: null, rateStatus: "CONFLICTED" }
+          { id: "millcreek", name: "Mill Creek Self Storage", short: "Mill Creek", rates: { "5×5": 63, "10×10": 82 }, rateStatus: null },
+          { id: "eastgate", name: "Eastgate Self Storage", short: "Eastgate", rates: { "5×5": 61, "10×10": 60 }, rateStatus: null },
+          { id: "eastside", name: "Eastside Mini Storage", short: "Eastside Mini", rates: { "5×10": 36, "10×10": 83 }, rateStatus: null },
+          { id: "melrose", name: "Melrose Mini Storage", short: "Melrose Mini", rates: { "10×10": 95 }, rateStatus: null },
+          { id: "quest", name: "Storage Quest Self Storage", short: "Storage Quest", rates: null, rateStatus: "UNKNOWN" },
+          { id: "main", name: "Main Street Self Storage", short: "Main Street", rates: null, rateStatus: "CONFLICTED" }
         ];
         function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
         function pricedOption(f) {
@@ -4120,12 +4317,30 @@
           if (!f.rates) return null;
           return pick(Object.keys(f.rates));
         }
-        function clock() {
-          var h = Math.floor(state.clockMin / 60), m = state.clockMin % 60;
+        /* Simulated timestamps are anchored to real time: every stamp is
+           the actual current time at the moment the event fires — never
+           in the future — and a monotonic guard keeps the stream in
+           chronological order (newest first wherever it renders). Seed /
+           backfill entries are stamped in the recent past via clockAgo. */
+        var lastStampMs = 0;
+        function stampMs() { var n = Date.now(); if (n < lastStampMs) n = lastStampMs; lastStampMs = n; return n; }
+        function fmtClock(ms) {
+          var d = new Date(ms), h = d.getHours(), m = d.getMinutes();
           var ap = h >= 12 ? "PM" : "AM"; var hh = h % 12; if (hh === 0) hh = 12;
           return hh + ":" + (m < 10 ? "0" : "") + m + " " + ap;
         }
+        function clock() { return fmtClock(stampMs()); }
+        function clockAgo(mins) { return fmtClock(Date.now() - mins * 60000); }
         function tick(el) { if (!el) return; el.classList.remove("tick"); void el.offsetWidth; el.classList.add("tick"); }
+        /* ONE occupied count, everywhere: state.occupied is the single
+           value (930 at boot — 72% of 1,291), and this one function paints
+           it onto every surface in the same tick — the Live Feed sim line,
+           the footer occupancy widget (percent AND count) — so the
+           surfaces can never disagree. The Financials model derives its
+           base from the same value in finCalc. */
+        function occFooterHTML() {
+          return state.occupied.toLocaleString("en-US") + " / 1,291 units · Simulated tick, demo only. Attested figure, kept separate: <strong>72% physical at acquisition, Aug 20, 2026</strong> <span class='chip public'>PUBLIC · HIGH</span>";
+        }
         function renderStats(changed) {
           var occ = (state.occupied / TOTAL * 100);
           var o = $("simOcc"); o.textContent = occ.toFixed(1) + "%"; if (changed) tick(o);
@@ -4134,6 +4349,7 @@
           $("simDelinq").textContent = state.delinq;
           if (floorMode === "cluster") {
             var ov = $("opOccV"); ov.textContent = occ.toFixed(1) + "%"; if (changed) tick(ov);
+            $("opOccS").innerHTML = occFooterHTML();
           }
         }
         function addFeed(tagClass, tagLabel, html) {
@@ -4154,11 +4370,21 @@
            too long) rendered on the facility floor's security panel and
            mirrored into the system feed. Every value is simulated. */
         var people = { staff: 3, cust: 5 };
-        var doorEvents = [];
+        /* Door activity is scoped PER FACILITY: each facility floor's
+           Security & traffic log holds only that facility's own events,
+           naming that facility and units that actually exist on that
+           floor. Seeds are chosen from the blocks built on the floor
+           itself (applyDoorSeeds, called at the end of every floor
+           build), and the same entries are written into those units'
+           history logs, so the panel and the unit panels agree. */
+        var doorEventsByFac = {};
+        var doorSeedsByFac = {};
+        var facUnitUids = {};
         var DOOR_UNITS = ["A-04", "B-11", "C-07", "D-02", "B-19", "A-16", "C-13", "D-09"];
         function renderDoorLog() {
           var ul = $("doorLog"); if (!ul) return;
-          ul.innerHTML = doorEvents.length ? doorEvents.map(function (d) {
+          var evs = doorEventsByFac[selectedFacility] || [];
+          ul.innerHTML = evs.length ? evs.map(function (d) {
             return '<li' + (d.warn ? ' class="warn"' : "") + '><span class="t">' + esc(d.t) + "</span><span>" + esc(d.text) + "</span></li>";
           }).join("") : '<li><span class="t">—</span><span>No door events yet this session.</span></li>';
           var p = $("secPeople"), s = $("secStaff"), c = $("secCust");
@@ -4166,17 +4392,58 @@
           if (s) s.textContent = people.staff;
           if (c) c.textContent = people.cust;
         }
-        function pushDoorEvent(text, warn) {
-          doorEvents.unshift({ t: clock(), text: text, warn: !!warn });
-          if (doorEvents.length > 4) doorEvents.pop();
-          renderDoorLog();
+        function pushDoorEvent(facId, uid, act, warn) {
+          var f = FAC_INFO[facId]; if (!f || !uid) return;
+          var list = doorEventsByFac[facId] || (doorEventsByFac[facId] = []);
+          list.unshift({ t: clock(), uid: uid, act: act, text: "Unit " + uid + " " + act + " · " + f.name, warn: !!warn, seed: false });
+          if (list.length > 6) list.pop();
+          if (facId === selectedFacility) renderDoorLog();
         }
-        function seedDoorEvents() {
-          doorEvents = [
-            { t: "9:02 AM", text: "Unit C-07 opened — tenant on site", warn: false },
-            { t: "9:14 AM", text: "Unit B-19 open 1 h 12 min — flagged: open too long", warn: true },
-            { t: "9:21 AM", text: "Unit A-04 opened, closed after 6 min", warn: false }
-          ];
+        function applyDoorSeeds(facId) {
+          if (!T3.units || !T3.units.length) { renderDoorLog(); return; }
+          var units = T3.units.map(function (u) { return u.userData; });
+          function firstOf(pred, skip) {
+            for (var i = 0; i < units.length; i++) { if (pred(units[i]) && (!skip || skip.indexOf(units[i]) === -1)) return units[i]; }
+            return null;
+          }
+          var used = [];
+          var longU = firstOf(function (u) { return u.door === "long"; }, used);
+          if (!longU) {
+            longU = firstOf(function (u) { return u.state === "occupied" || u.state === "delinquent"; }, used);
+            if (longU) { longU.door = "long"; longU.doorMin = 72; }
+          }
+          if (longU) used.push(longU);
+          var openU = firstOf(function (u) { return u.door === "open"; }, used);
+          if (!openU) {
+            openU = firstOf(function (u) { return (u.state === "occupied" || u.state === "delinquent") && u.door === "closed"; }, used);
+            if (openU) { openU.door = "open"; openU.doorMin = 19; }
+          }
+          if (openU) used.push(openU);
+          var closedU = firstOf(function (u) { return u.door === "closed" && (u.state === "occupied" || u.state === "delinquent"); }, used)
+            || firstOf(function (u) { return u.door === "closed"; }, used);
+          if (!doorSeedsByFac[facId]) {
+            var f = FAC_INFO[facId];
+            var defs = [];
+            if (closedU) defs.push({ mins: 16, uid: closedU.uid, act: "opened, closed after 6 min", hx: "Door opened, closed after 6 min", warn: false });
+            if (longU) defs.push({ mins: 9, uid: longU.uid, act: "open 1 h 12 min — flagged: open too long", hx: "Door open 1 h 12 min — flagged: open too long", warn: true });
+            if (openU) defs.push({ mins: 3, uid: openU.uid, act: "opened — tenant on site", hx: "Door opened — tenant on site", warn: false });
+            defs.sort(function (a, b) { return a.mins - b.mins; }); /* newest first */
+            doorSeedsByFac[facId] = defs.map(function (e) {
+              return { t: clockAgo(e.mins), uid: e.uid, act: e.act, hx: e.hx, text: "Unit " + e.uid + " " + e.act + " · " + f.name, warn: e.warn, seed: true };
+            });
+            doorEventsByFac[facId] = doorSeedsByFac[facId].slice();
+          }
+          /* Write the seed entries into the matching units' own history
+             logs (fresh block objects are built on every floor visit, so
+             this runs on every build): the open-too-long unit in the
+             panel is the same unit whose panel history flags it. */
+          (doorSeedsByFac[facId] || []).forEach(function (e) {
+            var u = null;
+            for (var i = 0; i < units.length; i++) if (units[i].uid === e.uid) { u = units[i]; break; }
+            if (!u) return;
+            u.hist = (u.hist || []).filter(function (h) { return h.t.indexOf("Today") !== 0; });
+            u.hist.push({ t: "Today · " + e.t, x: e.hx });
+          });
           renderDoorLog();
         }
         $("secToggle").addEventListener("click", function () {
@@ -4228,6 +4495,7 @@
           rb.classList.toggle("show", inquiryLog.length > 0);
           if (!inquiryLog.length) {
             ul.innerHTML = '<li class="inq-empty">No inquiries yet this session. Use Simulate an inquiry above — it arrives here, posts to the Inquiry feed, and its follow-up draft waits in Approvals.</li>';
+            renderConnections();
             return;
           }
           ul.innerHTML = inquiryLog.map(function (e) {
@@ -4235,6 +4503,7 @@
               (e.s.priced ? ", listed " + esc(e.s.rate) : " — listed rate not shown (" + e.s.rateStatus + ")") +
               '<br /><span class="inq-status">' + esc(e.status) + "</span></div></li>";
           }).join("");
+          renderConnections();
         }
         function setInquiryStatus(s, status) {
           for (var i = 0; i < inquiryLog.length; i++) {
@@ -4242,7 +4511,7 @@
           }
           renderInquiries();
         }
-        function fireInquiryScenario(s) {
+        function fireInquiryScenario(s, explicit) {
           if (s.priced) {
             addInquiryFeed("<strong>New inquiry</strong> via " + s.via + " — " + s.size + " at " + s.fac + ", listed " + s.rate + ".");
           } else {
@@ -4250,12 +4519,12 @@
           }
           inquiryLog.unshift({ time: clock(), s: s, status: "New — follow-up draft created (DRAFT_ONLY), waiting in Approvals" });
           renderInquiries();
-          buildDraft(s);
+          buildDraft(s, !!explicit);
           return s;
         }
-        function fireInquiry() {
+        function fireInquiry(explicit) {
           var s = inquiryScenarios[inquiryIdx % inquiryScenarios.length]; inquiryIdx++;
-          return fireInquiryScenario(s);
+          return fireInquiryScenario(s, explicit);
         }
 
         function randomEvent() {
@@ -4297,17 +4566,25 @@
             }
             renderStats(false); tick($("simRev"));
           } else if (roll < 0.96) {
-            var du = pick(DOOR_UNITS);
+            /* Door events are scoped to a facility and to units that
+               exist on its floor: on a facility floor the event belongs
+               to the floor being viewed; from the cluster floor it
+               belongs to the event's own facility — and it only enters
+               that facility's panel log when the unit is one of that
+               floor's real blocks. */
+            var dfac = (floorMode === "facility") ? (FACS.filter(function (x) { return x.id === selectedFacility; })[0] || f) : f;
+            var uids = facUnitUids[dfac.id] || [];
+            var du = uids.length ? pick(uids) : pick(DOOR_UNITS);
             var droll = Math.random();
             if (droll < 0.45) {
-              pushDoorEvent("Unit " + du + " opened at " + f.short, false);
-              addFeed("door", "DOOR", "<strong>Unit door opened</strong> — Unit " + du + " at " + f.name + " (door sensor, simulated).");
+              if (uids.length) pushDoorEvent(dfac.id, du, "opened — tenant on site", false);
+              addFeed("door", "DOOR", "<strong>Unit door opened</strong> — Unit " + du + " at " + dfac.name + " (door sensor, simulated).");
             } else if (droll < 0.8) {
-              pushDoorEvent("Unit " + du + " opened, closed after " + (3 + Math.floor(Math.random() * 14)) + " min", false);
-              addFeed("door", "DOOR", "<strong>Unit door closed</strong> — Unit " + du + " at " + f.name + ", visit complete (door sensor, simulated).");
+              if (uids.length) pushDoorEvent(dfac.id, du, "opened, closed after " + (3 + Math.floor(Math.random() * 14)) + " min", false);
+              addFeed("door", "DOOR", "<strong>Unit door closed</strong> — Unit " + du + " at " + dfac.name + ", visit complete (door sensor, simulated).");
             } else {
-              pushDoorEvent("Unit " + du + " open past 1 h — flagged: open too long", true);
-              addFeed("door", "DOOR", "<strong>Door open too long</strong> — Unit " + du + " at " + f.name + " has been open over an hour; flagged for a staff check (simulated).");
+              if (uids.length) pushDoorEvent(dfac.id, du, "open past 1 h — flagged: open too long", true);
+              addFeed("door", "DOOR", "<strong>Door open too long</strong> — Unit " + du + " at " + dfac.name + " has been open over an hour; flagged for a staff check (simulated).");
             }
           } else {
             state.delinq++;
@@ -4373,7 +4650,7 @@
           setTimeout(function () { randomEvent(); }, 1500);
           schedule(); setFresh();
         });
-        function onInquiryButton() { state.clockMin += 3; fireInquiry(); flashDraft(); }
+        function onInquiryButton() { state.clockMin += 3; fireInquiry(true); flashDraft(); }
         $("inquiryBtn").addEventListener("click", onInquiryButton);
         $("inquiryBtn2").addEventListener("click", onInquiryButton);
         $("inquiryBtn3").addEventListener("click", onInquiryButton);
@@ -4402,7 +4679,11 @@
           var slider = $("occSlider"); if (!slider) return;
           var occ = parseInt(slider.value, 10);
           var gained = Math.round(TOTAL * (occ - 72) / 100);
-          var units = 930 + gained;
+          /* The model's base is the single live occupied value (930 at
+             boot), so the Financials surface and the feed/footer counts
+             share one source. The gain — and the $226,645 headline at
+             90% — depends only on the slider's distance from 72%. */
+          var units = state.occupied + gained;
           var rent = Math.round(units * 81.41 * 12);
           var gain = Math.round(gained * 81.41 * 12);
           var noi = Math.round(gain * 0.85);
@@ -4415,6 +4696,25 @@
           $("finVal").textContent = "≈ " + money(val);
         }
         $("occSlider").addEventListener("input", finCalc);
+        /* Keyboard control must survive pointer use: after a drag the
+           slider keeps focus, and ArrowLeft / ArrowRight are handled
+           explicitly (step, recalc, keep focus) so repeated presses —
+           five or more each way — all land. The handler owns the keys
+           while the slider is the target, so nothing else (the 3D
+           controls, the tour stepper) can steal or swallow them. */
+        (function () {
+          var slider = $("occSlider"); if (!slider) return;
+          slider.addEventListener("pointerup", function () { slider.focus(); });
+          slider.addEventListener("change", function () { slider.focus(); });
+          slider.addEventListener("keydown", function (e) {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            e.preventDefault(); e.stopPropagation();
+            var v = parseInt(slider.value, 10) + (e.key === "ArrowRight" ? 1 : -1);
+            slider.value = Math.max(parseInt(slider.min, 10), Math.min(parseInt(slider.max, 10), v));
+            finCalc();
+            slider.focus();
+          });
+        })();
 
         /* ============ DRAFT AUTOMATION (DRAFT_ONLY) with state locking ============ */
         var draft = { active: false, status: "none", scenario: null, text: "", queue: [] };
@@ -4429,11 +4729,24 @@
           }
           return "Hi — thanks for asking about a unit at " + s.fac + ". Its listed rate is not published in the sources this model uses, so no rate is quoted here. Tell me what you're storing and I'll point you at the right size and confirm the current listed rate before anything is held.\n— Walla Walla Self Storage";
         }
-        function buildDraft(s) {
+        function buildDraft(s, immediate) {
           if (draftPending()) {
             /* Never silently keep the first draft: queue the new inquiry and say so. */
             draft.queue.push(s);
             setInquiryStatus(s, "Queued — another draft is pending ahead of it in Approvals");
+            renderDraft();
+            return false;
+          }
+          if (!immediate) {
+            /* A background (simulated-tick) inquiry QUEUES instead of
+               becoming a waiting draft on its own. Drafts are created by
+               a person asking for one — the Simulate button, a facility
+               inquiry button, the guided tour — or by promoting the
+               queue. That is what lets a decided Approvals page stay
+               decided: badge at 0, footer cleared, empty state rendered,
+               until a person deliberately starts the next draft. */
+            draft.queue.push(s);
+            setInquiryStatus(s, "Queued — becomes a follow-up draft when you draft it from Approvals");
             renderDraft();
             return false;
           }
@@ -4450,7 +4763,8 @@
         function queueNoteText() {
           var n = draft.queue.length;
           if (!n) return "";
-          return n + (n === 1 ? " more inquiry" : " more inquiries") + " arrived while a draft is pending — queued behind it. The pending draft below is unchanged; each queued inquiry gets its own draft once this one is decided.";
+          if (draftPending()) return n + (n === 1 ? " more inquiry" : " more inquiries") + " arrived while a draft is pending — queued behind it. The pending draft below is unchanged; each queued inquiry gets its own draft when you ask for it.";
+          return n + (n === 1 ? " inquiry is" : " inquiries are") + " queued. Nothing becomes a draft on its own — draft the next one when you're ready, and it gets its own Approve, Edit, or Dismiss.";
         }
         function stateLineHTML() {
           if (draft.status === "approved") return '<p class="draft-state ok">✓ Approved in this demo. Nothing was sent — in the live system this draft would now wait at the sending gate for release.</p>';
@@ -4466,13 +4780,16 @@
           var s = draft.scenario;
           var terminal = draft.status === "approved" || draft.status === "dismissed";
           var dis = terminal ? " disabled" : "";
-          var queueHTML = draft.queue.length ? '<p class="queue-note">' + esc(queueNoteText()) + "</p>" : "";
+          /* No queue banner inside the card: the queue note lives once,
+             as the standalone banner on the Approvals page
+             (queueNoteFull). It used to render here as well — and the
+             card renders into two slots — so the same text appeared two
+             and three times on the page. */
           return '<div class="draft-card">' +
             '<h3>Lead follow-up draft <span class="chip draft">DRAFT_ONLY</span> <span class="chip sim">SIMULATED INQUIRY</span></h3>' +
             '<p class="draft-why">Inquiry: ' + esc(s.size) + " at " + esc(s.fac) + " via " + esc(s.via) + (s.priced ? ", listed " + esc(s.rate) : " — listed rate not shown (" + s.rateStatus + ")") + ".</p>" +
             '<div class="draft-body">' + esc(draft.text) + "</div>" +
             '<p class="draft-why"><strong>Priced reasoning:</strong> this unit at market average rent is worth <strong>$977/yr</strong> ($81.41 × 12). The cluster needs ≈ 232 move-ins to reach 90% — an inquiry answered inside the hour is the cheapest occupancy there is, and an unanswered one is lead decay the audit will measure.</p>' +
-            queueHTML +
             '<div class="draft-edit-slot"></div>' +
             '<div class="draft-actions">' +
             '<button class="btn approve" type="button" data-daction="approve"' + dis + ">Approve</button>" +
@@ -4487,16 +4804,18 @@
           var badge = $("railDraftBadge");
           badge.classList.toggle("show", draftPending());
           var qn = $("queueNoteFull");
-          if (draft.queue.length && draftPending()) { qn.hidden = false; qn.textContent = queueNoteText(); }
+          if (draft.queue.length) { qn.hidden = false; qn.textContent = queueNoteText(); }
           else { qn.hidden = true; qn.textContent = ""; }
           var waiting = draftPending() ? 1 : 0;
           var counts = waiting + " waiting · " + draft.queue.length + " queued";
           if (!draft.active) {
-            slot.innerHTML = '<p class="draft-empty" id="draftEmpty">No draft waiting. When a simulated inquiry arrives, the follow-up draft lands here for a person to approve, edit, or dismiss.</p>';
-            if (inqSlot) inqSlot.innerHTML = '<p class="draft-empty">No draft waiting. When a simulated inquiry arrives, its follow-up draft appears here and on the Approvals page.</p>';
+            var nextBtn = draft.queue.length ? '<div class="dm-actions"><button class="btn" type="button" data-daction="next">Draft the next queued inquiry</button></div>' : "";
+            slot.innerHTML = '<p class="draft-empty" id="draftEmpty">No draft waiting. Simulated inquiries queue below as they arrive; a follow-up draft is created only when you ask for one — then it waits here for a person to approve, edit, or dismiss.</p>' + nextBtn;
+            if (inqSlot) inqSlot.innerHTML = '<p class="draft-empty">No draft waiting. Simulated inquiries queue as they arrive; draft the next one here or on the Approvals page.</p>' + nextBtn;
             mini.innerHTML = '<p class="draft-status-line">No draft waiting.</p>' +
               '<p class="draft-counts">' + counts + '</p>' +
               '<div class="dm-actions"><button class="btn" type="button" data-daction="review">Open Approvals</button></div>';
+            renderConnections();
             return;
           }
           var card = draftCardHTML();
@@ -4516,6 +4835,7 @@
             '<p class="draft-counts">' + counts + '</p>' +
             '<div class="dm-actions"><button class="btn" type="button" data-daction="review">Review in Approvals</button></div>';
           editOpen = false;
+          renderConnections();
         }
         function pushHistory(action, detail) {
           var ul = $("draftHistory");
@@ -4524,33 +4844,43 @@
           li.textContent = clock() + " — " + action + ": " + detail + " (demo only — nothing sent)";
           ul.insertBefore(li, ul.firstChild);
         }
-        function processQueue() {
-          if (!draft.queue.length) return;
+        /* Queued inquiries become drafts only when a person asks: nothing
+           auto-promotes after a decision, so the cleared state — badge 0,
+           footer cleared, empty state — persists until someone drafts
+           the next one. */
+        function promoteNextDraft() {
+          if (draftPending() || !draft.queue.length) return;
           var next = draft.queue.shift();
-          setTimeout(function () {
-            draft.active = true; draft.status = "pending"; draft.scenario = next; draft.text = draftBodyFor(next);
-            editOpen = false;
-            renderDraft();
-            setInquiryStatus(next, "Follow-up draft created from the queue (DRAFT_ONLY), waiting in Approvals");
-            addInquiryFeed("<strong>Queued inquiry drafted</strong> — the next inquiry in line (" + next.fac + ") now has its follow-up draft waiting for approval.");
-          }, 500);
+          draft.active = true; draft.status = "pending"; draft.scenario = next; draft.text = draftBodyFor(next);
+          editOpen = false;
+          renderDraft();
+          setInquiryStatus(next, "Follow-up draft created from the queue (DRAFT_ONLY), waiting in Approvals");
+          addInquiryFeed("<strong>Queued inquiry drafted</strong> — the next inquiry in line (" + next.fac + ") now has its follow-up draft waiting for approval.");
+        }
+        /* A decided draft is DONE: it leaves Awaiting approval at once —
+           card, buttons and all — the badge and counts fall to zero, the
+           footer slot clears to its empty state, and the decision stays
+           behind in Draft history. Queued inquiries stay queued until a
+           person drafts the next one (promoteNextDraft). */
+        function clearActiveDraft() {
+          draft.active = false; draft.status = "none"; draft.scenario = null; draft.text = "";
+          editOpen = false;
+          renderDraft();
         }
         function approveDraft() {
           if (!draftPending()) return; /* idempotent: repeat clicks change nothing */
-          draft.status = "approved"; editOpen = false;
-          setInquiryStatus(draft.scenario, "Draft approved in this demo — nothing was sent");
-          pushHistory("Approved", "lead follow-up for " + draft.scenario.fac);
+          var sc = draft.scenario;
+          setInquiryStatus(sc, "Draft approved in this demo — nothing was sent");
+          pushHistory("Approved", "lead follow-up for " + sc.fac);
           addFeed("payment", "DRAFT", "<strong>Draft approved</strong> by reviewer (demo — nothing sent).");
-          renderDraft();
-          processQueue();
+          clearActiveDraft();
         }
         function dismissDraft() {
           if (!draftPending()) return;
-          draft.status = "dismissed"; editOpen = false;
-          setInquiryStatus(draft.scenario, "Draft dismissed — nothing was sent");
-          pushHistory("Dismissed", "lead follow-up for " + draft.scenario.fac);
-          renderDraft();
-          processQueue();
+          var sc = draft.scenario;
+          setInquiryStatus(sc, "Draft dismissed — nothing was sent");
+          pushHistory("Dismissed", "lead follow-up for " + sc.fac);
+          clearActiveDraft();
         }
         function openEdit(btn) {
           if (!draftPending() || editOpen) return;
@@ -4578,8 +4908,49 @@
           if (a === "approve") approveDraft();
           else if (a === "dismiss") dismissDraft();
           else if (a === "edit") openEdit(b);
+          else if (a === "next") promoteNextDraft();
           else if (a === "review") openPage("approvals");
         });
+
+        /* ============ CONNECTIONS PAGE (live state, read from the app) ============
+           Every dynamic value on the Connections page is read from the
+           state that owns it — the traffic module (TR), the inquiry log
+           and the draft state — never from a second hard-coded copy, so
+           the page cannot disagree with the overlay, Inquiries or
+           Approvals. Called when the page opens and whenever any of
+           those states re-render. */
+        function connDate(ms) {
+          if (!ms) return "";
+          try { return new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); } catch (e) { return ""; }
+        }
+        function renderConnections() {
+          var wf = $("connWsdotFetch");
+          if (!wf) return;
+          var lastWsdot = Math.max(TR.f.alerts.at, TR.f.cams.at, TR.f.flows.at);
+          wf.textContent = lastWsdot ? ("Last fetched " + trTime(lastWsdot) + " this session.") : "Not fetched yet this session";
+          var wz = $("connWzdxDate");
+          if (wz) {
+            if (TR.f.wzdx.state === "ok" && TR.f.wzdx.feedMs) wz.textContent = "Feed dated " + connDate(TR.f.wzdx.feedMs) + " · fetched " + trTime(TR.f.wzdx.at) + " this session.";
+            else if (TR.f.wzdx.state === "ok") wz.textContent = "Fetched " + trTime(TR.f.wzdx.at) + " this session; this response carried no feed date.";
+            else if (TR.f.wzdx.state === "fail") wz.textContent = "The feed could not be reached the last time the overlay fetched — nothing is shown in its place.";
+            else wz.textContent = "Not fetched yet this session";
+          }
+          var iq = $("connInqState");
+          if (iq) {
+            if (inquiryLog.length) {
+              var e0 = inquiryLog[0];
+              iq.textContent = inquiryLog.length + (inquiryLog.length === 1 ? " inquiry" : " inquiries") + " this session · latest: " + e0.s.fac + " — " + e0.s.size + " (via " + e0.s.via + ").";
+            } else {
+              iq.textContent = "No inquiries yet this session.";
+            }
+          }
+          var dr = $("connDraftState");
+          if (dr) {
+            var t = draftPending() ? "1 draft waiting in Approvals" : "No draft waiting";
+            if (draft.queue.length) t += " · " + draft.queue.length + (draft.queue.length === 1 ? " inquiry" : " inquiries") + " queued";
+            dr.textContent = t + (draftPending() || draft.queue.length ? "." : " in Approvals.");
+          }
+        }
 
         /* ============ DEMO MODE (same 5 steps, same words, new shell) ============ */
         var steps = [
@@ -4598,7 +4969,7 @@
             act: function () {
               closePage(); setFloor("cluster");
               if (draftPending()) { return "pending"; }
-              state.clockMin += 2; fireInquiry();
+              state.clockMin += 2; fireInquiry(true);
               return "fresh";
             } },
           { target: "offerPanel", label: "STEP 5 OF 5 · THE CLOSE",
@@ -4632,7 +5003,17 @@
              step (or the viewer's own drag) cancels the move. */
           if (n === 0) { clusterResetView(); startCineZoom(); } else cancelCineZoom();
         }
+        /* Demo hygiene: the tour starts from — and leaves behind — the
+           clean default state: cluster zoom/pan reset and the Financials
+           slider back at its 90% default. */
+        function resetDemoDefaults() {
+          cancelCineZoom();
+          clusterResetView();
+          var s = $("occSlider");
+          if (s) { s.value = "90"; finCalc(); }
+        }
         function startDemo() {
+          resetDemoDefaults();
           demoOn = true;
           document.body.classList.add("demo-on");
           document.body.classList.add("cine");
@@ -4641,8 +5022,8 @@
         }
         function endDemo() {
           demoOn = false;
-          cancelCineZoom();
-          clusterResetView();
+          resetDemoDefaults();
+          if (floorMode === "facility") reset3DView();
           document.body.classList.remove("demo-on");
           document.body.classList.remove("cine");
           $("demoBar").classList.remove("on");
@@ -4669,7 +5050,8 @@
         renderStats(false);
         renderDraft();
         renderInquiries();
-        seedDoorEvents();
+        renderConnections();
+        renderDoorLog();
         finCalc();
         if (window.innerWidth <= 700) $("secPanel").classList.add("closed");
         updateOpRow();
@@ -4687,7 +5069,7 @@
           addFeed("gate", "GATE", "<strong>Gate entry</strong> — tenant access at Mill Creek Self Storage, code verified.");
         }, 350);
         setTimeout(function () {
-          if (!draftPending()) { state.clockMin += 3; fireInquiryScenario(inquiryScenarios[0]); }
+          if (!draftPending()) { state.clockMin += 3; fireInquiryScenario(inquiryScenarios[0], true); }
         }, 550);
         schedule();
         setFresh();
