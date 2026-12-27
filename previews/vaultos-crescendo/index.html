@@ -245,7 +245,14 @@
       body.rail-open #controlStrip { left: 244px; }
       body.rail-open #opRow { left: 244px; }
       body.rail-open .demo-bar { left: 244px; }
-      #floorStage, #controlStrip, #opRow { transition: left var(--d240) var(--ease); }
+      #floorStage, #controlStrip, #opRow { transition: left var(--d240) var(--ease), right var(--d240) var(--ease); }
+      /* With a right-side panel open (facility info or unit panel, both
+         min(400px, 100vw) wide), the operation row ends where the panel
+         begins — the footer draft card was clipped at the right behind
+         the open unit panel (live re-check, Dec 27, 2026). */
+      @media (min-width: 701px) {
+        body.info-open #opRow { right: min(400px, 100vw); }
+      }
       /* The guided-tour label is the longest in the rail: it wraps inside
          the expanded rail instead of truncating. */
       #demoStart .rl { white-space: normal; line-height: 1.3; }
@@ -288,7 +295,14 @@
       #opAlert .dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--amber); margin-top: 5px; }
       #opAlert p { margin: 0; font-size: .8rem; line-height: 1.4; }
       #opActions { display: flex; flex-direction: column; gap: 7px; justify-content: center; background: none; border: none; box-shadow: none; padding: 0; }
-      #opDraft { flex: 1 1 260px; max-height: 148px; overflow-y: auto; overflow-x: hidden; }
+      /* No height cap on the draft slot: its mini content (status line,
+         counts, one button) is bounded, and capping the card at 148px
+         while the flex row ran taller clipped the "Review in
+         Approvals" button at the card's bottom edge in EVERY viewport
+         (measured in the Dec 27, 2026 audit capture at 1440×900, and
+         seen live at 1600×725). The card now sizes to its content and
+         the row stretches with it, so the button is always whole. */
+      #opDraft { flex: 1 1 260px; }
       #opDraft .draft-mini { font-size: .82rem; }
       #opDraft .draft-mini .dm-title { font-weight: 700; display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
       #opDraft .draft-mini .dm-body {
@@ -305,7 +319,10 @@
 
       /* ---------- generalized corner widgets ---------- */
       #cornerWidgets {
-        position: fixed; right: var(--s12); bottom: 128px; z-index: 31; display: flex; flex-direction: column; gap: var(--s8); align-items: flex-end;
+        /* Bottom clears the tallest footer state (active draft card,
+           ~160px of operation row) with room to spare — at 128px the
+           bug button overlapped the draft card's top-right corner. */
+        position: fixed; right: var(--s12); bottom: 184px; z-index: 31; display: flex; flex-direction: column; gap: var(--s8); align-items: flex-end;
       }
       #statusDot {
         width: var(--s16); height: var(--s16); border-radius: 50%; background: var(--teal); border: 2px solid var(--surface);
@@ -580,7 +597,14 @@
     <main id="floorStage" aria-label="Crescendo twin floor">
       <!-- CLUSTER FLOOR -->
       <div class="floor-scale" id="clusterFloor">
-        <svg class="floor-svg" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cluster floor: seven Crescendo presences in Walla Walla, Washington — the six acquired facilities projected from their published coordinates at a consistent scale, Elite Storage projected from its public listing address; street skeleton schematic-aligned">
+        <!-- The viewBox extends past the drawn streets to the north and
+             west so the WSDOT camera locations, projected with the same
+             trProject() the pins use, fall INSIDE the map: the Walla
+             Walla airport cameras project to y ≈ −86 and the US-12 Myra
+             Road camera to x ≈ −10, both outside the old 0 0 640 400
+             frame — their markers were in the DOM but off-map and
+             invisible (live re-check, Dec 27, 2026). -->
+        <svg class="floor-svg" viewBox="-30 -125 670 525" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cluster floor: seven Crescendo presences in Walla Walla, Washington — the six acquired facilities projected from their published coordinates at a consistent scale, Elite Storage projected from its public listing address; street skeleton schematic-aligned">
           <rect x="0" y="0" width="640" height="400" fill="var(--map-land)" />
           <path d="M 180 368 C 300 352, 450 376, 650 354" fill="none" stroke="var(--map-water)" stroke-width="12" stroke-linecap="round" />
           <text x="250" y="392" font-size="11" fill="var(--muted)" font-style="italic">Mill Creek</text>
@@ -874,7 +898,7 @@
         <button class="btn" id="helpBtn" type="button">Help</button>
       </div>
       <div class="op-widget" id="opDraft" aria-label="Awaiting approval draft slot">
-        <div class="k">Awaiting approval <span class="chip draft">DRAFT_ONLY</span></div>
+        <div class="k">Awaiting approval · <span class="chip draft">DRAFT_ONLY</span></div>
         <div id="draftSlotMini">
           <p class="draft-empty" id="draftEmptyMini">No draft waiting. Follow-up drafts are reviewed in full on the Approvals page.</p>
         </div>
@@ -1201,7 +1225,7 @@
         <!-- APPROVALS PAGE -->
         <section class="page-sec" data-sec="approvals" hidden>
           <div class="panel" id="approvalPanel">
-            <h2>Awaiting approval <span class="chip draft">DRAFT_ONLY</span></h2>
+            <h2>Awaiting approval · <span class="chip draft">DRAFT_ONLY</span></h2>
             <p class="sub">Automations draft. People decide. Nothing here is connected to any real system. The DRAFT_ONLY rule: every automation output waits for a human Approve, Edit, or Dismiss, and sending stays gate-locked in every state — approving in this demo sends nothing.</p>
             <p class="queue-note" id="queueNoteFull" hidden></p>
             <div id="draftSlot">
@@ -1229,7 +1253,7 @@
             <ul class="inq-list" id="inqList"></ul>
           </div>
           <div class="panel">
-            <h3>Follow-up draft <span class="chip draft">DRAFT_ONLY</span></h3>
+            <h3>Follow-up draft · <span class="chip draft">DRAFT_ONLY</span></h3>
             <p class="sub">The current follow-up draft, in full — the same draft reviewed on the Approvals page. A person approves, edits, or dismisses it; sending stays gate-locked and nothing is sent from this demo.</p>
             <div id="draftSlotInq">
               <p class="draft-empty">No draft waiting. When a simulated inquiry arrives, its follow-up draft appears here and on the Approvals page.</p>
@@ -1519,7 +1543,6 @@
            operation edge, never the row that can slide under the phone's
            bottom bar. The draft slot stays last and scrolls internally. */
         #opActions { order: -1; flex: 1 1 100%; }
-        #opDraft { max-height: 92px; }
         #opDraft .draft-mini .dm-body { max-height: 38px; }
       }
     </style>
@@ -1632,12 +1655,36 @@
         .op-widget .v { font-size: 1.02rem; }
         #opLeak .v { font-size: 1.3rem; }
         .op-widget .s { font-size: .7rem; line-height: 1.3; }
-        #opDraft { max-height: 116px; }
-        #cornerWidgets { bottom: 118px; }
-        .floor-caption { bottom: 138px; }
-        #facilityFloor .floor-caption { bottom: 166px; }
-        #secPanel { max-height: calc(100% - 218px - 148px); }
+        #opDraft .draft-status-line { font-size: .8rem; line-height: 1.35; }
+        #opDraft .draft-counts { font-size: .74rem; }
+        #opDraft .dm-actions .btn { min-height: 1.8rem; padding: 3px 11px; }
+        #cornerWidgets { bottom: 164px; }
+        .floor-caption { bottom: 156px; }
+        #facilityFloor .floor-caption { bottom: 182px; }
+        #secPanel { max-height: calc(100% - 218px - 162px); }
         #trafficPanel { max-height: 62%; }
+      }
+      /* Short viewport at desktop width (the 1600×725 case, live
+         re-check Dec 27, 2026): the operation row is locked to ONE row
+         — it cannot wrap into a second row whose lower lines slide off
+         the bottom edge — and its height is capped, so the whole footer
+         and every floating control stay inside the viewport, with or
+         without a unit panel open (the panel case is handled by the
+         body.info-open right offset above). */
+      @media (max-height: 780px) and (min-width: 1100px) {
+        #opRow { flex-wrap: nowrap; }
+        .op-widget { min-width: 0; }
+        #opOcc { flex: 1 1 190px; }
+        #opLeak { flex: 1.2 1 205px; }
+        #opAlert { flex: 1 1 215px; }
+        #opActions { flex: 0 0 auto; }
+        #opDraft { flex: 1 1 235px; }
+      }
+      @media (max-height: 780px) and (min-width: 701px) and (max-width: 1099px) {
+        /* Narrower short viewports may still wrap, but the row's height
+           is capped and it scrolls internally rather than ever leaving
+           the viewport. */
+        #opRow { max-height: 30dvh; overflow-y: auto; }
       }
       @media (max-width: 700px) {
         .cluster-controls { top: 96px; }
@@ -2957,20 +3004,35 @@
           var h = homeView();
           flyTo(h.x, h.y, h.z, h.tx, h.ty, h.tz, 600);
         }
+        /* Snap the 3D camera to the facility's home framing by ASSIGNING
+           the state values — position and target set outright, any tween
+           cancelled, controls re-enabled — so the end state cannot be
+           overridden or no-op the way a fly-to could (live re-check,
+           Dec 27, 2026: after an orbit to a flat side-on view, Locate
+           left the view side-on on Eastside Mini and Mill Creek, while
+           Reset view's flight did land). Reset view keeps the animated
+           flight; Locate and the tour reset use this forced snap. */
+        function snapHome3D() {
+          if (!T3.ok || !T3.camera || !T3.controls) return;
+          var h = homeView();
+          T3.tween = null;
+          T3.controls.enabled = true;
+          T3.camera.position.set(h.x, h.y, h.z);
+          T3.controls.target.set(h.tx, h.ty, h.tz);
+          T3.camera.lookAt(T3.controls.target);
+          T3.controls.update();
+        }
         /* Locate: with a unit selected it flies to that unit; with nothing
-           selected it restores the facility's default framing. It must
-           never read as dead after an orbit drag, so a stuck disabled
-           controls state (a tween interrupted by a floor switch) is
-           cleared before the flight starts. */
+           selected it restores the facility's default framing — forced,
+           via snapHome3D, on every floor. */
         function locateView() {
           if (!T3.ok) return;
-          if (T3.controls && !T3.tween) T3.controls.enabled = true;
           var b = T3.selectedBlock;
           if (b && b.pos) {
+            if (T3.controls && !T3.tween) T3.controls.enabled = true;
             flyTo(b.pos.x + 10, 9.5, b.pos.z + 13, b.pos.x, 1.2, b.pos.z, 700);
           } else {
-            var h = homeView();
-            flyTo(h.x, h.y, h.z, h.tx, h.ty, h.tz, 700);
+            snapHome3D();
           }
         }
         function size3D() {
@@ -3336,22 +3398,18 @@
           lay.buildings.forEach(function (b, bi) {
             var rowLetter = "ABCDEFGH".charAt(bi);
             var lr = makeLabel("ROW " + rowLetter);
-            /* The label sits at the END of its own row, on the row's own
-               axis line — never in the aisle between two rows, where the
-               label beside a row could belong to the row next door (the
-               Main Street Row B / Row C mismatch). The block a visitor
-               taps in the row under a ROW C label is a Row C block, and
-               its panel says Row C, on every floor. */
-            /* The label goes at whichever end of the row is farther from
-               the office, so a row label never collides with the OFFICE
-               label (Eastgate's Row D sits beside its office). */
-            if (b.axis === "x") {
-              var endW = b.cx - b.len / 2 - 4.6, endE = b.cx + b.len / 2 + 4.6;
-              lr.position.set(Math.abs(endW - offPos.x) >= Math.abs(endE - offPos.x) ? endW : endE, 4.3, b.cz);
-            } else {
-              var endN = b.cz - b.len / 2 - 4.6, endS = b.cz + b.len / 2 + 4.6;
-              lr.position.set(b.cx, 4.3, Math.abs(endN - offPos.z) >= Math.abs(endS - offPos.z) ? endN : endS);
-            }
+            /* The label hovers over the CENTRE of its own row, on the
+               row's own axis line, directly above that row's own blocks.
+               End placement failed on Main Street (live re-check, Dec 27,
+               2026): its buildings run NE–SW inside a rotated group, so a
+               label parked at a row's end projected onto the NEIGHBOURING
+               row's blocks, and a tap on a block sitting under the ROW C
+               label opened a Row B panel (B-01, B-03). Centred over its
+               own blocks, the label belongs to the row beneath it from
+               every camera angle, on every floor — and the panel takes
+               its row from the block itself (userData.row, set in this
+               same loop), so label, block and panel always agree. */
+            lr.position.set(b.cx, 4.3, b.cz);
             labelsP.add(lr);
             if (b.tag) {
               var lt = makeLabel(b.tag);
@@ -3526,7 +3584,8 @@
         }
         function clusterUnitsPerPx() {
           var r = clusterSvg.getBoundingClientRect();
-          var sc = Math.min(r.width / 640, r.height / 400) || 1;
+          var vb = (clusterSvg.viewBox && clusterSvg.viewBox.baseVal) || { width: 640, height: 400 };
+          var sc = Math.min(r.width / (vb.width || 640), r.height / (vb.height || 400)) || 1;
           return 1 / sc;
         }
         function clusterSvgPoint(cx, cy) {
@@ -3751,10 +3810,20 @@
               var loc = c.CameraLocation || {};
               var lat = parseFloat(loc.Latitude), lon = parseFloat(loc.Longitude);
               if (!trInBox(lat, lon)) return;
+              /* ONE derivation of a camera's display name, taken from the
+                 feed's own camera record (its Title, which carries the
+                 road, the milepost and the place as WSDOT names them —
+                 e.g. the Myra Road camera's Title and its image URL
+                 012vc33530 both say MP 335.3). Every surface — panel
+                 list, map marker, detail view — reads cam.name and
+                 nothing else; no surface re-composes a name or milepost
+                 from RoadName / MilePost fields, which is how one build
+                 showed two different mileposts for this camera in two
+                 sessions (live re-check, Dec 27, 2026). */
               items.push({ id: c.CameraID, lat: lat, lon: lon,
-                title: c.Title || ("Camera " + c.CameraID),
+                name: c.Title || ("Camera " + c.CameraID),
                 url: c.ImageURL || "", active: c.IsActive !== false,
-                road: loc.RoadName || "", mp: loc.MilePost, owner: c.CameraOwner || "" });
+                owner: c.CameraOwner || "" });
             });
             /* Cameras WSDOT lists at one shared location (the airport
                group) are fanned out a few map units so each marker can be
@@ -3841,7 +3910,7 @@
             g.setAttribute("class", "tcam" + (TR.selCam === cam.id ? " sel" : ""));
             g.setAttribute("transform", "translate(" + (p.x + cam.ox).toFixed(1) + " " + (p.y + cam.oy).toFixed(1) + ")");
             g.setAttribute("tabindex", "0"); g.setAttribute("role", "button");
-            g.setAttribute("aria-label", "WSDOT camera: " + cam.title);
+            g.setAttribute("aria-label", "WSDOT camera: " + cam.name);
             var ring = document.createElementNS(NS, "circle");
             ring.setAttribute("r", 8); ring.setAttribute("class", "cam-ring");
             /* A distinct camera glyph — body, top bump and lens — drawn
@@ -3851,7 +3920,7 @@
             glyph.setAttribute("class", "cam-glyph");
             glyph.setAttribute("d", "M -4.6 -1.2 L -2.2 -1.2 L -1.2 -3 L 1.6 -3 L 2.6 -1.2 L 4.6 -1.2 Q 5.4 -1.2 5.4 -0.4 L 5.4 3.4 Q 5.4 4.2 4.6 4.2 L -4.6 4.2 Q -5.4 4.2 -5.4 3.4 L -5.4 -0.4 Q -5.4 -1.2 -4.6 -1.2 Z M 0.2 -0.6 A 2 2 0 1 0 0.2 3.4 A 2 2 0 1 0 0.2 -0.6 Z");
             glyph.setAttribute("fill-rule", "evenodd");
-            var t = document.createElementNS(NS, "title"); t.textContent = "WSDOT camera — " + cam.title;
+            var t = document.createElementNS(NS, "title"); t.textContent = "WSDOT camera — " + cam.name;
             g.appendChild(ring); g.appendChild(glyph); g.appendChild(t);
             (function (id) {
               g.addEventListener("click", function () { if (clusterDragMoved) return; trSelectCam(id); });
@@ -3887,12 +3956,12 @@
             var li = document.createElement("li");
             var b = document.createElement("button");
             b.type = "button"; b.className = "tp-camlink";
-            b.textContent = cam.title;
+            b.textContent = cam.name;
             b.addEventListener("click", function () { trSelectCam(cam.id); });
             li.appendChild(b);
             var m = document.createElement("span");
             m.className = "tp-time";
-            m.innerHTML = "<br />WSDOT camera" + (cam.road ? " · " + esc(cam.road) + (cam.mp != null ? " MP " + cam.mp : "") : "") + (cam.active ? "" : " · reported inactive by WSDOT") + " · fetched " + trTime(TR.f.cams.at);
+            m.innerHTML = "<br />WSDOT camera" + (cam.owner ? " · " + esc(cam.owner) : "") + (cam.active ? "" : " · reported inactive by WSDOT") + " · fetched " + trTime(TR.f.cams.at);
             li.appendChild(m);
             camList.appendChild(li);
           });
@@ -3935,7 +4004,7 @@
           if (!cam) return;
           var h = document.createElement("p");
           h.style.margin = "0 0 4px";
-          h.innerHTML = "<strong>" + esc(cam.title) + "</strong>";
+          h.innerHTML = "<strong>" + esc(cam.name) + "</strong>";
           camDetail.appendChild(h);
           if (!cam.active) {
             var na = document.createElement("p");
@@ -3947,7 +4016,7 @@
           if (cam.url) {
             var img = document.createElement("img");
             img.src = cam.url;
-            img.alt = "Live image from the WSDOT camera: " + cam.title;
+            img.alt = "Live image from the WSDOT camera: " + cam.name;
             camDetail.appendChild(img);
           }
           var cap = document.createElement("p");
@@ -3991,7 +4060,12 @@
         var cineZoomAnim = null;
         function startCineZoom() {
           cancelCineZoom();
-          var t0 = performance.now(), dur = 6000, from = { s: CV.s, x: CV.x, y: CV.y };
+          /* The push-in always starts from the forced default framing —
+             the cluster state is assigned, not read — so a viewer who
+             panned or zoomed away before starting the tour still gets
+             step 1 from the default view. */
+          CV.s = 1; CV.x = 0; CV.y = 0; applyCV();
+          var t0 = performance.now(), dur = 6000, from = { s: 1, x: 0, y: 0 };
           var to = { s: 1.15, x: -70, y: -12 };
           cineZoomAnim = requestAnimationFrame(function step(now) {
             var t = Math.min(1, (now - t0) / dur);
@@ -4105,7 +4179,15 @@
           note.hidden = false;
           positionHud(x, y);
         }
-        function hideHud() { $("hudPopup").hidden = true; hudFac = null; hudBlock = null; }
+        function hideHud() {
+          $("hudPopup").hidden = true; hudFac = null; hudBlock = null;
+          /* Closing the heads-up ends the selection, so a later Locate
+             restores the home framing instead of flying back to a block
+             the visitor no longer has open — the stale selectedBlock was
+             why Locate read as dead after an orbit (live re-check,
+             Dec 27, 2026). */
+          T3.selectedBlock = null;
+        }
         function selectFacility(id, x, y) {
           if (id !== "elite") { selectedFacility = id; $("facFocus").value = id; }
           document.querySelectorAll("#clusterFloor .pin").forEach(function (p) {
@@ -4786,7 +4868,7 @@
              card renders into two slots — so the same text appeared two
              and three times on the page. */
           return '<div class="draft-card">' +
-            '<h3>Lead follow-up draft <span class="chip draft">DRAFT_ONLY</span> <span class="chip sim">SIMULATED INQUIRY</span></h3>' +
+            '<h3>Lead follow-up draft · <span class="chip draft">DRAFT_ONLY</span> <span class="chip sim">SIMULATED INQUIRY</span></h3>' +
             '<p class="draft-why">Inquiry: ' + esc(s.size) + " at " + esc(s.fac) + " via " + esc(s.via) + (s.priced ? ", listed " + esc(s.rate) : " — listed rate not shown (" + s.rateStatus + ")") + ".</p>" +
             '<div class="draft-body">' + esc(draft.text) + "</div>" +
             '<p class="draft-why"><strong>Priced reasoning:</strong> this unit at market average rent is worth <strong>$977/yr</strong> ($81.41 × 12). The cluster needs ≈ 232 move-ins to reach 90% — an inquiry answered inside the hour is the cheapest occupancy there is, and an unanswered one is lead decay the audit will measure.</p>' +
@@ -4824,7 +4906,11 @@
           var s = draft.scenario;
           var statusLine;
           if (draftPending()) {
-            statusLine = "<strong>" + (draft.status === "edited" ? "Draft edited — waiting" : "Draft waiting") + "</strong> — " + esc(s.size) + " at " + esc(s.fac) + ". Full draft on the Approvals and Inquiries pages.";
+            /* Short by design: this is the footer slot, and the Review
+               button directly under it is the way to the full draft —
+               the old line's extra clause pushed the card a line taller
+               than the footer row and clipped that button. */
+            statusLine = "<strong>" + (draft.status === "edited" ? "Draft edited — waiting" : "Draft waiting") + "</strong> — " + esc(s.size) + " at " + esc(s.fac) + ".";
           } else if (draft.status === "approved") {
             statusLine = "Last draft approved in this demo — nothing was sent.";
           } else {
@@ -5004,13 +5090,19 @@
           if (n === 0) { clusterResetView(); startCineZoom(); } else cancelCineZoom();
         }
         /* Demo hygiene: the tour starts from — and leaves behind — the
-           clean default state: cluster zoom/pan reset and the Financials
-           slider back at its 90% default. */
+           clean default state. The state VALUES are assigned outright
+           (cluster transform, slider value, 3D camera), not passed
+           through a reset call that anything downstream can override:
+           the live re-check (Dec 27, 2026) started the tour with the
+           map panned/zoomed away and the slider at 79% and found both
+           still displaced at step 1 and at the Financials step, and
+           still displaced after Skip. */
         function resetDemoDefaults() {
           cancelCineZoom();
-          clusterResetView();
+          CV.s = 1; CV.x = 0; CV.y = 0; applyCV();
           var s = $("occSlider");
           if (s) { s.value = "90"; finCalc(); }
+          snapHome3D();
         }
         function startDemo() {
           resetDemoDefaults();
@@ -5045,6 +5137,22 @@
           if (e.key === "ArrowRight") $("demoNext").click();
           if (e.key === "ArrowLeft") $("demoBack").click();
         });
+
+        /* ============ VERIFICATION HANDLE ============
+           Exposes the live state VALUES (cluster transform, 3D camera,
+           traffic module, demo and draft state) plus the entry points a
+           checker needs, so behaviour can be verified programmatically
+           in a real browser — Locate's resulting camera state, the
+           tour's start/end state, camera marker presence — rather than
+           inferred from screenshots alone. Read-mostly: the functions
+           are the app's own handlers. */
+        window.__vaultTwin = {
+          T3: T3, CV: CV, TR: TR, state: state, draft: draft,
+          locateView: locateView, snapHome3D: snapHome3D, reset3DView: reset3DView,
+          startDemo: startDemo, endDemo: endDemo, resetDemoDefaults: resetDemoDefaults,
+          setFloor: setFloor, buildFacilityFloor: buildFacilityFloor,
+          trSet: trSet, clusterResetView: clusterResetView, finCalc: finCalc
+        };
 
         /* ============ BOOT ============ */
         renderStats(false);
