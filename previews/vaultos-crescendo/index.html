@@ -684,22 +684,49 @@
           <g stroke="var(--muted)" stroke-width="1" opacity="0.75">
             <path d="M 424 70 L 406 132" />
             <path d="M 488 60 L 491 132" />
-            <path d="M 533 52 L 592 132" />
+            <path d="M 525.8 49.6 L 592 132" />
             <path d="M 450 72 L 456 174" />
-            <path d="M 518 63 L 549 174" />
+            <path d="M 513.5 56.2 L 549 174" />
             <path d="M 365 84 L 354 174" />
           </g>
-          <!-- Pins: projected from published coordinates at 80 px/km
-               (equirectangular about Main Street — the same projection
-               as trProject, so pins, roads and cameras share one space).
-               Dec 27, 2026: the six east-side pins were re-projected
-               from their geocoded street addresses (cross-checked
-               against OpenStreetMap's own facility nodes for Elite
-               Storage and Storage Quest) after the schematic-era
-               placement put them ~450 m south of the streets they
-               front; Main Street is the projection origin and did not
-               move. Each interactive group
-               holds ONLY hit circle, selection ring, core, and number —
+          <!-- Eastgate (4) and Mill Creek (6) stand 156 m apart at true
+               scale — 12.5 map units, less than one pin diameter — so
+               their glyphs fan around their true midpoint (517.8, 49.5)
+               the way the airport cameras fan: even slots on a 22-unit
+               circle, Mill Creek north and Eastgate south, each glyph
+               leadered to a dot at its true geocoded point. The dots
+               ARE the plotted positions; the fanned glyphs carry the
+               numbers and the interaction, and neither number is
+               covered. -->
+          <g stroke="var(--muted)" stroke-width="1" opacity="0.75">
+            <path d="M 517.8 71.5 L 512.3 52.4" />
+            <path d="M 517.8 27.5 L 523.3 46.5" />
+          </g>
+          <circle cx="512.3" cy="52.4" r="3.2" fill="var(--teal)" stroke="var(--surface)" stroke-width="1.5" />
+          <circle cx="523.3" cy="46.5" r="3.2" fill="var(--teal)" stroke="var(--surface)" stroke-width="1.5" />
+          <!-- Pins: every pin is its full street address geocoded
+               (full-address match) and run through the floor's own
+               projection — trProject: 80 px/km equirectangular about
+               Main Street, the same projection as the roads and the
+               WSDOT cameras — with no snapping and no hand adjustment.
+               Verified Dec 27, 2026 against the OpenStreetMap way
+               geometry drawn on this floor — distance from each
+               geocode to its fronting street: Main Street 33 m to
+               W Main St (from the plotted origin; the geocode point
+               itself measures 32 m); Eastside 63 m to E Isaacs Ave
+               (side street Link St passes nearer its parcel point,
+               45 m); Storage Quest 27 m to Melrose St; Eastgate 64 m
+               and Mill Creek 35 m to E Isaacs Ave; Melrose Mini 43 m
+               to Melrose St; Elite 37 m to Wellington Ave, west side.
+               For six of the seven the fronting street is also the
+               nearest way. The offsets are parcel setbacks, so the
+               Isaacs three stand on the Isaacs Ave line, the Melrose
+               two on Melrose St and Elite immediately beside
+               Wellington Ave.
+               The drawn roads match OSM within 7 m throughout. Main
+               Street is the projection origin and did not move. Each
+               interactive group holds ONLY hit circle, selection ring,
+               core, and number —
                labels live outside the group with pointer-events:none so
                they can never occlude a pin. -->
           <g class="pin" data-fac="main" tabindex="0" role="button" aria-label="Main Street Self Storage pin">
@@ -711,50 +738,50 @@
           <text class="pin-label" data-fac="main" x="128" y="170" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">Main Street</text>
           <text class="pin-sub" data-fac="main" x="128" y="156" text-anchor="middle" font-size="9" fill="var(--muted)">1010 W Main St</text>
           <g class="pin" data-fac="eastside" tabindex="0" role="button" aria-label="Eastside Mini Storage pin">
-            <circle class="hit" cx="453" cy="60" r="16" />
-            <circle class="selring" cx="453" cy="76" r="3.2" />
-            <circle class="core" cx="453" cy="60" r="12" fill="var(--teal)" />
-            <text x="453" y="65" text-anchor="middle" font-size="12">2</text>
+            <circle class="hit" cx="453.1" cy="60.5" r="16" />
+            <circle class="selring" cx="453.1" cy="76.5" r="3.2" />
+            <circle class="core" cx="453.1" cy="60.5" r="12" fill="var(--teal)" />
+            <text x="453.1" y="65.5" text-anchor="middle" font-size="12">2</text>
           </g>
           <text class="pin-label" data-fac="eastside" x="455" y="182" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">Eastside Mini</text>
           <text class="pin-sub" data-fac="eastside" x="455" y="196" text-anchor="middle" font-size="9" fill="var(--muted)">2283 E Isaacs Ave</text>
           <g class="pin" data-fac="quest" tabindex="0" role="button" aria-label="Storage Quest pin">
-            <circle class="hit" cx="421" cy="58" r="16" />
-            <circle class="selring" cx="421" cy="74" r="3.2" />
-            <circle class="core" cx="421" cy="58" r="12" fill="var(--teal)" />
-            <text x="421" y="63" text-anchor="middle" font-size="12">3</text>
+            <circle class="hit" cx="420.9" cy="57.7" r="16" />
+            <circle class="selring" cx="420.9" cy="73.7" r="3.2" />
+            <circle class="core" cx="420.9" cy="57.7" r="12" fill="var(--teal)" />
+            <text x="420.9" y="62.7" text-anchor="middle" font-size="12">3</text>
           </g>
           <text class="pin-label" data-fac="quest" x="400" y="140" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">Storage Quest</text>
           <text class="pin-sub" data-fac="quest" x="400" y="154" text-anchor="middle" font-size="9" fill="var(--muted)">2340 Melrose St</text>
           <g class="pin" data-fac="eastgate" tabindex="0" role="button" aria-label="Eastgate Self Storage pin">
-            <circle class="hit" cx="512" cy="52" r="16" />
-            <circle class="selring" cx="512" cy="68" r="3.2" />
-            <circle class="core" cx="512" cy="52" r="12" fill="var(--teal)" />
-            <text x="512" y="57" text-anchor="middle" font-size="12">4</text>
+            <circle class="hit" cx="517.8" cy="71.5" r="16" />
+            <circle class="selring" cx="517.8" cy="87.5" r="3.2" />
+            <circle class="core" cx="517.8" cy="71.5" r="12" fill="var(--teal)" />
+            <text x="517.8" y="76.5" text-anchor="middle" font-size="12">4</text>
           </g>
           <text class="pin-label" data-fac="eastgate" x="552" y="182" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">Eastgate</text>
           <text class="pin-sub" data-fac="eastgate" x="552" y="196" text-anchor="middle" font-size="9" fill="var(--ink-2)">2850 E Isaacs Ave</text>
           <g class="pin" data-fac="melrose" tabindex="0" role="button" aria-label="Melrose Mini Storage pin">
-            <circle class="hit" cx="486" cy="48" r="16" />
-            <circle class="selring" cx="486" cy="64" r="3.2" />
-            <circle class="core" cx="486" cy="48" r="12" fill="var(--teal)" />
-            <text x="486" y="53" text-anchor="middle" font-size="12">5</text>
+            <circle class="hit" cx="486" cy="48.3" r="16" />
+            <circle class="selring" cx="486" cy="64.3" r="3.2" />
+            <circle class="core" cx="486" cy="48.3" r="12" fill="var(--teal)" />
+            <text x="486" y="53.3" text-anchor="middle" font-size="12">5</text>
           </g>
           <text class="pin-label" data-fac="melrose" x="490" y="140" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">Melrose Mini</text>
           <text class="pin-sub" data-fac="melrose" x="490" y="154" text-anchor="middle" font-size="9" fill="var(--muted)">2830 Melrose St</text>
           <g class="pin" data-fac="millcreek" tabindex="0" role="button" aria-label="Mill Creek Self Storage pin">
-            <circle class="hit" cx="523" cy="46" r="16" />
-            <circle class="selring" cx="523" cy="62" r="3.2" />
-            <circle class="core" cx="523" cy="46" r="12" fill="var(--teal)" />
-            <text x="523" y="51" text-anchor="middle" font-size="12">6</text>
+            <circle class="hit" cx="517.8" cy="27.5" r="16" />
+            <circle class="selring" cx="517.8" cy="43.5" r="3.2" />
+            <circle class="core" cx="517.8" cy="27.5" r="12" fill="var(--teal)" />
+            <text x="517.8" y="32.5" text-anchor="middle" font-size="12">6</text>
           </g>
           <text class="pin-label" data-fac="millcreek" x="634" y="140" text-anchor="end" font-size="11" font-weight="600" fill="var(--ink)">Mill Creek</text>
           <text class="pin-sub" data-fac="millcreek" x="628" y="154" text-anchor="end" font-size="9" fill="var(--ink-2)">2932 E Isaacs Ave</text>
           <g class="pin excluded" data-fac="elite" tabindex="0" role="button" aria-label="Elite Storage presence pin">
-            <circle class="hit" cx="368" cy="72" r="16" />
-            <circle class="selring" cx="368" cy="88" r="3.2" />
-            <circle class="core" cx="368" cy="72" r="12" />
-            <text x="368" y="77" text-anchor="middle" font-size="12">7</text>
+            <circle class="hit" cx="368" cy="72.2" r="16" />
+            <circle class="selring" cx="368" cy="88.2" r="3.2" />
+            <circle class="core" cx="368" cy="72.2" r="12" />
+            <text x="368" y="77.2" text-anchor="middle" font-size="12">7</text>
           </g>
           <text class="pin-label" data-fac="elite" x="350" y="182" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">Elite Storage</text>
           <text class="pin-sub" data-fac="elite" x="350" y="196" text-anchor="middle" font-size="9" fill="var(--muted)">417 Wellington Ave</text>
@@ -1449,9 +1476,9 @@
             <h2>Floor accuracy — cluster and facility, graded element by element</h2>
             <p class="sub">Each element of the cluster and facility floors carries an accuracy status. Nothing schematic is presented as measured; the path from schematic to measured is named, not implied.</p>
             <div class="acc-rows">
-              <div class="acc-row"><span class="acc-item">Cluster floor — facility positions</span><span class="acc-status"><span class="chip public">VERIFIED FROM COORDINATES</span></span><span class="acc-note">Each pin is projected from its published coordinates at one consistent scale (80 px per km, equirectangular), so relative distances and bearings between the six are true: Main Street alone to the southwest, the five-site east cluster along E Isaacs Ave and Melrose St, Mill Creek and Eastgate roughly 160 m apart. Positions are coordinates, not a survey.</span></div>
+              <div class="acc-row"><span class="acc-item">Cluster floor — facility positions</span><span class="acc-status"><span class="chip public">VERIFIED FROM COORDINATES</span></span><span class="acc-note">Each pin is plotted by geocoding its full street address (full-address match) and running that coordinate through the floor's own projection (80 px per km, equirectangular about Main Street) — no snapping to a street line, no hand adjustment — and every plotted position was then measured against the OpenStreetMap way geometry drawn on the floor. 1 · Main Street, 1010 W Main St — geocode (46.06165, −118.35297), whose nearest way is W Main St, 32 m; the pin is plotted at the projection origin it has always occupied, 20 m from the geocode point and 33 m from W Main St. 2 · Eastside, 2283 E Isaacs Ave — (46.07802, −118.29640); nearest way overall Link St, 45 m; fronting street E Isaacs Ave, 63 m, north side. 3 · Storage Quest, 2340 Melrose St — (46.07833, −118.30162); nearest way Melrose St, 27 m. 4 · Eastgate, 2850 E Isaacs Ave — (46.07893, −118.28682); nearest way E Isaacs Ave, 64 m, south side. 5 · Melrose Mini, 2830 Melrose St — (46.07939, −118.29109); nearest way Melrose St, 43 m. 6 · Mill Creek, 2932 E Isaacs Ave — (46.07960, −118.28504); nearest way E Isaacs Ave, 35 m. 7 · Elite, 417 Wellington Ave — (46.07670, −118.31018); nearest way Wellington Ave, 37 m, west side. For six of the seven the fronting street is also the nearest way; Eastside is the exception, where Link St passes closer to the parcel point than E Isaacs Ave does — the pin stays at the geocode either way. The offsets are parcel setbacks, so the Isaacs three stand on the Isaacs Ave line and the Melrose two on Melrose St. Eastgate and Mill Creek stand 156 m apart at true scale — less than one pin diameter — so their glyphs fan around their true midpoint with a thin leader to each true point, and neither number covers the other. The drawn roads were re-measured against OpenStreetMap in the same pass: every named street's drawn geometry matches the OSM ways within 7 m. Positions are coordinates, not a survey.</span></div>
               <div class="acc-row"><span class="acc-item">Cluster floor — street network</span><span class="acc-status"><span class="chip public">OPENSTREETMAP GEOMETRY</span></span><span class="acc-note">US-12, E Isaacs Ave, Melrose St, W Main St, W Rose St, Wellington Ave, Myra Road, Airport Road, the airport runways and the local street grid are drawn from OpenStreetMap way geometry (fetched Dec 27, 2026), projected with the same equirectangular projection as the pins and the WSDOT cameras — so every road runs continuous through its real junctions, and the traffic overlay's US-12 corridor is the mapped US-12 itself. Mill Creek is drawn from the same source, on its real course past Mill Creek Self Storage. Street names are OpenStreetMap's.</span></div>
-              <div class="acc-row"><span class="acc-item">Elite Storage — position</span><span class="acc-status"><span class="chip public">FROM PUBLIC LISTINGS</span></span><span class="acc-note">Established from public listings for “Elite Storage – Wellington”: 417 Wellington Ave, Walla Walla, WA, with coordinates published in its operator's listing and corroborated by a second listing source; the pin is projected from those coordinates like the other six. Elite stays a presence only — no facility floor, excluded from every priced total.</span></div>
+              <div class="acc-row"><span class="acc-item">Elite Storage — position</span><span class="acc-status"><span class="chip public">VERIFIED FROM COORDINATES</span></span><span class="acc-note">417 Wellington Ave, Walla Walla, WA geocodes to (46.07670, −118.31018), and OpenStreetMap's own address node for Elite Storage at that address (node 12054480545) sits at (46.07671, −118.31011) — 8 m away. The pin is plotted from the geocode like the other six: 37 m west of the Wellington Ave centreline, immediately beside the street on the side its odd-numbered address fronts. Elite stays a presence only — no facility floor, excluded from every priced total.</span></div>
               <div class="acc-row"><span class="acc-item">Facility floors — building geometry</span><span class="acc-status"><span class="chip public">VERIFIED FROM SATELLITE</span></span><span class="acc-note">Building counts, footprints, arrangement, roof character and parcel orientation for all six facilities were read from public satellite imagery (Google Maps, imagery undated — © Airbus / Maxar) and the renders now follow them: Main Street's three NE–SW buildings on its wedge parcel, Mill Creek's seven footprints, Eastgate's three N–S buildings plus south cross-bar, Eastside's courtyard U, Melrose's north street-front building, Storage Quest's U around its open RV lot.</span></div>
               <div class="acc-row"><span class="acc-item">Facility floors — aisles and pathing</span><span class="acc-status"><span class="chip public">FROM SATELLITE</span></span><span class="acc-note">Lane patterns follow the imagery: narrow lanes opening to the SE at Main Street, N–S lanes fed by the north drive at Mill Creek, lanes dead-ending at Eastgate's cross-bar, courtyard circulation at Eastside, lanes dead-ending south at Melrose, and Storage Quest's open-lot circulation with RV/boat/trailer rows. Lane widths stay typical, not measured.</span></div>
               <div class="acc-row"><span class="acc-item">Gates and offices — all six sites</span><span class="acc-status"><span class="chip est">SCHEMATIC</span></span><span class="acc-note">Not established at any site: gates and offices were not distinguishable in the satellite imagery, and no public source fixes their positions. They stay placed schematically in the renders and the schematic label keeps covering them.</span></div>
