@@ -252,6 +252,15 @@
          the open unit panel (live re-check, Dec 27, 2026). */
       @media (min-width: 701px) {
         body.info-open #opRow { right: min(400px, 100vw); }
+        /* The same contraction keyed directly off the panels
+           themselves, so the footer ends beside an open right-side
+           panel even if the body class is ever dropped by a path that
+           closes one panel while the other stays open (live
+           re-check, Dec 27, 2026: with a unit panel open at
+           1600×781 the draft card was clipped at the right and only
+           "AWAIT…" and half the Review button showed). */
+        body:has(#unitPanel.open) #opRow, body:has(#infoPanel.open) #opRow { right: min(400px, 100vw); }
+        body:has(#unitPanel.open) #cornerWidgets, body:has(#infoPanel.open) #cornerWidgets { right: auto; left: var(--s64); bottom: 216px; }
       }
       /* The guided-tour label is the longest in the rail: it wraps inside
          the expanded rail instead of truncating. */
@@ -597,14 +606,28 @@
     <main id="floorStage" aria-label="Crescendo twin floor">
       <!-- CLUSTER FLOOR -->
       <div class="floor-scale" id="clusterFloor">
-        <!-- The viewBox extends past the drawn streets to the north and
-             west so the WSDOT camera locations, projected with the same
-             trProject() the pins use, fall INSIDE the map: the Walla
-             Walla airport cameras project to y ≈ −86 and the US-12 Myra
-             Road camera to x ≈ −10, both outside the old 0 0 640 400
-             frame — their markers were in the DOM but off-map and
-             invisible (live re-check, Dec 27, 2026). -->
-        <svg class="floor-svg" viewBox="-30 -125 670 525" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cluster floor: seven Crescendo presences in Walla Walla, Washington — the six acquired facilities projected from their published coordinates at a consistent scale, Elite Storage projected from its public listing address; street skeleton schematic-aligned">
+        <!-- Default framing: the viewBox is sized and offset so the
+             WHOLE projected scene — the WSDOT cameras at their true
+             trProject() positions included — lands inside the visible,
+             unobstructed map area at desktop framing. True projections
+             (from the live feed, Dec 27, 2026): the four Walla Walla
+             Regional Airport cameras at (504.8, −86.4) and the US-12
+             Myra Road camera at (−10.2, 134.2). In the previous frame
+             (−30 −125 670 525) both were inside the viewBox yet
+             invisible in the browser: the airport glyphs rendered at
+             ≈57px from the viewport top, behind the control strip, and
+             the Myra Road glyph rendered under the traffic panel
+             (left 12px, top 100px, 330px wide) and could not be
+             clicked (live re-check, Dec 27, 2026, 05:01–05:06 CT).
+             This frame extends 224 units west and 225 units north of
+             the drawn streets: at 1600×781 the airport glyphs sit
+             ≈142px from the top and ≈1158px from the left (clear of
+             the strip and the cluster controls), and Myra Road sits
+             ≈529px from the left (clear of the panel); at 1440×900
+             they sit ≈163px from the top and ≈429px from the left.
+             The cameras themselves are NOT moved — the framing moved
+             to meet them. -->
+        <svg class="floor-svg" viewBox="-224 -225 879 650" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cluster floor: seven Crescendo presences in Walla Walla, Washington — the six acquired facilities projected from their published coordinates at a consistent scale, Elite Storage projected from its public listing address; street skeleton schematic-aligned">
           <rect x="0" y="0" width="640" height="400" fill="var(--map-land)" />
           <path d="M 180 368 C 300 352, 450 376, 650 354" fill="none" stroke="var(--map-water)" stroke-width="12" stroke-linecap="round" />
           <text x="250" y="392" font-size="11" fill="var(--muted)" font-style="italic">Mill Creek</text>
@@ -1649,7 +1672,7 @@
          whole app fits — footer operation row fully on screen in one row,
          floating controls clear of it, nothing clipped at the edges and
          no vertical overflow of the shell. */
-      @media (max-height: 780px) and (min-width: 701px) {
+      @media (max-height: 820px) and (min-width: 701px) {
         #opRow { gap: 8px; padding-top: 8px; }
         .op-widget { padding: 7px 11px; }
         .op-widget .v { font-size: 1.02rem; }
@@ -1671,7 +1694,7 @@
          and every floating control stay inside the viewport, with or
          without a unit panel open (the panel case is handled by the
          body.info-open right offset above). */
-      @media (max-height: 780px) and (min-width: 1100px) {
+      @media (max-height: 820px) and (min-width: 1100px) {
         #opRow { flex-wrap: nowrap; }
         .op-widget { min-width: 0; }
         #opOcc { flex: 1 1 190px; }
@@ -1680,7 +1703,7 @@
         #opActions { flex: 0 0 auto; }
         #opDraft { flex: 1 1 235px; }
       }
-      @media (max-height: 780px) and (min-width: 701px) and (max-width: 1099px) {
+      @media (max-height: 820px) and (min-width: 701px) and (max-width: 1099px) {
         /* Narrower short viewports may still wrap, but the row's height
            is capped and it scrolls internally rather than ever leaving
            the viewport. */
@@ -3395,6 +3418,7 @@
           var rnd = seededRand(seed);
           var states = ["occupied", "occupied", "occupied", "occupied", "occupied", "occupied", "occupied", "occupied", "occupied", "occupied", "vacant", "vacant", "vacant", "delinquent", "reserved", "reserved", "oos"];
           var sizes = [ { l: "5×5", w: 2.6 }, { l: "5×10", w: 3.6 }, { l: "10×10", w: 4.8 }, { l: "10×15", w: 5.8 }, { l: "10×20", w: 7.0 } ];
+          var rowLabels = [];
           lay.buildings.forEach(function (b, bi) {
             var rowLetter = "ABCDEFGH".charAt(bi);
             var lr = makeLabel("ROW " + rowLetter);
@@ -3411,6 +3435,7 @@
                same loop), so label, block and panel always agree. */
             lr.position.set(b.cx, 4.3, b.cz);
             labelsP.add(lr);
+            rowLabels.push({ sp: lr, b: b });
             if (b.tag) {
               var lt = makeLabel(b.tag);
               if (b.axis === "x") lt.position.set(b.cx, 4.8, b.cz - 4.4);
@@ -3479,6 +3504,61 @@
               t += sz.w + 0.55;
             }
           });
+          /* Row-label de-occlusion: a row label must never sit behind
+             the right-column Security & traffic panel. Labels render
+             with depthTest off, so a block can never hide one — but the
+             HTML panel can. Measured from the floor's home framing: if
+             a label's centre projects into the panel's screen zone
+             (right 330px column, below the layer toggles, above the
+             footer), the label is walked ALONG ITS OWN ROW — the
+             direction that moves it left on screen — until it clears
+             the zone or reaches the row's end. It never leaves its
+             row, so label, blocks and panel keep agreeing (live
+             re-check, Dec 27, 2026: Main Street's ROW C label sat at
+             the right edge hidden behind the Security panel until the
+             panel was collapsed). Runs on every floor build. */
+          (function adjustRowLabels() {
+            if (!rowLabels.length || !T3.camera || !T3.controls) return;
+            var cEl = $("facility3d");
+            var w = (cEl && cEl.clientWidth) || window.innerWidth || 1200;
+            var h = (cEl && cEl.clientHeight) || window.innerHeight || 800;
+            var cam = T3.camera, home = homeView();
+            var savedPos = cam.position.clone(), savedTgt = T3.controls.target.clone(), savedAspect = cam.aspect;
+            cam.position.set(home.x, home.y, home.z);
+            cam.aspect = w / h; cam.updateProjectionMatrix();
+            cam.lookAt(home.tx, home.ty, home.tz);
+            if (T3.group) T3.group.updateMatrixWorld(true);
+            function screenOf(sp) {
+              var v = new THREE.Vector3();
+              sp.getWorldPosition(v); v.project(cam);
+              return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h };
+            }
+            function inPanelZone(p) {
+              /* the label's centre, with a half-label allowance, inside
+                 the panel's column and vertical span */
+              return p.x + 52 > w - 330 && p.x < w && p.y > 196 && p.y < h - 130;
+            }
+            rowLabels.forEach(function (rl) {
+              var sp = rl.sp, b = rl.b;
+              if (!inPanelZone(screenOf(sp))) return;
+              var axis = b.axis === "x" ? "x" : "z";
+              var base = sp.position[axis];
+              var maxShift = Math.max(0, b.len / 2 - 4);
+              if (maxShift <= 0) return;
+              sp.position[axis] = base + 2; var plusX = screenOf(sp).x;
+              sp.position[axis] = base - 2; var minusX = screenOf(sp).x;
+              sp.position[axis] = base;
+              var dir = plusX < minusX ? 1 : -1, moved = 0;
+              while (moved < maxShift && inPanelZone(screenOf(sp))) {
+                moved = Math.min(maxShift, moved + 1.5);
+                sp.position[axis] = base + dir * moved;
+              }
+            });
+            cam.position.copy(savedPos);
+            T3.controls.target.copy(savedTgt);
+            cam.aspect = savedAspect; cam.updateProjectionMatrix();
+            cam.lookAt(savedTgt);
+          })();
           ["units", "site", "labels"].forEach(function (k) {
             T3.layerGroups[k].forEach(function (gr) { gr.visible = T3.layers[k]; });
           });
@@ -3912,12 +3992,15 @@
             g.setAttribute("tabindex", "0"); g.setAttribute("role", "button");
             g.setAttribute("aria-label", "WSDOT camera: " + cam.name);
             var ring = document.createElementNS(NS, "circle");
-            ring.setAttribute("r", 8); ring.setAttribute("class", "cam-ring");
+            ring.setAttribute("r", 9.5); ring.setAttribute("class", "cam-ring");
             /* A distinct camera glyph — body, top bump and lens — drawn
                in the marker, so a camera reads as a camera on the map at
-               any zoom, not as another pin or a plain dot. */
+               any zoom, not as another pin or a plain dot. The glyph is
+               scaled up inside its ring so it stays legible at the
+               default framing, where one map unit is ≈1.2 screen px. */
             var glyph = document.createElementNS(NS, "path");
             glyph.setAttribute("class", "cam-glyph");
+            glyph.setAttribute("transform", "scale(1.3)");
             glyph.setAttribute("d", "M -4.6 -1.2 L -2.2 -1.2 L -1.2 -3 L 1.6 -3 L 2.6 -1.2 L 4.6 -1.2 Q 5.4 -1.2 5.4 -0.4 L 5.4 3.4 Q 5.4 4.2 4.6 4.2 L -4.6 4.2 Q -5.4 4.2 -5.4 3.4 L -5.4 -0.4 Q -5.4 -1.2 -4.6 -1.2 Z M 0.2 -0.6 A 2 2 0 1 0 0.2 3.4 A 2 2 0 1 0 0.2 -0.6 Z");
             glyph.setAttribute("fill-rule", "evenodd");
             var t = document.createElementNS(NS, "title"); t.textContent = "WSDOT camera — " + cam.name;
@@ -4336,7 +4419,12 @@
         function closeInfo() {
           $("infoPanel").classList.remove("open");
           $("infoPanel").setAttribute("aria-hidden", "true");
-          document.body.classList.remove("info-open");
+          /* The footer contraction keys off body.info-open: only drop
+             it when NO right-side panel remains open — closing the
+             info panel while a unit panel is still open must not
+             release the footer back under that panel (mirrors the
+             guard closeUnitPanel already carries). */
+          if (!$("unitPanel").classList.contains("open")) document.body.classList.remove("info-open");
         }
         $("infoClose").addEventListener("click", closeInfo);
         $("facFocus").addEventListener("change", function () {
@@ -5111,6 +5199,16 @@
           document.body.classList.add("cine");
           $("demoBar").classList.add("on");
           showStep(0);
+          /* Final word on the cluster map at tour START, mirroring the
+             teardown re-assert in endDemo: after step 1 has been shown,
+             the cluster view is forced back to its defaults once more
+             and the cinematic push-in restarts from exactly that
+             framing — so a map the viewer panned/zoomed away before
+             starting the tour cannot still be displaced at step 1
+             (repeat live re-check, Dec 27, 2026: slider reset to 90%
+             but the map stayed displaced at step 1). */
+          clusterResetView();
+          startCineZoom();
         }
         function endDemo() {
           demoOn = false;
@@ -5122,6 +5220,13 @@
           document.querySelectorAll(".demo-target").forEach(function (el) { el.classList.remove("demo-target"); });
           closePage();
           demoIdx = -1;
+          /* Final word on the cluster map: the reset is re-asserted as
+             the LAST state write of the tour teardown, after every
+             other teardown step has run, so nothing that runs during
+             teardown can leave the map displaced behind it (repeat
+             live re-check, Dec 27, 2026: after Skip the slider read
+             90% but the cluster map was still panned/zoomed away). */
+          clusterResetView();
         }
         $("demoStart").addEventListener("click", startDemo);
         $("demoExit").addEventListener("click", endDemo);
