@@ -1495,6 +1495,8 @@ function bindDynamicActions(){
   document.querySelectorAll('[data-concierge-sessions-load]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { loadConciergeSessions(null); }); });
   document.querySelectorAll('[data-purchase-option]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { purchaseOptionClick(btn.dataset.purchaseOption || ''); }); });
   document.querySelectorAll('[data-picker-tenant]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { selectPickerTenant(btn.dataset.pickerTenant); }); });
+  document.querySelectorAll('[data-picker-filter]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setPickerFilter(sel.value); }); });
+  document.querySelectorAll('[data-picker-sort]').forEach(sel => { if(sel.dataset.hubBound) return; sel.dataset.hubBound = '1'; sel.addEventListener('change', () => { setPickerSort(sel.value); }); });
   document.querySelectorAll('[data-admin-overview]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openAdminOverview(); }); });
   document.querySelectorAll('[data-settings]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { openSettings(); }); });
   document.querySelectorAll('[data-settings-feed-toggle]').forEach(btn => { if(btn.dataset.hubBound) return; btn.dataset.hubBound = '1'; btn.addEventListener('click', () => { toggleSettingsFeed(); }); });
@@ -1804,6 +1806,14 @@ let authFormEls = null;
    pattern. */
 let hubMemberships = [];
 let hubPickerEntries = [];
+/* Admin picker controls (Hayden, 2026-12-27, CLIENTOS-0045): the
+   brand picking window carries a Filter and a Sort dropdown for
+   admin accounts, so a long administered list can be narrowed and
+   ordered without scrolling it raw. Session-only state, like the
+   journey view mode; client (non-admin) pickers render exactly as
+   before, with no controls. */
+let hubPickerFilter = 'all';
+let hubPickerSort = 'name-asc';
 let hubActiveTenant = null;
 let hubServedSlugs = null;
 let switchBrandBtn = null;
@@ -2072,8 +2082,51 @@ async function loadPickerBadges(fetchFn){
   }catch(e){ /* badgeless entries are the truthful fallback */ }
   return hubPickerEntries;
 }
+/* Admin picker controls (CLIENTOS-0045): the visible entries are
+   the served picker entries after the admin's filter and sort.
+   Filters ride the data the picker already holds (entitlement
+   status and the answers-waiting badge); no extra read is made.
+   Sorts are name, answers-waiting-first, and status, each with the
+   name as the tiebreak so the order is stable. */
+function pickerVisibleEntries(){
+  let list = hubPickerEntries.slice();
+  if(hubPickerFilter === 'active') list = list.filter(e => (e.entitlementStatus || '') === 'active');
+  else if(hubPickerFilter === 'not-active') list = list.filter(e => (e.entitlementStatus || '') !== 'active');
+  else if(hubPickerFilter === 'waiting') list = list.filter(e => (e.badge || 0) > 0);
+  const byName = (a, b) => String(a.name || a.tenant).localeCompare(String(b.name || b.tenant));
+  if(hubPickerSort === 'name-desc') list.sort((a, b) => byName(b, a));
+  else if(hubPickerSort === 'waiting') list.sort((a, b) => ((b.badge || 0) - (a.badge || 0)) || byName(a, b));
+  else if(hubPickerSort === 'status') list.sort((a, b) => String(a.entitlementStatus || '').localeCompare(String(b.entitlementStatus || '')) || byName(a, b));
+  else list.sort(byName);
+  return list;
+}
+function getPickerState(){ return { filter: hubPickerFilter, sort: hubPickerSort }; }
+function setPickerFilter(value){
+  hubPickerFilter = ['all', 'active', 'not-active', 'waiting'].includes(value) ? value : 'all';
+  renderTenantPicker();
+}
+function setPickerSort(value){
+  hubPickerSort = ['name-asc', 'name-desc', 'waiting', 'status'].includes(value) ? value : 'name-asc';
+  renderTenantPicker();
+}
+/* The controls render only for an account holding an admin role on
+   at least one served brand (the same test that shows the Admin
+   overview entry): Hayden's ask was for the admin view, and a
+   client's own picker stays the simple list it has always been.
+   Both controls are dropdowns (Canonical Standard 2). */
+function pickerControlsHtml(){
+  if(!hubPickerEntries.some(e => e.role === 'admin')) return '';
+  const filterOptions = [['all', 'All brands'], ['active', 'Active'], ['not-active', 'Not active'], ['waiting', 'Answers waiting']]
+    .map(([v, l]) => `<option value="${v}"${hubPickerFilter === v ? ' selected' : ''}>${l}</option>`).join('');
+  const sortOptions = [['name-asc', 'Name A to Z'], ['name-desc', 'Name Z to A'], ['waiting', 'Answers waiting first'], ['status', 'Status']]
+    .map(([v, l]) => `<option value="${v}"${hubPickerSort === v ? ' selected' : ''}>${l}</option>`).join('');
+  const shown = pickerVisibleEntries().length;
+  return `<div class="picker-controls"><label class="picker-control">Filter <select class="board-select" data-picker-filter aria-label="Filter brands">${filterOptions}</select></label><label class="picker-control">Sort <select class="board-select" data-picker-sort aria-label="Sort brands">${sortOptions}</select></label><span class="picker-count">Showing ${shown} of ${hubPickerEntries.length} brand${hubPickerEntries.length > 1 ? 's' : ''}</span></div>`;
+}
 function pickerEntriesHtml(){
-  return hubPickerEntries.map(e => {
+  const visible = pickerVisibleEntries();
+  if(!visible.length) return `<p class="quiet picker-empty">No brands match this filter.</p>`;
+  return visible.map(e => {
     const badge = e.badge > 0 ? `<span class="picker-badge">${e.badge} answer${e.badge === 1 ? '' : 's'} waiting</span>` : '';
     const status = e.entitlementStatus ? `<span class="picker-status">${esc(e.entitlementStatus)}</span>` : '';
     /* Entry face (picker-first build, 2026-11-25): name and status
@@ -2871,7 +2924,7 @@ async function markAllNotificationsRead(fetchFn){
 function renderTenantPicker(){
   focusOrigin = hubStateTenant ? 'scene-menu' : 'scene-access';
   hubFocusScreen = null;
-  return setFocus('Choose your brand', 'Your HaydenWorks brands and projects', 'Pick the brand or project you want to open.', `<div class="picker-list">${pickerAdminEntryHtml()}${pickerSettingsEntryHtml()}${pickerEntriesHtml()}</div>`);
+  return setFocus('Choose your brand', 'Your HaydenWorks brands and projects', 'Pick the brand or project you want to open.', `<div class="picker-list">${pickerAdminEntryHtml()}${pickerSettingsEntryHtml()}${pickerControlsHtml()}${pickerEntriesHtml()}</div>`);
 }
 /* Switch refresh (picker-first build, 2026-11-25): re-resolve the
    memberships through /api/me, the same resolution the session check
