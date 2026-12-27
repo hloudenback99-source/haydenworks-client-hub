@@ -2618,6 +2618,12 @@
         $("hudViewMore").addEventListener("click", function () { if (hudFac) { var id = hudFac; hideHud(); openInfo(id); } });
         function openInfo(id) {
           var f = FAC_INFO[id];
+          /* Acquired row is derived from the same FAC_INFO status string the
+             heads-up popup shows, so the two can never disagree. The six
+             acquired facilities' status begins "Acquired Aug 20, 2026 · …";
+             Elite's status carries no acquisition, so it gets no row. */
+          var acquiredMatch = (f.status || "").match(/^Acquired\s+([A-Z][a-z]{2}\s+\d{1,2},\s+\d{4})/);
+          var acquiredRow = acquiredMatch ? "<dt>Acquired</dt><dd>" + esc(acquiredMatch[1]) + "</dd>" : "";
           var actions = "";
           if (id !== "elite") {
             actions = '<h3>Actions</h3><div class="ip-actions">' +
@@ -2629,7 +2635,7 @@
           $("infoBody").innerHTML =
             "<h2>" + f.num + " · " + esc(f.name) + "</h2>" +
             '<p class="ip-addr">' + esc(f.addr) + "</p>" + f.labelHTML +
-            "<dl>" +
+            "<dl>" + acquiredRow +
             "<dt>Listed rates (public listings)</dt><dd>" + f.ratesHTML + "</dd>" +
             "<dt>Promo</dt><dd>" + f.promo + "</dd>" +
             "<dt>Promo cost / move-in</dt><dd>" + f.promoCost + "</dd>" +
