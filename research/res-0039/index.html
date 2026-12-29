@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Game GUI Grammar: RES-0039</title>
+<style>
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+  body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+
+  :root{
+    --bg:#f4f6f4;
+    --paper:#ffffff;
+    --paper-2:#eef1ee;
+    --ink:#171c19;
+    --ink-2:#4a554e;
+    --ink-3:#7a877e;
+    --line:#d8ded9;
+    --line-strong:#b9c4bb;
+    --green:#1f7a44;
+    --green-bg:#e3f2e7;
+    --gold:#9a7410;
+    --gold-bg:#f7eed0;
+    --red:#b23a2e;
+    --red-bg:#fbe9e6;
+    --blue:#2f639e;
+    --blue-bg:#e4edf7;
+    --accent:#1f7a44;
+    --shadow:0 1px 3px rgba(20,30,22,.08), 0 8px 28px rgba(20,30,22,.06);
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#101312;
+      --paper:#181d1a;
+      --paper-2:#1f2621;
+      --ink:#eef2ee;
+      --ink-2:#b6c2b8;
+      --ink-3:#8a978d;
+      --line:#2c3530;
+      --line-strong:#3d4a41;
+      --green:#4fc47c;
+      --green-bg:#1c3326;
+      --gold:#e3b93e;
+      --gold-bg:#3a3216;
+      --red:#ef7a6c;
+      --red-bg:#3d2421;
+      --blue:#7db0e6;
+      --blue-bg:#1e3047;
+      --accent:#4fc47c;
+      --shadow:0 1px 3px rgba(0,0,0,.4), 0 8px 28px rgba(0,0,0,.3);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size:17px; line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3,.serif{ font-family: Georgia, "Times New Roman", "Iowan Old Style", serif; }
+  a{ color:var(--accent); }
+  .wrap{ max-width:880px; margin:0 auto; padding:0 20px 64px; }
+
+  /* ---------- header ---------- */
+  .doc-head{ padding:36px 0 8px; }
+  .meta-row{
+    display:flex; flex-wrap:wrap; gap:8px 18px; align-items:baseline;
+    font-size:13.5px; color:var(--ink-2); border-bottom:1px solid var(--line);
+    padding-bottom:16px;
+  }
+  .meta-row .packet{
+    font-weight:800; letter-spacing:.06em; color:var(--ink); font-size:14px;
+    background:var(--ink); color:var(--bg); padding:3px 10px; border-radius:999px; letter-spacing:.08em;
+  }
+  @media (prefers-color-scheme: dark){ .meta-row .packet{ background:var(--ink); color:#101312; } }
+  .meta-row b{ color:var(--ink); font-weight:650; }
+  h1{
+    font-size:clamp(2rem, 6vw, 3.35rem); line-height:1.08; letter-spacing:-.01em;
+    margin:26px 0 6px; font-weight:700;
+  }
+  h1 .game-names{ display:block; font-size:.52em; font-weight:400; font-style:italic; color:var(--ink-2); margin-top:12px; line-height:1.35; letter-spacing:0;}
+  .purpose{
+    font-size:1.18rem; line-height:1.55; color:var(--ink); max-width:42rem; margin:18px 0 0;
+  }
+  .purpose strong{ font-weight:700; }
+  .bank-note{
+    margin-top:18px; font-size:14px; color:var(--ink-2); background:var(--paper);
+    border:1px solid var(--line); border-radius:10px; padding:12px 16px;
+  }
+
+  /* ---------- contents ---------- */
+  nav.contents{
+    display:flex; flex-wrap:wrap; gap:6px; margin:28px 0 8px;
+  }
+  nav.contents a{
+    display:inline-flex; align-items:center; min-height:38px; padding:6px 14px;
+    border:1px solid var(--line-strong); border-radius:999px; color:var(--ink);
+    text-decoration:none; font-size:14px; font-weight:600; background:var(--paper);
+  }
+  nav.contents a:hover{ border-color:var(--ink-3); }
+  nav.contents a span{ color:var(--ink-3); font-weight:400; margin-right:7px; font-variant-numeric:tabular-nums;}
+
+  /* ---------- sections ---------- */
+  section{ margin-top:52px; scroll-margin-top:20px; }
+  .sec-label{ font-size:13px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:var(--ink-3); margin:0 0 6px; }
+  h2{ font-size:clamp(1.55rem, 4vw, 2rem); line-height:1.2; margin:0 0 10px; font-weight:700; }
+  .sec-intro{ color:var(--ink-2); max-width:44rem; margin:0 0 22px; }
+  h3{ font-size:1.12rem; margin:26px 0 8px; }
+
+  /* three jobs */
+  .jobs{ border-top:2px solid var(--ink); }
+  .job{
+    display:grid; grid-template-columns:52px 1fr; gap:4px 16px;
+    padding:20px 0; border-bottom:1px solid var(--line);
+  }
+  .job-num{
+    font-family:Georgia, serif; font-size:1.9rem; line-height:1; color:var(--ink-3); font-style:italic;
+  }
+  .job h3{ margin:0; font-size:1.25rem; }
+  .job h3 .owns{ font-family:-apple-system, sans-serif; font-size:12.5px; font-weight:800; letter-spacing:.07em; text-transform:uppercase; display:inline-block; vertical-align:middle; margin-left:10px; padding:3px 9px; border-radius:999px; }
+  .owns-mech{ background:var(--green-bg); color:var(--green); }
+  .owns-min{ background:var(--blue-bg); color:var(--blue); }
+  .owns-int{ background:var(--gold-bg); color:var(--gold); }
+  .job p{ margin:6px 0 0; color:var(--ink-2); max-width:40rem; grid-column:2; }
+  @media (max-width:560px){ .job{ grid-template-columns:38px 1fr; } .job h3 .owns{ margin-left:0; margin-top:6px; } }
+
+  /* stat truth */
+  .truth{
+    background:var(--paper); border:1px solid var(--line); border-radius:var(--radius);
+    box-shadow:var(--shadow); padding:22px 22px 8px; margin-top:26px;
+  }
+  .truth h3{ margin-top:0; font-size:1.2rem; }
+  .truth > p{ color:var(--ink-2); margin-top:4px; }
+  .states{ display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:18px 0 14px; }
+  @media (max-width:640px){ .states{ grid-template-columns:1fr; } }
+  .state{ border:1px solid var(--line); border-radius:10px; padding:14px; background:var(--paper-2); }
+  .state .bar{ height:12px; border-radius:6px; margin:10px 0 10px; }
+  .state-unknown .bar{ background:repeating-linear-gradient(45deg, var(--line) 0 6px, transparent 6px 12px); border:1px dashed var(--line-strong); }
+  .state-stated .bar{ background:linear-gradient(90deg, var(--gold) 62%, var(--line) 62%); }
+  .state-confirmed .bar{ background:var(--green); }
+  .state .s-name{ font-weight:800; font-size:14px; letter-spacing:.03em; }
+  .state .s-flag{ display:inline-block; font-size:11px; font-weight:800; letter-spacing:.06em; padding:2px 7px; border-radius:4px; margin-left:6px; vertical-align:1px;}
+  .flag-unv{ background:var(--gold-bg); color:var(--gold); border:1px solid var(--gold); }
+  .flag-conf{ background:var(--green-bg); color:var(--green); }
+  .state p{ font-size:14px; color:var(--ink-2); margin:0; line-height:1.5; }
+  .arrow-row{ display:none; }
+  .truth .risk{ font-size:14.5px; border-top:1px solid var(--line); padding:12px 0 14px; margin:6px 0 0; color:var(--ink); }
+
+  /* findings */
+  .findings{ list-style:none; margin:0; padding:0; }
+  .findings li{
+    padding:15px 0 15px 0; border-bottom:1px solid var(--line);
+    display:grid; grid-template-columns:26px 1fr; gap:10px;
+  }
+  .findings li::before{
+    content:""; width:9px; height:9px; border-radius:50%; background:var(--ink-3); margin-top:9px; justify-self:center;
+  }
+  .findings li strong{ font-weight:700; }
+  .findings li p{ margin:0; }
+  .findings li .detail{ color:var(--ink-2); display:block; margin-top:3px; font-size:15.5px;}
+  .gap{
+    background:var(--red-bg); border-radius:10px; padding:14px 18px; margin-top:18px; font-size:15.5px;
+  }
+  .gap b{ color:var(--red); }
+
+  /* specimen diagrams */
+  .specimen{
+    background:var(--paper); border:1px solid var(--line); border-radius:var(--radius);
+    box-shadow:var(--shadow); padding:18px; margin:22px 0 6px;
+  }
+  .specimen .cap{ font-size:12.5px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-3); margin:0 0 12px; }
+  .specimen .note{ font-size:13.5px; color:var(--ink-3); margin:12px 0 0; }
+  /* Build-a-Lot bottom bar */
+  .bal-top{ display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:13px; color:var(--ink-2); border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin-bottom:10px; background:var(--paper-2);}
+  .bal-top .earn{ font-family:Georgia,serif; font-size:19px; color:var(--gold); font-weight:700; }
+  .deadline{ height:7px; background:var(--line); border-radius:4px; overflow:hidden; margin-top:5px; min-width:130px;}
+  .deadline i{ display:block; height:100%; width:58%; background:var(--red); }
+  .bal-house{ border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:10px; }
+  .bal-nums{ display:flex; gap:28px; flex-wrap:wrap; }
+  .bal-nums .n b{ display:block; font-family:Georgia,serif; font-size:26px; line-height:1.1; }
+  .bal-nums .n span{ font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-3); }
+  .bal-actions{ display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .bal-actions span{ font-size:12px; font-weight:800; letter-spacing:.04em; border:1.5px solid var(--ink-2); border-radius:7px; padding:6px 10px; }
+  .bal-actions span.off{ opacity:.38; border-style:dashed; }
+  .bal-hint{ font-size:13.5px; font-style:italic; color:var(--ink-2); margin-top:10px; }
+  .bal-bar{ display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  @media (max-width:560px){ .bal-bar{ grid-template-columns:repeat(2,1fr); } }
+  .tab{ border-radius:9px; padding:10px 12px; color:#fff; }
+  .tab b{ display:block; font-size:12px; letter-spacing:.05em; }
+  .tab span{ font-family:Georgia,serif; font-size:19px; }
+  .tab-green{ background:#1f7a44; } .tab-gold{ background:#9a7410; } .tab-red{ background:#b23a2e; } .tab-blue{ background:#2f639e; }
+  /* Skylines */
+  .sky-grid{ display:grid; grid-template-columns:1fr 92px; gap:12px; }
+  @media (max-width:560px){ .sky-grid{ grid-template-columns:1fr; } }
+  .sky-map{ border:1px solid var(--line); border-radius:8px; background:var(--paper-2); padding:12px; min-height:118px; position:relative; overflow:hidden;}
+  .sky-map .zone{ position:absolute; border-radius:6px; opacity:.85; }
+  .legend{ display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; color:var(--ink-2); margin-top:8px; }
+  .legend i{ display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px;}
+  .sky-views{ display:flex; flex-direction:column; gap:5px; }
+  .sky-views span{ font-size:11.5px; font-weight:700; border:1px solid var(--line-strong); border-radius:6px; padding:6px 8px; text-align:center; background:var(--paper); }
+  .sky-views span.on{ background:var(--ink); color:var(--bg); border-color:var(--ink); }
+  .rci{ display:flex; align-items:flex-end; gap:22px; margin-top:14px; border-top:1px solid var(--line); padding-top:14px;}
+  .rci .col{ text-align:center; }
+  .rci .track{ width:26px; height:56px; background:var(--line); border-radius:5px; margin:0 auto 5px; display:flex; align-items:flex-end; overflow:hidden;}
+  .rci .fill{ width:100%; }
+  .rci b{ font-size:12px; letter-spacing:.05em; }
+  .sky-tools{ display:flex; flex-wrap:wrap; gap:5px; margin-top:14px; }
+  .sky-tools i{ width:26px; height:26px; border-radius:6px; border:1px solid var(--line-strong); background:var(--paper-2); display:block; }
+  /* Sims */
+  .sims-needs{ display:grid; grid-template-columns:1fr 1fr; gap:8px 22px; }
+  @media (max-width:560px){ .sims-needs{ grid-template-columns:1fr; } }
+  .need{ display:grid; grid-template-columns:86px 1fr; gap:10px; align-items:center; font-size:13.5px; font-weight:650; }
+  .need .track{ height:10px; background:var(--line); border-radius:5px; overflow:hidden; }
+  .need .fill{ height:100%; }
+  .mood-row{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:14px; border-top:1px solid var(--line); padding-top:14px; }
+  .mood-word{ font-family:Georgia,serif; font-size:26px; font-weight:700; }
+  .moodlet{ font-size:12px; font-weight:800; background:var(--gold-bg); color:var(--gold); border-radius:999px; padding:4px 10px; }
+  .placeholder-row{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .placeholder-row span{ font-size:13px; color:var(--ink-3); border:1.5px dashed var(--line-strong); border-radius:8px; padding:6px 11px; font-style:italic;}
+  .pie{ display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .pie span{ font-size:13px; font-weight:650; border:1.5px solid var(--ink-2); border-radius:999px; padding:6px 12px; }
+
+  /* rules */
+  .rules{ list-style:none; counter-reset:rule; margin:0; padding:0; border-top:2px solid var(--ink); }
+  .rules li{
+    display:grid; grid-template-columns:44px 1fr auto; gap:6px 14px; align-items:start;
+    padding:16px 0; border-bottom:1px solid var(--line);
+  }
+  @media (max-width:600px){ .rules li{ grid-template-columns:36px 1fr; } .rules .src{ grid-column:2; } }
+  .rules .num{ font-family:Georgia,serif; font-size:1.5rem; line-height:1.15; color:var(--ink-3); font-style:italic; }
+  .rules p{ margin:0; }
+  .rules p b{ font-weight:700; }
+  .rules .why{ display:block; color:var(--ink-2); font-size:15px; margin-top:2px; }
+  .src{
+    font-size:11.5px; font-weight:800; letter-spacing:.05em; text-transform:uppercase;
+    padding:4px 9px; border-radius:999px; white-space:nowrap; margin-top:3px;
+  }
+  .src-bal{ background:var(--green-bg); color:var(--green); }
+  .src-sky{ background:var(--blue-bg); color:var(--blue); }
+  .src-sims{ background:var(--gold-bg); color:var(--gold); }
+  .src-mix{ background:var(--paper-2); color:var(--ink-2); border:1px solid var(--line-strong); }
+
+  footer{
+    margin-top:60px; border-top:2px solid var(--ink); padding-top:22px;
+    font-size:14.5px; color:var(--ink-2);
+  }
+  footer h2{ font-size:1.15rem; color:var(--ink); }
+  footer p{ max-width:44rem; }
+  .record-note{ background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:13px 16px; color:var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="doc-head">
+    <div class="meta-row">
+      <span class="packet">RES-0039</span>
+      <span><b>Hub Research Bank</b> · Visual Edition</span>
+      <span><b>Date:</b> Dec 29, 2026</span>
+      <span><b>Producing lane:</b> ASSIGNED program / MetaMuse HWA-08</span>
+    </div>
+    <h1>Game GUI Grammar
+      <span class="game-names">Build-a-Lot · Cities: Skylines · The Sims 4</span>
+    </h1>
+    <p class="purpose">The governing GUI grammar for the <strong>ASSIGNED</strong> game redesign — researched from gameplay screens and footage actually viewed.</p>
+    <p class="bank-note">This page is the visual companion to the banked Markdown report for packet RES-0039. It presents the packet faithfully: three games, three jobs, one stat-truth mechanic, and the fourteen rules adopted for ASSIGNED.</p>
+
+    <nav class="contents" aria-label="Contents">
+      <a href="#jobs"><span>01</span>The three jobs</a>
+      <a href="#build-a-lot"><span>02</span>Build-a-Lot</a>
+      <a href="#skylines"><span>03</span>Cities: Skylines</a>
+      <a href="#sims"><span>04</span>The Sims 4</a>
+      <a href="#rules"><span>05</span>The 14 adopted rules</a>
+      <a href="#sources"><span>06</span>Sources</a>
+    </nav>
+  </header>
+
+  <!-- ================= THREE JOBS ================= -->
+  <section id="jobs">
+    <p class="sec-label">Hayden's ruling</p>
+    <h2>The three jobs</h2>
+    <p class="sec-intro">Each reference game was assigned one job, and only that job. The redesign does not blend the three styles — it takes each layer from the game that does it best.</p>
+
+    <div class="jobs">
+      <div class="job">
+        <div class="job-num">1</div>
+        <h3>Build-a-Lot <span class="owns owns-mech">Owns the mechanics</span></h3>
+        <p>Overall GUI mechanics: how features are separated, how a player reaches an action, how decisions and routine news arrive. If a main feature takes a scroll and three clicks, it is wrong by this standard.</p>
+      </div>
+      <div class="job">
+        <div class="job-num">2</div>
+        <h3>Cities: Skylines <span class="owns owns-min">Owns minimized complexity</span></h3>
+        <p>Enormous data underneath, almost none of it on screen by default. What you need now is visible; everything else is one deliberate click away, never stacked in front of you.</p>
+      </div>
+      <div class="job">
+        <div class="job-num">3</div>
+        <h3>The Sims <span class="owns owns-int">Owns the property panel</span></h3>
+        <p>Intimate, per-property information and actions: a small set of status bars and actions that belong to that one house and that one seller, revealed as you learn the property.</p>
+      </div>
+    </div>
+
+    <div class="truth">
+      <h3>The stat-truth mechanic</h3>
+      <p>Layered over all three jobs. Every stat on a property sits in exactly one of three states, and the panel shows which — because proper underwriting depends on knowing how a number was earned.</p>
+      <div class="states">
+        <div class="state state-unknown">
+          <span class="s-name">Unknown</span>
+          <div class="bar" aria-hidden="true"></div>
+          <p>Stats are Unknown until revealed. Greyed placeholder, value hidden. You cannot underwrite on a guess.</p>
+        </div>
+        <div class="state state-stated">
+          <span class="s-name">Seller-stated</span><span class="s-flag flag-unv">UNVERIFIED</span>
+          <div class="bar" aria-hidden="true"></div>
+          <p>Asking the seller locks the stat in as seller-stated. Fast, but it may be a lie — flagged as unverified wherever it is used.</p>
+        </div>
+        <div class="state state-confirmed">
+          <span class="s-name">Confirmed</span><span class="s-flag flag-conf">SOLID</span>
+          <div class="bar" aria-hidden="true"></div>
+          <p>Boots on the ground confirms the stat. Only a confirmed number is safe to underwrite on.</p>
+        </div>
+      </div>
+      <p class="risk">The gamble is the game: seller contact and permission come first; asking is cheap and risky, boots on the ground cost time and money and are certain. Underwrite on seller-stated numbers and the truth can surface later — at walkthrough or at the table — with the gap landing on you.</p>
+    </div>
+  </section>
+
+  <!-- ================= BUILD-A-LOT ================= -->
+  <section id="build-a-lot">
+    <p class="sec-label">Findings · Reference 1 of 3</p>
+    <h2>Build-a-Lot — the mechanics of play</h2>
+    <p class="sec-intro">One permanent bar, counters you never have to open, a two-number property panel, and decisions that arrive as proper pop-ups. Copy density across its panels is roughly ten words.</p>
+
+    <div class="specimen" aria-label="Schematic of the Build-a-Lot interface described in the findings">
+      <p class="cap">Specimen — the layout the findings describe</p>
+      <div class="bal-top">
+        <span>Deadline <span class="deadline" style="display:inline-block; vertical-align:middle;"><i></i></span></span>
+        <span>Career earnings <span class="earn">$1,240,500</span></span>
+        <span>Goal: own 6 houses · rent $4,000/mo</span>
+      </div>
+      <div class="bal-house">
+        <div class="bal-nums">
+          <div class="n"><span>Rental Income</span><b>$850</b></div>
+          <div class="n"><span>House Value</span><b>$96,000</b></div>
+        </div>
+        <div class="bal-actions">
+          <span>UNLIST</span><span>UPGRADE</span><span>REPAIR</span><span class="off">DEMOLISH</span><span>INSPECT</span>
+        </div>
+        <p class="bal-hint">Hint: this house would rent for more with a workshop.</p>
+      </div>
+      <div class="bal-bar">
+        <div class="tab tab-green"><b>MONEY &amp; GOALS</b><span>$48,250</span></div>
+        <div class="tab tab-gold"><b>WORKERS</b><span>12</span></div>
+        <div class="tab tab-red"><b>MATERIALS</b><span>1,030</span></div>
+        <div class="tab tab-blue"><b>BLUEPRINTS</b><span>4</span></div>
+      </div>
+      <p class="note">Schematic drawn from the findings below — the four tabs are their own live counters, and the greyed action (DEMOLISH) stays visible.</p>
+    </div>
+
+    <ul class="findings">
+      <li><p><strong>One permanent bottom bar, exactly four tabs.</strong><span class="detail">The tabs are colour-coded and they <em>are</em> their live counters — you never open a tab just to check a number: MONEY &amp; GOALS (green), WORKERS (gold), MATERIALS (red), BLUEPRINTS (blue).</span></p></li>
+      <li><p><strong>A thin top bar carries the run.</strong><span class="detail">A deadline bar, career earnings in large gold numerals, and the goals stated in one line. Nothing else competes with it.</span></p></li>
+      <li><p><strong>A selected house shows exactly two dominant numbers.</strong><span class="detail">Rental Income and House Value, first and largest. Below them, a row of one-word action icons: UNLIST, UPGRADE, REPAIR, DEMOLISH, INSPECT.</span></p></li>
+      <li><p><strong>Inapplicable actions are greyed, never hidden.</strong><span class="detail">The full action row is always visible, so the player learns the complete vocabulary of the game from the first house.</span></p></li>
+      <li><p><strong>One contextual hint line.</strong><span class="detail">A single line of guidance tied to the current selection. Copy density is ~10 words per panel — there is no filler to read past.</span></p></li>
+      <li><p><strong>Quality is read on the map itself.</strong><span class="detail">Gold stars under houses and FOR SALE signs carrying prices on the buildings. The state of play is visible without opening anything.</span></p></li>
+      <li><p><strong>Decisions and news travel differently.</strong><span class="detail">Decisions arrive as centred, one-button Mayor modals that stop play and demand an answer. Routine news arrives as small letters closed with a single OK — acknowledged, never blocking.</span></p></li>
+    </ul>
+
+    <div class="gap"><b>Gap noted:</b> Build-a-Lot has no offer or negotiation dialog at all. Offers are in-world signs and actions. The offer window in ASSIGNED is therefore an original design built to Build-a-Lot's panel grammar, not a copy of one.</div>
+  </section>
+
+  <!-- ================= SKYLINES ================= -->
+  <section id="skylines">
+    <p class="sec-label">Findings · Reference 2 of 3</p>
+    <h2>Cities: Skylines — minimized complexity</h2>
+    <p class="sec-intro">A full city simulation presented through two separate bars, map recolouring instead of reports, and demand reduced to three bars with no numbers at all.</p>
+
+    <div class="specimen" aria-label="Schematic of the Cities: Skylines interface described in the findings">
+      <p class="cap">Specimen — tools, data views, and the RCI bars</p>
+      <div class="sky-grid">
+        <div>
+          <div class="sky-map">
+            <div class="zone" style="left:6%; top:12%; width:34%; height:38%; background:#4fc47c;"></div>
+            <div class="zone" style="left:46%; top:12%; width:22%; height:38%; background:#e3b93e;"></div>
+            <div class="zone" style="left:74%; top:12%; width:20%; height:38%; background:#ef7a6c;"></div>
+            <div class="zone" style="left:6%; top:58%; width:62%; height:32%; background:#9db4a2;"></div>
+            <div class="zone" style="left:74%; top:58%; width:20%; height:32%; background:#c9d2cb;"></div>
+          </div>
+          <div class="legend"><span><i style="background:#1f7a44"></i>Good</span><span><i style="background:#b23a2e"></i>Bad</span><span><i style="background:#9aa79d"></i>No data</span><span>Info view recolours the map — the legend replaces the report</span></div>
+        </div>
+        <div class="sky-views" aria-hidden="true">
+          <span class="on">Power</span><span>Water</span><span>Health</span><span>Education</span><span>Traffic</span><span>Pollution</span><span>+ 30 views</span>
+        </div>
+      </div>
+      <div class="rci">
+        <div class="col"><div class="track"><div class="fill" style="height:72%; background:#1f7a44;"></div></div><b>R</b></div>
+        <div class="col"><div class="track"><div class="fill" style="height:44%; background:#2f639e;"></div></div><b>C</b></div>
+        <div class="col"><div class="track"><div class="fill" style="height:26%; background:#9a7410;"></div></div><b>I</b></div>
+        <span style="font-size:13.5px; color:var(--ink-2); max-width:22rem;">Demand, whole: three bars, always visible, no numbers printed.</span>
+      </div>
+      <div class="sky-tools" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <p class="note">Schematic drawn from the findings below — doing-tools (~20 icons) along the bottom, data-views in their own right-edge column, never mixed.</p>
+    </div>
+
+    <ul class="findings">
+      <li><p><strong>Doing-tools and data-views live in separate bars.</strong><span class="detail">One icon-only bottom toolbar of roughly 20 tools for acting on the city; a separate right-edge column for looking at it. The two are never mixed.</span></p></li>
+      <li><p><strong>Info views recolour the map instead of opening a report.</strong><span class="detail">36 views, one colour system throughout: red is bad, green is good, grey is no data. A small legend explains the recolouring; the map itself becomes the data.</span></p></li>
+      <li><p><strong>Demand is three bars and nothing more.</strong><span class="detail">Residential, Commercial, Industrial — the RCI bars. Always visible, no numbers attached.</span></p></li>
+      <li><p><strong>The building card is ruthlessly short.</strong><span class="detail">Name, cost in large type, one effect line. Total copy runs ~25–35 words.</span></p></li>
+      <li><p><strong>Unknown means zeroed, greyed, and disabled.</strong><span class="detail">The Purchase Map Tiles modal zeroes its table and keeps PURCHASE disabled until a selection exists. The dead button teaches the step: no selection, no purchase.</span></p></li>
+      <li><p><strong>Notifications never block.</strong><span class="detail">Small, non-blocking cards at the edge of the screen. Play continues around them.</span></p></li>
+    </ul>
+  </section>
+
+  <!-- ================= SIMS ================= -->
+  <section id="sims">
+    <p class="sec-label">Findings · Reference 3 of 3</p>
+    <h2>The Sims 4 — intimate per-property information</h2>
+    <p class="sec-intro">No bars of chrome at all: controls live in the corners, actions bloom out of the thing you clicked, and a character's whole state reads as coloured bars and a single word.</p>
+
+    <div class="specimen" aria-label="Schematic of The Sims 4 interface described in the findings">
+      <p class="cap">Specimen — the Needs panel and the click pie</p>
+      <div class="sims-needs">
+        <div class="need"><span>Bladder</span><div class="track"><div class="fill" style="width:82%; background:#1f7a44;"></div></div></div>
+        <div class="need"><span>Hunger</span><div class="track"><div class="fill" style="width:54%; background:#9a7410;"></div></div></div>
+        <div class="need"><span>Energy</span><div class="track"><div class="fill" style="width:31%; background:#b23a2e;"></div></div></div>
+        <div class="need"><span>Fun</span><div class="track"><div class="fill" style="width:66%; background:#1f7a44;"></div></div></div>
+        <div class="need"><span>Social</span><div class="track"><div class="fill" style="width:74%; background:#1f7a44;"></div></div></div>
+        <div class="need"><span>Hygiene</span><div class="track"><div class="fill" style="width:48%; background:#9a7410;"></div></div></div>
+      </div>
+      <div class="mood-row">
+        <span class="mood-word">Uncomfortable</span>
+        <span class="moodlet">Hungry</span>
+        <span class="moodlet">Tired</span>
+        <span style="font-size:13.5px; color:var(--ink-2);">Mood is one headline word; warnings are one-word moodlets. No numbers printed anywhere.</span>
+      </div>
+      <div class="pie">
+        <span>Inspect roof</span><span>Ask about repairs</span><span>More choices…</span>
+      </div>
+      <div class="placeholder-row">
+        <span>Undiscovered Goal</span><span>Trait: ?</span><span>Trait: ?</span>
+      </div>
+      <p class="note">Schematic drawn from the findings below — six colour bars with icons and no printed numbers, a 2–4 item contextual pie, and unrevealed content shown as literal placeholders.</p>
+    </div>
+
+    <ul class="findings">
+      <li><p><strong>Corners, not bars.</strong><span class="detail">Interface elements anchor to the screen corners, leaving the world itself unobstructed in the middle.</span></p></li>
+      <li><p><strong>Clicking opens a small contextual pie.</strong><span class="detail">Two to four actions, each one to three words, generated from the thing clicked — context first, global menus second.</span></p></li>
+      <li><p><strong>The Needs panel is six colour bars with icons.</strong><span class="detail">No printed numbers anywhere. Warnings surface as one-word moodlets rather than alerts or paragraphs.</span></p></li>
+      <li><p><strong>Mood is a single headline word.</strong><span class="detail">One word carries the summary state; the bars underneath carry the detail for anyone who looks.</span></p></li>
+      <li><p><strong>Unrevealed content is a literal placeholder.</strong><span class="detail">“Undiscovered Goal” rows in checklists and grey “?” trait hexagons. The unknown is shown as a shape to be filled, never as a blank or an absence.</span></p></li>
+      <li><p><strong>Checklists show only the next step.</strong><span class="detail">The next step, with its counter. Nothing beyond it competes for attention.</span></p></li>
+      <li><p><strong>No decision modal in live mode, by design.</strong><span class="detail">Live play is never interrupted by a centred decision dialog; consequences play out in the world instead.</span></p></li>
+    </ul>
+  </section>
+
+  <!-- ================= RULES ================= -->
+  <section id="rules">
+    <p class="sec-label">Adopted for ASSIGNED</p>
+    <h2>The 14 adopted rules</h2>
+    <p class="sec-intro">The grammar the redesign is built and judged against. Each rule names the game it was taken from.</p>
+
+    <ol class="rules">
+      <li><span class="num">1</span><p><b>One bottom bar of colour-coded tabs that are their own counters.</b><span class="why">The player never opens a tab just to check a number.</span></p><span class="src src-bal">Build-a-Lot</span></li>
+      <li><span class="num">2</span><p><b>A selected property shows exactly two money numbers first, then actions.</b><span class="why">Dominant data first; everything else tucks behind those two figures.</span></p><span class="src src-bal">Build-a-Lot</span></li>
+      <li><span class="num">3</span><p><b>Inapplicable actions are greyed, never hidden.</b><span class="why">The full vocabulary of the game stays visible on every property.</span></p><span class="src src-bal">Build-a-Lot</span></li>
+      <li><span class="num">4</span><p><b>One contextual hint line; filler copy cut.</b><span class="why">One line tied to the current selection replaces explanatory paragraphs.</span></p><span class="src src-bal">Build-a-Lot</span></li>
+      <li><span class="num">5</span><p><b>Quality is readable on the floor itself.</b><span class="why">State shows on the map or twin, not only inside panels.</span></p><span class="src src-bal">Build-a-Lot</span></li>
+      <li><span class="num">6</span><p><b>The top strip carries only run-ending information.</b><span class="why">Deadline, earnings, and the goal in one line — nothing else earns the top of the screen.</span></p><span class="src src-bal">Build-a-Lot</span></li>
+      <li><span class="num">7</span><p><b>Decisions are centred, one-primary-action modals; news is small non-blocking cards.</b><span class="why">What demands an answer stops play; what doesn't, never does.</span></p><span class="src src-bal">Build-a-Lot</span></li>
+      <li><span class="num">8</span><p><b>Doing-tools and data-views sit in separate bars; data views recolour the floor with a legend.</b><span class="why">Acting and looking are different modes and never share a toolbar.</span></p><span class="src src-sky">Cities: Skylines</span></li>
+      <li><span class="num">9</span><p><b>One colour system across every overlay.</b><span class="why">Red bad, green good, grey no data — learned once, read everywhere.</span></p><span class="src src-sky">Cities: Skylines</span></li>
+      <li><span class="num">10</span><p><b>Demand is compressed to a few small, always-visible bars — no numbers.</b><span class="why">The RCI treatment: a glance, not a readout.</span></p><span class="src src-sky">Cities: Skylines</span></li>
+      <li><span class="num">11</span><p><b>A decision window's primary button stays disabled until the required selection exists.</b><span class="why">In the offer window: no price, no PRESENT. The dead button teaches the step.</span></p><span class="src src-sky">Cities: Skylines</span></li>
+      <li><span class="num">12</span><p><b>Per-property state is colour bars with one-word labels — no percentages.</b><span class="why">The Needs-panel treatment, applied to each home being inspected.</span></p><span class="src src-sims">The Sims 4</span></li>
+      <li><span class="num">13</span><p><b>Unknown stats are literal placeholders; seller-stated is flagged UNVERIFIED; confirmed is solid.</b><span class="why">The stat-truth mechanic in placeholder form — boots on the ground is what turns a placeholder solid.</span></p><span class="src src-sims">The Sims 4</span></li>
+      <li><span class="num">14</span><p><b>Only the next step is shown, with its counter.</b><span class="why">One step at a time; the rest of the checklist stays out of the way.</span></p><span class="src src-sims">The Sims 4</span></li>
+    </ol>
+  </section>
+
+  <!-- ================= SOURCES ================= -->
+  <footer id="sources">
+    <h2>Sources</h2>
+    <p>Steam pages and gameplay videos for all three games — Build-a-Lot, Cities: Skylines, and The Sims 4 — together with the Paradox and Sims wikis. All sources viewed Dec 29, 2026. Findings in this packet are drawn from gameplay screens and footage actually viewed, not from marketing material or memory.</p>
+    <p class="record-note"><b>Source of record:</b> the banked Markdown for RES-0039 in the Hub Research Bank. This visual edition is its companion reading page; where the two differ, the banked Markdown governs.</p>
+    <p style="margin-top:18px; font-size:13px;">RES-0039 · Hub Research Bank · ASSIGNED program / MetaMuse HWA-08 · Dec 29, 2026</p>
+  </footer>
+
+</div>
+<script>
+  // Contents links: mark the section in view. Reading aid only; no state is stored.
+  (function(){
+    var links = Array.prototype.slice.call(document.querySelectorAll('nav.contents a'));
+    var map = {};
+    links.forEach(function(a){ map[a.getAttribute('href').slice(1)] = a; });
+    if (!('IntersectionObserver' in window)) return;
+    var obs = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (!e.isIntersecting) return;
+        links.forEach(function(a){ a.style.borderColor=''; a.style.fontWeight=''; });
+        var a = map[e.target.id];
+        if (a){ a.style.borderColor='var(--ink)'; }
+      });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    document.querySelectorAll('section, footer').forEach(function(s){ if (s.id) obs.observe(s); });
+  })();
+</script>
+</body>
+</html>
