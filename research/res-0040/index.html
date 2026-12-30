@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>RES-0040: Reducing LLM Token Usage in a Multi-Agent Operation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+<style>
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+  body{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+  :root{
+    --bg:#f4f6f8; --surface:#ffffff; --surface-2:#eceff3; --ink:#12161d; --muted:#5b6575; --line:#d8dde5;
+    --red:#b42318; --red-bg:#fef0ee; --amber:#8a5a00; --amber-bg:#fff6db; --green:#166534; --green-bg:#eaf7ee;
+    --blue:#1d4ed8; --blue-bg:#eaf0ff; --code-bg:#111827; --code-ink:#e5e7eb;
+    --accent:#0f766e; --accent-bg:#e6f4f1;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d1117; --surface:#151a22; --surface-2:#1c232f; --ink:#eef1f5; --muted:#9aa6b5; --line:#2a3442;
+      --red:#ff7a6e; --red-bg:#2a1512; --amber:#f5c451; --amber-bg:#2a2110; --green:#6ee7a0; --green-bg:#12291c;
+      --blue:#8db4ff; --blue-bg:#16233f; --code-bg:#0a0e14; --code-ink:#dbe4f0; --accent:#2dd4bf; --accent-bg:#0f2a26;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans",system-ui,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:var(--blue);text-underline-offset:3px}
+  .wrap{max-width:1060px;margin:0 auto;padding:0 20px 64px}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  /* Hero */
+  .hero{padding:36px 0 8px}
+  .res-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+  .res-id{font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:600;letter-spacing:.08em;border:1.5px solid var(--ink);padding:7px 12px;border-radius:999px}
+  .res-meta{font-size:13px;color:var(--muted)}
+  h1{font-family:"IBM Plex Serif",serif;font-weight:600;font-size:clamp(32px,5.6vw,54px);line-height:1.04;letter-spacing:-.02em;margin:20px 0 14px;max-width:860px}
+  h1 em{font-style:italic;color:var(--accent)}
+  .lede{font-size:clamp(16px,2.4vw,19px);line-height:1.6;color:var(--muted);max-width:780px;margin:0}
+  .lede strong{color:var(--ink)}
+  .verdict-banner{margin:26px 0 0;background:var(--ink);color:var(--bg);border-radius:16px;padding:22px;display:grid;grid-template-columns:1fr;gap:16px}
+  @media(min-width:760px){.verdict-banner{grid-template-columns:1.5fr .9fr}}
+  .verdict-banner h2{margin:0 0 8px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;font-family:"IBM Plex Mono",monospace;font-weight:600;opacity:.75}
+  .verdict-banner p{margin:0;font-size:16.5px;line-height:1.55}
+  .verdict-banner ol{margin:10px 0 0;padding-left:20px;font-size:15.5px;line-height:1.6}
+  .conf-box{border:1px solid color-mix(in srgb, var(--bg) 30%, transparent);border-radius:12px;padding:14px 16px;align-self:start}
+  .conf-box .big{font-family:"IBM Plex Serif",serif;font-size:26px;line-height:1.1}
+  .conf-box p{font-size:13.5px;opacity:.85;margin-top:8px}
+  /* TOC */
+  .toc{position:sticky;top:0;z-index:20;background:color-mix(in srgb, var(--bg) 92%, transparent);backdrop-filter:blur(10px);padding:14px 0 10px;margin-top:22px;border-bottom:1px solid var(--line)}
+  .toc nav{display:flex;gap:8px;flex-wrap:wrap}
+  .toc a{color:var(--ink);text-decoration:none;font-size:13.5px;font-weight:600;border:1px solid var(--line);background:var(--surface);padding:9px 13px;border-radius:999px;min-height:36px;display:inline-flex;align-items:center}
+  .toc a:hover{border-color:var(--ink)}
+  .toc a.active{border-color:var(--accent);color:var(--accent)}
+  /* Sections */
+  section{padding-top:36px}
+  .sec-head{display:flex;gap:14px;align-items:baseline;margin-bottom:6px}
+  .sec-num{font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:600;color:var(--accent);white-space:nowrap}
+  h2.sec-title{font-family:"IBM Plex Serif",serif;font-size:clamp(24px,4vw,32px);line-height:1.15;margin:0;letter-spacing:-.01em}
+  .sec-sub{color:var(--muted);max-width:760px;margin:8px 0 18px;font-size:15.5px}
+  h3.sub{font-size:17px;margin:26px 0 8px}
+  p.body{font-size:15.5px;line-height:1.65;max-width:820px;margin:0 0 12px}
+  ul.body,ol.body{font-size:15.5px;line-height:1.65;max-width:820px;margin:0 0 14px;padding-left:22px}
+  ul.body li,ol.body li{margin-bottom:7px}
+  .src{font-size:13px;color:var(--muted)}
+  .src a{color:var(--muted)}
+  /* Callouts */
+  .note{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:16px 18px;margin:16px 0;max-width:860px}
+  .note h3{margin:0 0 6px;font-size:15px}
+  .note p{margin:0;font-size:14.5px;color:var(--muted);line-height:1.6}
+  .note p b{color:var(--ink)}
+  .note.warn{background:var(--amber-bg);border-color:color-mix(in srgb, var(--amber) 40%, var(--line))}
+  .note.good{background:var(--accent-bg);border-color:color-mix(in srgb, var(--accent) 40%, var(--line))}
+  .flag{display:inline-block;font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;background:var(--amber-bg);color:var(--amber);border-radius:6px;padding:2px 7px;vertical-align:2px;margin-right:6px}
+  .flag.ok{background:var(--green-bg);color:var(--green)}
+  /* Tables */
+  .tblwrap{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface);margin:14px 0 20px}
+  table.tbl{width:100%;border-collapse:collapse;font-size:14.5px}
+  .tbl th{text-align:left;font-family:"IBM Plex Mono",monospace;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--surface-2);padding:11px 14px;border-bottom:1px solid var(--line)}
+  .tbl td{padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.5}
+  .tbl tr:last-child td{border-bottom:none}
+  .tbl td.num{font-family:"IBM Plex Mono",monospace;white-space:nowrap}
+  @media(max-width:680px){
+    .tbl thead{display:none}
+    .tbl,.tbl tbody,.tbl tr,.tbl td{display:block;width:100%}
+    .tbl tr{border-bottom:1px solid var(--line);padding:8px 0}
+    .tbl tr:last-child{border-bottom:none}
+    .tbl td{border-bottom:none;padding:5px 14px}
+    .tbl td::before{content:attr(data-label);display:block;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+    .tbl td.num{white-space:normal}
+  }
+  /* Lever / action rows */
+  .rows{display:grid;gap:10px;margin:14px 0 20px}
+  .row{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:8px}
+  @media(min-width:860px){.row{grid-template-columns:40px 1.15fr 1fr 150px;align-items:start}}
+  .rnum{font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:15px;width:36px;height:36px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center}
+  .row h3{margin:2px 0 4px;font-size:16px}
+  .row p{margin:0;font-size:14px;color:var(--muted);line-height:1.55}
+  .row p b{color:var(--ink)}
+  .save{font-family:"IBM Plex Mono",monospace;font-size:13.5px;font-weight:600;color:var(--accent);line-height:1.45}
+  .effort{display:inline-block;font-size:12px;font-weight:700;padding:5px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted);margin-top:6px}
+  /* Charts */
+  .chart{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;margin:16px 0 20px;max-width:860px}
+  .chart h3{margin:0 0 4px;font-size:15.5px}
+  .chart .cap{font-size:13px;color:var(--muted);margin:0 0 12px}
+  .chart svg{width:100%;height:auto;display:block}
+  .bar-label{font-family:"IBM Plex Mono",monospace;font-size:11.5px;fill:var(--ink)}
+  .bar-val{font-family:"IBM Plex Mono",monospace;font-size:12.5px;font-weight:600;fill:var(--ink)}
+  .bar-track{fill:var(--surface-2)}
+  .bar-fill{fill:var(--accent)}
+  .bar-fill.dim{fill:var(--muted)}
+  /* Formula */
+  .formula{font-family:"IBM Plex Mono",monospace;font-size:13.5px;background:var(--code-bg);color:var(--code-ink);border-radius:12px;padding:14px 16px;white-space:normal;overflow-wrap:anywhere;margin:12px 0 18px;max-width:860px;line-height:1.6}
+  /* Sources */
+  .sources{font-size:14px;line-height:1.6;color:var(--muted);max-width:860px}
+  .sources li{margin-bottom:8px}
+  .sources a{word-break:break-all}
+  footer{margin-top:48px;border-top:1px solid var(--line);padding-top:18px;font-size:13px;color:var(--muted);max-width:860px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="res-row">
+      <span class="res-id">RES-0040</span>
+      <span class="res-meta">Research packet · sources read 2026-12-29/30 · visual edition</span>
+    </div>
+    <h1>Reducing LLM Token Usage in a Large Multi-Agent AI Assistant Operation — <em>Without Sacrificing Quality, Performance, or Efficiency</em></h1>
+    <p class="lede">Over <strong>99% of this operation's recorded tokens are input</strong>, and output is under 0.5%. Context re-reading, not generation, is the cost driver. The biggest spenders are browser-automation workers (~5,100 runs averaging ~2.2M input tokens each), generic subagents (~2,100 agents, ~12B input tokens), artifact/document builders (~1.6B), and standing-context chat lanes that can average ~2.2M input tokens <em>per message turn</em>. This report covers nine questions — caching, context engineering, browser agents, subagent architecture, model routing, tool-result discipline, recurring-job design, reasoning settings, and measurement — and ends with a prioritized top-10 action list for this profile.</p>
+
+    <div class="verdict-banner">
+      <div>
+        <h2>The headline</h2>
+        <p>The money is not in shorter answers. It is in three moves:</p>
+        <ol>
+          <li><b>Not re-sending the same context</b> — diff-first scanners, retrieval-on-demand, compaction.</li>
+          <li><b>Not sending context at full price when it is sent</b> — prompt caching with a byte-stable prefix, Batch API.</li>
+          <li><b>Not spawning a full-price agent or browser loop</b> for work a script, a diff, or a small model could pre-filter.</li>
+        </ol>
+      </div>
+      <div class="conf-box">
+        <div class="big">Confidence: High</div>
+        <p>High (primary provider docs, peer-reviewed or widely replicated papers) for caching prices, the batch discount, context-rot direction, the multi-agent 15× multiplier, RouteLLM/FrugalGPT ranges, and screenshot token arithmetic. Medium and vendor-flagged for incremental-scraping percentages and some browser-representation benchmarks — each such claim is flagged in line.</p>
+      </div>
+    </div>
+  </header>
+
+  <div class="toc"><nav id="tocnav">
+    <a href="#summary">Summary</a>
+    <a href="#s1">1 · Caching</a>
+    <a href="#s2">2 · Context</a>
+    <a href="#s3">3 · Browser agents</a>
+    <a href="#s4">4 · Subagents</a>
+    <a href="#s5">5 · Routing</a>
+    <a href="#s6">6 · Tool results</a>
+    <a href="#s7">7 · Recurring jobs</a>
+    <a href="#s8">8 · Reasoning</a>
+    <a href="#s9">9 · Measurement</a>
+    <a href="#top10">Top 10</a>
+    <a href="#unverified">Could not verify</a>
+    <a href="#sources">Sources</a>
+  </nav></div>
+
+  <section id="summary">
+    <div class="sec-head"><span class="sec-num">SUMMARY</span><h2 class="sec-title">Where the savings are</h2></div>
+    <p class="sec-sub">Realistic, stacked — not additive — expectations if the top-10 at the end is implemented. Each lever acts on a different slice of spend, so the percentages multiply rather than add.</p>
+    <div class="tblwrap"><table class="tbl">
+      <thead><tr><th>Lever</th><th>Where it bites in this profile</th><th>Realistic saving on affected spend</th></tr></thead>
+      <tbody>
+        <tr><td data-label="Lever"><b>Prompt caching with a byte-stable prefix</b></td><td data-label="Where it bites">Lanes, browser loops, subagent harnesses sharing manuals/tools</td><td data-label="Saving">50–83% of <i>input cost</i> on cache-eligible tokens at high hit rates; 90–95% off per cached token</td></tr>
+        <tr><td data-label="Lever"><b>Shrinking standing context</b> (retrieval-on-demand, compaction, tool-result clearing)</td><td data-label="Where it bites">Lanes at 2.2M/turn</td><td data-label="Saving">50–90% of <i>tokens per turn</i> — and quality usually <i>rises</i>, because long context degrades models</td></tr>
+        <tr><td data-label="Lever"><b>Browser observation discipline + deterministic pre-steps</b></td><td data-label="Where it bites">Browser workers (largest single consumer)</td><td data-label="Saving">60–90% of observation tokens/step; ~90% of screenshot-history tokens if pruned (with a cache trade-off, §3)</td></tr>
+        <tr><td data-label="Lever"><b>Incremental (diff-only) hourly scanners</b></td><td data-label="Where it bites">Hourly social scans</td><td data-label="Saving">Proportional to change rate: if 5–10% changed, 90–95% of <i>downstream LLM processing</i> avoided — vendor-sourced range, see §7 flag</td></tr>
+        <tr><td data-label="Lever"><b>Subagent discipline</b> (caps, summaries, no full transcripts)</td><td data-label="Where it bites">Generic subagents, ~12B tokens</td><td data-label="Saving">Avoids the structural ~15× multi-agent multiplier on tasks that don't need it; 1–2k-token returns instead of transcripts</td></tr>
+        <tr><td data-label="Lever"><b>Model routing / cascades</b></td><td data-label="Where it bites">Triage, scanning, classification, first-pass filtering</td><td data-label="Saving">35–85% on routed traffic at ~95% of frontier quality in published benchmarks; up to 98% in the best FrugalGPT dataset (not typical)</td></tr>
+        <tr><td data-label="Lever"><b>Batch API for non-urgent work</b></td><td data-label="Where it bites">Research packets, overnight triage, bookkeeping</td><td data-label="Saving">Flat 50% off, stacking with caching to ~5% of standard input price for cached tokens</td></tr>
+      </tbody>
+    </table></div>
+    <div class="note warn">
+      <h3>A critical warning that runs through the report</h3>
+      <p>Cutting tokens and cutting quality are not the same trade here. Chroma's context-rot work and "Lost in the Middle" show models get <b>worse</b> as context grows, even well below the window limit. For the lanes, aggressive context reduction is a quality <b>intervention</b>, not a quality risk — up to the safe line defined in §2.</p>
+    </div>
+  </section>
+
+  <section id="s1">
+    <div class="sec-head"><span class="sec-num">§1</span><h2 class="sec-title">Prompt / context caching</h2></div>
+    <p class="sec-sub">Providers keep the KV state for an identical prompt prefix. A later request whose prefix matches byte-for-byte reuses it at a discounted "cache read" rate. Anything that changes early — a timestamp, today's date, a reordered tool list, a user name injected into the system prompt — invalidates everything after it.</p>
+
+    <h3 class="sub">Pricing</h3>
+    <p class="body">Verified against provider pricing/docs via index, read 2026-12-29:</p>
+    <div class="tblwrap"><table class="tbl">
+      <thead><tr><th>Provider</th><th>Cache read</th><th>Cache write</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td data-label="Provider"><b>Anthropic Claude</b></td><td data-label="Cache read"><b>0.10× base input (90% off)</b> on most models; 0.05× on newest Sonnet/Opus tiers in Dec 2026 pricing summaries</td><td data-label="Cache write" class="num">1.25× (5-min TTL)<br>2.0× (1-hour TTL)</td><td data-label="Notes">Min prefix ~512–1,024 tokens depending on model; max 4 breakpoints; hit requires "100% identical prompt segments"</td></tr>
+        <tr><td data-label="Provider"><b>OpenAI</b></td><td data-label="Cache read"><b>0.05× on GPT-6.2 Astra/Sol and GPT-6.1 Terra; 0.10× on most other recent models (90–95% off)</b>; older: GPT-4o 50%, GPT-4.1 75%, GPT-5.2 90%</td><td data-label="Cache write" class="num">1.25× (30-min)<br>2.5× (12-hour, GPT-5.6+)<br>no charge on older models</td><td data-label="Notes">Automatic; ≥1,024 tokens; Prompt Caching 201 claims up to 80% TTFT latency reduction as well as up to 90% input-cost reduction</td></tr>
+        <tr><td data-label="Provider"><b>Google Gemini</b></td><td data-label="Cache read"><b>0.05× (95% off) on Gemini 4 implicit caching; 0.10× (90%) on Gemini 3.8/3.6 Flash</b></td><td data-label="Cache write">Implicit: no write surcharge/storage fee through 2026 (1.25× write announced from 12 Jan 2027 for Gemini 4); explicit caches on Gemini 3/2.5 charge hourly storage (e.g. $0.50–$1.00 / 1M tokens/hour)</td><td data-label="Notes">Implicit is best-effort, no guaranteed retention; min ~4,096 tokens on Gemini 4</td></tr>
+      </tbody>
+    </table></div>
+    <p class="src">Sources: <a href="https://www.needaitool.com/blogs/anthropic-claude-api-pricing-audit">Anthropic pricing summary</a> · <a href="https://developers.openai.com/api/docs/pricing">OpenAI pricing (primary)</a> · <a href="https://developers.openai.com/cookbook/examples/prompt_caching_201">Prompt Caching 201</a> · <a href="https://stepphase.com/tech-news/gemini-4-prompt-caching-95-percent-discount-implicit-only-what-resets-cache/">Gemini 4 caching summary</a> · <a href="https://deftrouter.com/blog/gemini-context-caching">Gemini context caching</a></p>
+
+    <h3 class="sub">Break-even math — caching is not automatically a win</h3>
+    <p class="body">With Anthropic 5-min pricing, net saving = (0.90·R − 0.25·W)·p, where R = cache-read tokens and W = write tokens. Break-even is a read:write ratio of ~0.28 — a <b>hit rate above ~21.7%</b>. The 1-hour tier (2.0× write) needs roughly &gt;53% hit rate to beat no caching at all. Worked example from the literature: a 100k-token prefix sent 10× on Sonnet-class pricing costs $2.00 uncached vs $0.34 cached at a 90% hit rate — <b>83% saved</b>, not 90%, because the first write is at a premium.</p>
+    <p class="src">Sources: <a href="https://llm-measurement.github.io/prompt-cache-bills.html">llm-measurement.github.io/prompt-cache-bills</a> · <a href="https://www.requesty.ai/blog/anthropic-prompt-caching">Requesty, Anthropic prompt caching</a></p>
+
+    <h3 class="sub">Achievable hit rates</h3>
+    <p class="body">A secondary analysis of April 2026 coding-agent data reported Claude Code at <b>91.9% cached tokens / input tokens</b> — an append-only, stable-prefix workload is close to the ideal case. The same guides report workloads moving from <b>7% to 84% hit rate</b> purely by reordering prompts (one team's result, secondary source). Treat 70–90% as achievable for lanes and agent loops <i>if</i> the prefix is engineered; treat &lt;25% as "caching is costing you money on Anthropic 5-min / losing money on 1-hour."</p>
+    <p class="src">Sources: <a href="https://www.requesty.ai/blog/anthropic-prompt-caching">Requesty</a> · <a href="https://www.digitalapplied.com/blog/prompt-caching-2026-cut-llm-costs-engineering-guide">Digital Applied, prompt caching 2026 guide</a></p>
+
+    <h3 class="sub">Structure prompts: stable prefix, volatile suffix</h3>
+    <ol class="body">
+      <li><b>Order: tools → system/instructions → standing documents/manuals → conversation history → current turn.</b> Nothing volatile before the last breakpoint.</li>
+      <li><b>Ban timestamps, dates, session IDs, and per-user interpolations from the prefix.</b> Put "today is…" and the user's name in the suffix, after the breakpoint. This single bug is the most commonly reported cause of near-zero hit rates in production. <span class="flag">Anecdote</span> "Only the timestamp differing" produced a 1% discount in one widely shared post-mortem — single-source <a href="https://dev.to/gabrielanhaia/anthropic-prompt-caching-saves-90-heres-the-one-caveat-nobody-mentions-258k">dev.to post</a>.</li>
+      <li><b>Deterministic serialization:</b> same JSON key order, same tool order, every time.</li>
+      <li><b>TTL choice by cadence:</b> 5-min TTL for in-session agent loops (each hit refreshes it); 1-hour TTL only for lanes/scanners that fire at predictable intervals and will get ≥2 reads per write. An hourly scanner should usually <i>not</i> pay 2× for a 1-hour cache that expires right at the next run — cluster runs, use the cheaper TTL with a warm-up ping, or accept the write as the cost of one read (still breaks even at ~1.11 reads/write on the math above, marginal).</li>
+      <li><b>Measure with the provider fields:</b></li>
+    </ol>
+    <div class="formula">hit rate = cache_read_input_tokens / (cache_read + cache_creation + input_tokens)</div>
+    <p class="body">If both cache fields are zero, caching is silently not happening.</p>
+
+    <div class="note">
+      <h3>Risk &amp; fit</h3>
+      <p><b>Quality/performance risk: essentially zero</b> — cached output is byte-identical in behavior; it's the same computation reused, and latency improves. The risk is purely economic (paying write premiums for prefixes never re-read). <b>Fit:</b> highest-leverage <i>price</i> lever for the lanes and for browser loops. But caching discounts tokens; it does not reduce token <i>counts</i>. If the operation is billed or quota'd on tokens rather than dollars, or hitting context limits, §2 matters more. Do both: shrink first, then cache what's left — a cached 2.2M-token turn is still a degraded-quality 2.2M-token turn.</p>
+    </div>
+  </section>
+
+  <section id="s2">
+    <div class="sec-head"><span class="sec-num">§2</span><h2 class="sec-title">Context engineering for long-lived agents</h2></div>
+    <p class="sec-sub">Replace "everything, always, in context" with the three techniques Anthropic's engineering guidance names as its long-horizon stack — compaction, structured note-taking (external memory), and just-in-time retrieval — plus the lightest form, tool-result clearing. Guiding principle: <i>"find the smallest possible set of high-signal tokens that maximize the likelihood of some desired outcome."</i></p>
+    <p class="src">Primary source: <a href="https://www.anthropic.com/research/effective-context-engineering-for-ai-agents">Anthropic, Effective context engineering for AI agents</a></p>
+
+    <h3 class="sub">Why shrinking helps quality, not just cost — the evidence</h3>
+    <ul class="body">
+      <li><b>Chroma "Context Rot" (July 2025):</b> 18 frontier models (GPT-4.1, Claude 4, Gemini 2.5, Qwen3…) <i>all</i> degraded as input length grew, on tasks held constant; a single distractor document degraded performance, four degraded it more; on LongMemEval, <b>every model performed better with ~300 focused tokens than with ~113,000 full-context tokens.</b> (<a href="https://research.trychroma.com/context-rot">research.trychroma.com/context-rot</a>)</li>
+      <li><b>Lost in the Middle (Liu et al., TACL 2024):</b> U-shaped recall — information in the middle of long context is used worst; performance <b>dropped &gt;20 percentage points based only on position</b>, and in the worst 20–30-document case scored <i>below the no-documents baseline (56.1%)</i>. (arXiv:2307.03172)</li>
+      <li><b>LLMs Get Lost in Multi-Turn Conversation (Laban et al., 2025):</b> across 200,000+ simulated conversations, <b>average performance fell 39% in multi-turn vs single-turn</b> versions of identical tasks, driven mainly by unreliability and premature commitment to early wrong assumptions. Practical implication: periodically <i>restarting</i> a lane from a clean, fully-specified state file beats letting it accumulate turns indefinitely. (arXiv:2505.06120)</li>
+      <li><span class="flag">Preprint</span>A 2025 EMNLP-findings preprint (arXiv:2510.05381, secondary summary) found degradation of <b>13.9–85% from length alone even with perfect retrieval</b> — retrieval fixes <i>which</i> tokens, not the cost of <i>how many</i>.</li>
+    </ul>
+
+    <h3 class="sub">The techniques, in safe order</h3>
+    <ol class="body">
+      <li><b>Tool-result clearing first (lossless-ish, safest).</b> Anthropic's context-editing API (<span class="mono">clear_tool_uses_20250919</span>, verified live in primary docs 2026-12-30): when context passes a trigger (<b>default 100,000 input tokens</b>), oldest tool results are replaced with placeholders, <b>keeping the 3 most recent tool-use/result pairs</b> by default; user instructions are never cleared. A configurable <span class="mono">clear_at_least</span> exists specifically so you don't clear so little that breaking the prompt cache costs more than you save. Anthropic calls this <i>"one of the safest, lightest-touch forms of compaction."</i> <span class="flag">Unverified figures</span>A secondary guide citing Anthropic's 100-turn web-search eval reports ~84% token reduction from context editing and +39% eval improvement when combined with the memory tool — the report could not verify those figures against the primary docs page (see "Could not verify").</li>
+      <li><b>Compaction (summarize-and-restart).</b> Near a threshold, summarize history preserving decisions, unresolved items, and critical facts; discard redundant tool outputs; restart with summary + most-recent files. Anthropic's own SDK example goes from <b>~100k tokens before compaction to ~2–3k after</b> (primary docs, verified live). Tuning advice: <b>maximize recall first</b> (preserve too much), then iterate toward precision. Claude Code's implementation preserves architectural decisions/unresolved bugs and re-attaches the 5 most recently accessed files.</li>
+      <li><b>Structured note-taking / external memory.</b> The agent writes state to files <i>outside</i> context (goals, tallies, relationship index, decisions) and reads back only what's needed. This is the MemGPT pattern (Packer et al., arXiv:2310.08560): main context = RAM, external store = disk; at ~70% of window a "memory pressure" warning prompts saving important facts; at flush, ~50% of the queue is evicted into a recursive summary, still retrievable from recall storage. For this operation, the manuals/memory/goal files already exist as files — the fix is to <b>stop injecting them wholesale and let the agent page them in.</b></li>
+      <li><b>Retrieval-on-demand (JIT) vs full injection.</b> Keep lightweight identifiers (file paths, queries, links) in context; load content at runtime with grep/head/tail-style windowing. Anthropic's hybrid example: small standing files load up front, everything else is retrieved just-in-time. This is the direct cure for lanes averaging 2.2M/turn: the standing injection should shrink to an <i>index</i> (names + one-line descriptions + pointers), likely 5–20k tokens, with full documents fetched only when the turn needs them.</li>
+    </ol>
+    <p class="src">Sources: <a href="https://platform.claude.com/docs/en/build-with-claude/context-editing">Anthropic context editing docs (primary, verified live 2026-12-30)</a> · <a href="https://arxiv.org/html/2310.08560">MemGPT, arXiv:2310.08560</a></p>
+
+    <h3 class="sub">Where is the safe line for aggressive compaction?</h3>
+    <ul class="body">
+      <li><b>Safe:</b> clearing tool results the agent has already extracted conclusions from (provided the conclusion was written down — if it wasn't, clearing loses the learning); summarizing <i>completed</i> phases; evicting raw dumps that exist on disk and can be re-fetched by pointer.</li>
+      <li><b>Unsafe:</b> summarizing away unresolved constraints, numbers that must stay exact (amounts, dates, IDs — keep these in structured state files, never in prose summaries), and instructions given once early (the multi-turn study shows early instructions get built on, rightly or wrongly). Anthropic: overly aggressive compaction can lose "subtle but critical context" whose importance only appears later.</li>
+      <li><b>Practical guardrails:</b> compact at a <i>token threshold</i>, not per-turn; keep the last N turns verbatim; use a structured summary schema (Goal / Constraints / Progress / Decisions / Next steps / Critical facts) rather than free prose; keep a pointer to the full transcript on disk so any summary is auditable and recoverable; A/B the threshold on a quality eval before rolling out (see §9).</li>
+    </ul>
+
+    <div class="note good">
+      <h3>Fit: the #1 token-count lever for the lanes</h3>
+      <p>A lane at 2.2M input/turn that moves to index-plus-retrieval (say 50–150k working context) cuts <b>93–98% of tokens per turn</b> on that lane <i>before</i> caching — arithmetic on the profile numbers given, not a published benchmark. Even a conservative move to compaction-at-100k caps a turn at roughly 1/20th of current size.</p>
+    </div>
+  </section>
+
+  <section id="s3">
+    <div class="sec-head"><span class="sec-num">§3</span><h2 class="sec-title">Browser / computer-use agents</h2></div>
+    <p class="sec-sub">The largest consumer in this profile (~5,100 runs × ~2.2M input tokens). Three compounding causes make browser agents so token-hungry.</p>
+
+    <h3 class="sub">Cause 1 — every observation is large</h3>
+    <p class="body"><span class="flag">Single-source</span>Measured medians across 26 real pages (self-published benchmark, method and CSV disclosed — not peer-reviewed):</p>
+    <div class="chart">
+      <h3>What one web page costs an agent, by representation</h3>
+      <p class="cap">Median tokens per page across 26 real pages. Source: <a href="https://renderscreenshot.com/blog/screenshot-vs-dom-vs-accessibility-tree">renderscreenshot.com — screenshot vs DOM vs accessibility tree</a></p>
+      <svg viewBox="0 0 800 196" role="img" aria-label="Bar chart of median tokens per page representation: raw HTML 97,744; cleaned HTML 19,441; accessibility tree 8,148; visible text 2,066; one 1280 by 800 screenshot 1,334">
+        <g>
+          <text class="bar-label" x="0" y="20">Raw HTML</text>
+          <rect class="bar-track" x="180" y="6" width="520" height="18" rx="4"/>
+          <rect class="bar-fill dim" x="180" y="6" width="520" height="18" rx="4"/>
+          <text class="bar-val" x="708" y="20">97,744</text>
+        </g>
+        <g>
+          <text class="bar-label" x="0" y="56">Cleaned HTML</text>
+          <rect class="bar-track" x="180" y="42" width="520" height="18" rx="4"/>
+          <rect class="bar-fill dim" x="180" y="42" width="103" height="18" rx="4"/>
+          <text class="bar-val" x="291" y="56">19,441</text>
+        </g>
+        <g>
+          <text class="bar-label" x="0" y="92">Accessibility tree</text>
+          <rect class="bar-track" x="180" y="78" width="520" height="18" rx="4"/>
+          <rect class="bar-fill" x="180" y="78" width="43" height="18" rx="4"/>
+          <text class="bar-val" x="231" y="92">8,148</text>
+        </g>
+        <g>
+          <text class="bar-label" x="0" y="128">Visible text</text>
+          <rect class="bar-track" x="180" y="114" width="520" height="18" rx="4"/>
+          <rect class="bar-fill" x="180" y="114" width="11" height="18" rx="4"/>
+          <text class="bar-val" x="199" y="128">2,066</text>
+        </g>
+        <g>
+          <text class="bar-label" x="0" y="164">Screenshot 1280×800</text>
+          <rect class="bar-track" x="180" y="150" width="520" height="18" rx="4"/>
+          <rect class="bar-fill" x="180" y="150" width="7" height="18" rx="4"/>
+          <text class="bar-val" x="195" y="164">1,334 (fixed)</text>
+        </g>
+      </svg>
+    </div>
+
+    <h3 class="sub">Cause 2 — screenshots are priced by area</h3>
+    <p class="body">Anthropic's published formula: <span class="mono">ceil(width/28) × ceil(height/28)</span> visual tokens; the per-image ceiling is 4,784. Anthropic recommends 1024×768 / 1280×720–800 and avoiding &gt;1920×1080.</p>
+    <div class="chart">
+      <h3>Screenshot cost by resolution</h3>
+      <p class="cap">Visual tokens per screenshot under Anthropic's formula. Sources: <a href="https://tenslo.com/guides/screenshot-token-cost-computer-use-agents">tenslo.com</a> · <a href="https://www.agentopsreport.com/blog/cost-engineering-for-computer-use-agents">agentopsreport.com</a></p>
+      <svg viewBox="0 0 800 160" role="img" aria-label="Bar chart of screenshot token cost: 1024 by 768 costs 1,036 tokens; 1280 by 800 costs 1,334; 1920 by 1080 costs 2,691; per-image ceiling 4,784">
+        <g>
+          <text class="bar-label" x="0" y="20">1024×768</text>
+          <rect class="bar-track" x="180" y="6" width="520" height="18" rx="4"/>
+          <rect class="bar-fill" x="180" y="6" width="113" height="18" rx="4"/>
+          <text class="bar-val" x="301" y="20">1,036</text>
+        </g>
+        <g>
+          <text class="bar-label" x="0" y="56">1280×800</text>
+          <rect class="bar-track" x="180" y="42" width="520" height="18" rx="4"/>
+          <rect class="bar-fill" x="180" y="42" width="145" height="18" rx="4"/>
+          <text class="bar-val" x="333" y="56">1,334</text>
+        </g>
+        <g>
+          <text class="bar-label" x="0" y="92">1920×1080</text>
+          <rect class="bar-track" x="180" y="78" width="520" height="18" rx="4"/>
+          <rect class="bar-fill dim" x="180" y="78" width="293" height="18" rx="4"/>
+          <text class="bar-val" x="481" y="92">2,691</text>
+        </g>
+        <g>
+          <text class="bar-label" x="0" y="128">Per-image ceiling</text>
+          <rect class="bar-track" x="180" y="114" width="520" height="18" rx="4"/>
+          <rect class="bar-fill dim" x="180" y="114" width="520" height="18" rx="4"/>
+          <text class="bar-val" x="708" y="128">4,784</text>
+        </g>
+      </svg>
+    </div>
+
+    <h3 class="sub">Cause 3 — the loop re-sends history, so cost is quadratic in steps</h3>
+    <p class="body">Keeping every screenshot, an N-step task sends T·N(N+1)/2 image tokens. Worked example: a 40-step task at 1280×800 = <b>1,093,880 image tokens keeping all screenshots vs 105,386 keeping only the 2 most recent (~90% less)</b>.</p>
+
+    <h3 class="sub">Techniques, with numbers</h3>
+    <div class="tblwrap"><table class="tbl">
+      <thead><tr><th>Technique</th><th>Mechanism &amp; evidence</th><th>Expected saving</th><th>Risk / trade-off</th></tr></thead>
+      <tbody>
+        <tr>
+          <td data-label="Technique"><b>Visible-only filtered accessibility tree instead of screenshot/full tree</b></td>
+          <td data-label="Mechanism & evidence">Send only interactive elements visible in the viewport, with <span class="mono">[ref]</span> IDs for clicking by reference. One 10-step measured task: <b>1,991 tokens vs 13,650 for screenshots (−85.4%)</b>, and 80/80 clicks by reference succeeded. The full <i>unfiltered</i> tree was the worst option (67,340) — filtering is the whole game. <span class="flag">Small study</span> <a href="https://yeswelab.com/en/experiments/browser-agents-accessibility-tree-vs-screenshots-tokens/">yeswelab.com</a></td>
+          <td data-label="Saving" class="num">−85.4% on the measured task</td>
+          <td data-label="Risk">Blind to canvas/icon-only UI; use screenshot fallback when the tree is empty or &gt;~1,400 tokens (at which point a screenshot is cheaper)</td>
+        </tr>
+        <tr>
+          <td data-label="Technique"><b>ARIA snapshot instead of DOM</b></td>
+          <td data-label="Mechanism & evidence">Playwright <span class="mono">aria_snapshot()</span> — roles/names, no CSS/script noise. Small 3-site study: <b>3,289 avg prompt tokens vs 10,785 for pruned DOM (−69.5%)</b>, latency roughly halved, extraction 14/15 vs 12/15 and click accuracy 3/3 vs 2/3. Set-of-Marks (screenshot + ID list) was 765 tokens (−92.9% vs DOM) with 100%/100% in that study. <span class="flag">Tiny sample</span> 3 sites, local model. <a href="https://plainenglish.io/artificial-intelligence/vision-llms-vs-aria-snapshots-vs-dom-for-ai-browser-agents-s8sbn7">plainenglish.io</a></td>
+          <td data-label="Saving" class="num">−69.5% vs pruned DOM</td>
+          <td data-label="Risk">Small-sample numbers; direction (AX ≪ DOM) is consistent across every source found</td>
+        </tr>
+        <tr>
+          <td data-label="Technique"><b>Prune screenshot history — OR cache it (choose deliberately)</b></td>
+          <td data-label="Mechanism & evidence">Keep only last 1–2 screenshots, older ones replaced by a one-line action/outcome note.</td>
+          <td data-label="Saving" class="num">~90% of image-history tokens</td>
+          <td data-label="Risk"><b>Conflict in sources, reported honestly:</b> pruning rewrites history and <i>breaks the prompt-cache prefix</i>; one analysis argues that with caching on and an append-only transcript, re-reads cost 0.1×, repricing the same 40-step task ~6× cheaper and making pruning save "roughly nothing" (<a href="https://menuagentic.com/operations/economics-roi/perception-cost-per-step">menuagentic.com</a>). <b>Resolution for this profile:</b> if caching is actually hitting, keep append-only + cache; if you are paying full price per re-read (check <span class="mono">cache_read_input_tokens</span>!), prune aggressively. Measure first (§9).</td>
+        </tr>
+        <tr>
+          <td data-label="Technique"><b>Smaller viewport</b></td>
+          <td data-label="Mechanism & evidence">Run the browser at 1280×800 instead of 1920×1080. A measured OCR check found a native 1280×800 screen retained 90–92% word readability vs 96/92% at full size, while <i>downscaling</i> a big screenshot lost more small text. (<a href="https://pc.place/articles/what-a-screenshot-costs">pc.place</a>)</td>
+          <td data-label="Saving" class="num">1,334 vs 2,691 tokens/screenshot (−50%)</td>
+          <td data-label="Risk">Tiny text / dense dashboards may need a cropped zoom: overview + full-res crop of the target region (1,541 tokens in their worked example vs 2,691)</td>
+        </tr>
+        <tr>
+          <td data-label="Technique"><b>Text-only mode for read-only steps</b></td>
+          <td data-label="Mechanism & evidence">For "what does this page say / extract the posts," return visible text or cleaned markdown — no screenshot, no tree.</td>
+          <td data-label="Saving" class="num">Visible text median 2,066 vs raw HTML 97,744 (−98%)</td>
+          <td data-label="Risk">No click grounding — switch to tree/Set-of-Marks for the action steps only</td>
+        </tr>
+        <tr>
+          <td data-label="Technique"><b>Deterministic scripts for repeat steps</b></td>
+          <td data-label="Mechanism & evidence">Playwright/Selenium script for login, navigation, opening the known group/feed, scrolling/pagination; LLM only for the judgment steps (is this a lead? what's new?). Scripted steps cost <b>0 LLM tokens</b> and ~50–200ms vs 1–3s (DOM agent) or 3–8s (vision CUA) per step in one comparison table; per-task CUA cost $0.50–$2.00 at ~22% OSWorld success vs near-perfect reliability for scripts on stable pages. <span class="flag">Indicative</span> Curriculum-note source; treat exact figures as indicative. (<a href="https://github.com/shaneliuyx/agent-development-curriculum/blob/HEAD/Week%207.5%20-%20Computer%20Use%20and%20Browser%20Agents.md">agent-development-curriculum</a>)</td>
+          <td data-label="Saving" class="num">0 tokens for scripted steps</td>
+          <td data-label="Risk">Scripts break when UI changes; keep the LLM path as fallback on script failure, don't delete it</td>
+        </tr>
+        <tr>
+          <td data-label="Technique"><b>Step budgets + fewer steps</b></td>
+          <td data-label="Mechanism & evidence">Hard <span class="mono">max_iterations</span>, early-exit when the goal state is reached, batch actions per turn.</td>
+          <td data-label="Saving" class="num">Cutting 40 steps → 25 cuts image-history tokens ~61% (arithmetic)</td>
+          <td data-label="Risk">Too-tight caps truncate legitimate long tasks; set per-workflow from observed p95 step counts</td>
+        </tr>
+        <tr>
+          <td data-label="Technique"><b>Cached page state / session reuse</b></td>
+          <td data-label="Mechanism & evidence">Persist login/session and the last-seen page state; start each run from the target page, not a blank browser.</td>
+          <td data-label="Saving" class="num">Avoids re-paying navigation + login steps every hourly run</td>
+          <td data-label="Risk">Stale sessions; verify state cheaply before trusting it. Compounds with §7 diffing</td>
+        </tr>
+      </tbody>
+    </table></div>
+
+    <div class="note">
+      <h3>Vendor guidance anchor</h3>
+      <p>Anthropic's computer-use docs put a screenshot at roughly 1,000–1,800 input tokens, and the reference loop takes a <span class="mono">max_iterations</span> parameter (default 10) explicitly "to prevent infinite loops that could cause unexpected API costs." <b>Fit:</b> even the conservative stack — visible-only tree/text for most steps, 1280×800 screenshots only when needed, scripted navigation, diffing (§7) — plausibly removes 70–90% of tokens per run. At this profile's scale that is on the order of 8–10B tokens avoided across the browser fleet. (Extrapolation from the per-step figures above, not a published benchmark.)</p>
+    </div>
+  </section>
+
+  <section id="s4">
+    <div class="sec-head"><span class="sec-num">§4</span><h2 class="sec-title">Subagent architecture</h2></div>
+    <p class="sec-sub">Fan-out multiplies context windows. Generic subagents are ~12B tokens here — the single biggest bucket.</p>
+
+    <h3 class="sub">The cost pattern</h3>
+    <p class="body">Anthropic's production account: <b>a single agent uses ~4× the tokens of a chat; a multi-agent system ~15×.</b> The payoff was real — lead + subagents beat a single agent by <b>90.2% on Anthropic's internal research eval</b>, and token usage alone explained <b>80% of performance variance on BrowseComp</b> — i.e., much of the multi-agent "gain" is simply spending more tokens. Early versions <b>spawned 50 subagents for simple queries.</b></p>
+    <p class="src">Sources: <a href="https://cacm.acm.org/blogcacm/the-multi-agent-tax/">CACM, The Multi-Agent Tax</a> · <a href="https://www.layer3labs.io/guides/ai-agent-swarms">Layer3 Labs, AI agent swarms</a></p>
+
+    <h3 class="sub">When a fresh subagent context costs more than it saves</h3>
+    <ul class="body">
+      <li><b>The task is small/simple:</b> the subagent re-pays the full standing prefix (system, tools, manuals) to do work the parent could do in a few hundred marginal tokens. Rule: if the parent already holds the needed context <i>and</i> the subtask is &lt;~10 tool calls, do it inline.</li>
+      <li><b>Subtasks are sequentially dependent</b> (B needs A's output): you pay N contexts <i>and</i> serialization, with none of the parallelism benefit. Anthropic explicitly warns tightly-coupled sequential work is a poor fit.</li>
+      <li><b>The subagent returns a raw dump:</b> the parent then re-reads everything the subagent read, paying twice. The isolation benefit exists <i>only</i> if the return is a compressed summary.</li>
+    </ul>
+
+    <h3 class="sub">Anthropic's published scaling rules</h3>
+    <p class="body">Put them in the lead agent's instructions verbatim:</p>
+    <div class="tblwrap"><table class="tbl">
+      <thead><tr><th>Task type</th><th>Agents</th><th>Tool calls</th></tr></thead>
+      <tbody>
+        <tr><td data-label="Task type">Simple fact-finding</td><td data-label="Agents" class="num">1 agent</td><td data-label="Tool calls" class="num">3–10</td></tr>
+        <tr><td data-label="Task type">Direct comparisons</td><td data-label="Agents" class="num">2–4 subagents</td><td data-label="Tool calls" class="num">10–15 each</td></tr>
+        <tr><td data-label="Task type">Complex research</td><td data-label="Agents" class="num">&gt;10 subagents, divided responsibilities</td><td data-label="Tool calls" class="num">—</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 class="sub">Design rules that pay</h3>
+    <ol class="body">
+      <li><b>Summaries, not transcripts.</b> Anthropic's pattern: subagents may spend tens of thousands of tokens internally but <b>return a condensed 1,000–2,000-token summary</b> to the lead; long artifacts go to external storage and the lead gets a <i>pointer</i>. One cited workflow (meeting transcript Drive→Salesforce) fell from <b>~150,000 to ~2,000 tokens</b> by loading tool definitions on demand and keeping intermediate results out of context (see §6).</li>
+      <li><b>Result-size discipline as a contract.</b> Give every subagent type a hard return schema and budget, e.g. "≤800 tokens: verdict, evidence (≤3 items with URLs/IDs), confidence, pointer to full artifact file." Reject/trim over-budget returns in the harness, not by hoping.</li>
+      <li><b>Shared vs isolated context — hybrid.</b> Isolated contexts for exploration (protects the lead from rot, enables parallelism); <i>shared</i> read-only standing context via the prompt cache (§1) so each subagent's copy of the manuals costs 0.1×, not 1×. Never pass the parent's full transcript down; pass a task brief + the specific state slice needed.</li>
+      <li><b>Caps and depth limits.</b> Max subagents per task class, max depth 1 (subagents may not spawn subagents — a documented failure mode burned 800k+ tokens in one session in a secondary account; <span class="flag">Single-source</span> <a href="https://cursorai.co.kr/books/the-ai-engineering-handbook/066-multi-agent-systems.md">AI Engineering Handbook</a>), per-run token budget with hard stop.</li>
+      <li><b>Cheaper models for subagents</b> — Anthropic's own system used an Opus lead with <b>Sonnet subagents</b>; see §5 for routing the subagent tier down further for mechanical subtasks.</li>
+    </ol>
+    <div class="note good">
+      <h3>Fit</h3>
+      <p>The scaling rules + return budgets + cache-shared prefix attack all three multipliers: <b>number spawned × prefix per spawn × return size re-read by parent</b>.</p>
+    </div>
+  </section>
+
+  <section id="s5">
+    <div class="sec-head"><span class="sec-num">§5</span><h2 class="sec-title">Model routing and tiering</h2></div>
+    <p class="sec-sub">Most requests are easy. Route by predicted difficulty: small/cheap model first (triage, scan, classify, extract), escalate to the frontier model only on low confidence or detected signal. Two forms: <i>routing</i> (choose before generation) and <i>cascades</i> (generate cheap, score, escalate if the score fails).</p>
+
+    <h3 class="sub">Price headroom is enormous</h3>
+    <p class="body">From OpenAI's primary pricing page (index, 2026-12-29): input ranges from <b>$0.10/1M (GPT-6 Luna) to $8.00/1M (GPT-6.3 Astra) — an 80× spread</b>, with mid tiers at $1–$2. Anthropic's tiers show a ~5× Opus:Haiku spread in secondary summaries. Every request sent to the top tier that a bottom tier could handle wastes most of its cost. (<a href="https://developers.openai.com/api/docs/pricing">developers.openai.com/api/docs/pricing</a>)</p>
+
+    <h3 class="sub">Published evidence</h3>
+    <p class="body"><b>FrugalGPT</b> (Chen, Zaharia &amp; Zou, <a href="https://arxiv.org/abs/2305.05176">arXiv:2305.05176</a>): a cascade matching GPT-4 performance with <b>up to 98% cost reduction</b>, or +4% accuracy at equal cost. Note the spread — 98% is the best case, not the expectation. Caveat: per-task trained scorer (DistilBERT), 2023-era models.</p>
+    <div class="chart">
+      <h3>FrugalGPT cost savings at GPT-4 parity, by dataset</h3>
+      <p class="cap">Per-dataset savings at matched performance. Source: FrugalGPT, arXiv:2305.05176</p>
+      <svg viewBox="0 0 800 124" role="img" aria-label="Bar chart of FrugalGPT cost savings at GPT-4 parity: HEADLINES 98.3 percent, OVERRULING 73.3 percent, CoQA 59.2 percent">
+        <g>
+          <text class="bar-label" x="0" y="20">HEADLINES</text>
+          <rect class="bar-track" x="180" y="6" width="520" height="18" rx="4"/>
+          <rect class="bar-fill" x="180" y="6" width="511" height="18" rx="4"/>
+          <text class="bar-val" x="699" y="20">98.3%</text>
+        </g>
+        <g>
+          <text class="bar-label" x="0" y="56">OVERRULING</text>
+          <rect class="bar-track" x="180" y="42" width="520" height="18" rx="4"/>
+          <rect class="bar-fill" x="180" y="42" width="381" height="18" rx="4"/>
+          <text class="bar-val" x="569" y="56">73.3%</text>
+        </g>
+        <g>
+          <text class="bar-label" x="0" y="92">CoQA</text>
+          <rect class="bar-track" x="180" y="78" width="520" height="18" rx="4"/>
+          <rect class="bar-fill" x="180" y="78" width="308" height="18" rx="4"/>
+          <text class="bar-val" x="496" y="92">59.2%</text>
+        </g>
+      </svg>
+    </div>
+    <p class="body"><b>RouteLLM</b> (Ong et al., ICLR 2025): a learned router reaching <b>95% of GPT-4's MT-Bench performance with only 26% of queries routed to GPT-4</b> (14% with LLM-judge-augmented training). Cost reductions at 95% quality retention: <b>~85% on MT-Bench, 45% on MMLU, 35% on GSM8K</b> — again task-dependent; math-heavy work routes up far more. Production-consensus summaries (<span class="flag">Secondary</span>) converge on <b>40–85% cost reduction at 95–98% quality retention</b> for mixed workloads, with 50–70% of typical requests being small-model-able.</p>
+    <p class="src">Sources: <a href="https://intuitionlabs.ai/articles/ai-model-routing-cost-quality">Intuition Labs, AI model routing</a> · <a href="https://www.burnwise.io/blog/llm-model-routing-guide">Burnwise, LLM model routing guide</a></p>
+
+    <h3 class="sub">Realistic planning numbers for this profile</h3>
+    <p class="body">Scanners, triage, classification, and extraction (hourly lead scans' first pass, email triage, "is this new/relevant?") are exactly the FrugalGPT HEADLINES-like tasks — plan on <b>60–90% saving on those workflows</b> by running them on a Haiku/Luna/Flash-class model and escalating only flagged items (likely 5–20% of items) to the frontier model <i>with only the flagged items' context</i>, not the whole batch. Drafting outreach, synthesis, and 3D-build work stays on the frontier tier. The GSM8K caution applies to bookkeeping math: route the <i>sorting</i> down, keep the <i>reconciliation judgment</i> up, and verify totals deterministically in code.</p>
+
+    <div class="note warn">
+      <h3>Risk: silent false negatives</h3>
+      <p>Router/scorer errors silently drop true positives — a missed lead never escalates. Mitigate: escalate on uncertainty, not just on positive signal; sample-audit 1–5% of "negative" small-model verdicts with the frontier model weekly to measure the miss rate; keep human approval (already in place for outreach) as the backstop for escalated items only.</p>
+    </div>
+  </section>
+
+  <section id="s6">
+    <div class="sec-head"><span class="sec-num">§6</span><h2 class="sec-title">Tool-result and retrieval discipline</h2></div>
+    <p class="sec-sub">How much of context is tool output? No universal published percentage was found — the report flags that it could not verify a canonical "% of agent context that is tool output" figure against a primary source.</p>
+    <p class="body">What <i>is</i> documented: Anthropic treats tool results as the bulk of bloat (its context-editing default trigger of 100k tokens exists for tool-heavy flows), and tool <i>definitions</i> alone are measured: <b>five MCP servers ≈ 55,000 tokens of definitions before the first user word; Anthropic has seen 134,000 tokens</b> in internal setups.</p>
+    <p class="src">Sources: <a href="https://www.sanity.io/glossary/deferred-mcp-tool-schema-loading">Sanity, deferred MCP tool schema loading</a> · <a href="https://platform.claude.com/docs/en/build-with-claude/context-editing">Anthropic context editing docs</a></p>
+
+    <h3 class="sub">Techniques with published numbers</h3>
+    <ol class="body">
+      <li><b>Load tool definitions on demand (Tool Search / deferred loading).</b> Anthropic: <b>~77,000 → ~8,700 tokens (−85%)</b> in its example, and tool-selection accuracy <i>improved</i> (Opus 4: 49%→74%; Opus 4.5: 79.5%→88.1% on MCP evals) because the model isn't drowning in schemas. Pays off when definitions exceed ~10k tokens.</li>
+      <li><b>Programmatic tool calling / code execution with MCP.</b> Keep intermediate results in code, return only the final distilled value: Anthropic reports <b>43,588 → 27,297 tokens (−37%)</b> for programmatic calling on complex research tasks, and <b>150,000 → 2,000 tokens (−98.7%)</b> for the code-execution Drive→Salesforce example.</li>
+      <li><b>Truncate/paginate every tool output by default.</b> Hard per-result caps (e.g. search results: top 5 snippets × ~200 tokens; file reads: windowed by line range with head/tail, never whole-file by default; spreadsheet reads: named ranges, not whole sheets). Anthropic's own agent example analyzes large data with targeted queries and <span class="mono">head</span>/<span class="mono">tail</span> rather than loading full objects.</li>
+      <li><b>Deduplicate repeated reads.</b> Hash (tool, args) → if the same file/search/page was read this run and hasn't changed, return the receipt ("already read, summary at…") instead of the content. In browser and research loops, re-reads of the same page are a classic silent inflator (see §3's quadratic math — every re-read is also re-<i>sent</i> on every later turn until cleared).</li>
+      <li><b>Clear old tool results</b> — §2, technique 1: keep the last 3, placeholder the rest, <span class="mono">clear_at_least</span> set high enough to be worth the cache break.</li>
+      <li><b>Search-result snippet budgets.</b> Treat retrieval as a budget line: cap total retrieved tokens per turn (e.g. 4–8k), rank and cut, store the full result set to a file with a pointer. Chroma's distractor finding (§2) is the quality argument: extra near-miss results actively hurt.</li>
+    </ol>
+    <div class="note">
+      <h3>Fit</h3>
+      <p>Research packets and browser workers are tool-output-dominated; artifact builders re-reading project files are the dedup/windowing case. Combined with §2, expect tool/retrieval discipline to be worth 30–60% of a typical agent run's context — <span class="flag">Estimate</span> this range is an engineering estimate synthesized from the per-technique figures above, not a single published measurement.</p>
+    </div>
+  </section>
+
+  <section id="s7">
+    <div class="sec-head"><span class="sec-num">§7</span><h2 class="sec-title">Scheduled / recurring job design</h2></div>
+    <p class="sec-sub">Persist state between runs — a watermark (last successful run time / last seen ID), a seen-list (IDs + content hashes of every item already processed), and per-source change signals — so each run processes <b>only the delta</b>. The LLM should never see an item whose hash matches the seen-list.</p>
+
+    <h3 class="sub">Numbers — vendor-sourced, flagged</h3>
+    <p class="body"><span class="flag">Vendor / guide sources</span>The incremental-scraping literature is vendor/guide-sourced, not benchmarked. DataFlirt's glossary claims incremental diffing <b>reduces compute/bandwidth 80–95% vs full re-crawls</b>, with the changed-fetch queue <b>typically 5–10% of the corpus</b>. A change-detection guide notes a conditional request answered <span class="mono">304 Not Modified</span> costs <b>~98% fewer bytes</b> than a full fetch. The arithmetic itself is not in doubt:</p>
+    <div class="formula">LLM cost per run ≈ (items scanned × change rate × tokens per item) + (fixed prefix, cached)</div>
+    <p class="body">If 5% of a group's posts are new in an hour, a diff-first design removes ~95% of the <i>item-processing</i> tokens regardless of whose benchmark you trust.</p>
+    <p class="src">Sources: <a href="https://dataflirt.com/glossary/incremental-scraping/">DataFlirt, incremental scraping</a> · <a href="https://www.compliant-web-scraping.com/pipeline-storage-monitoring/incremental-crawling-and-change-detection/">Incremental crawling &amp; change detection</a> · <a href="https://fastcrw.com/blog/firecrawl-crawl-endpoint-deep-dive">Fastcrw, Firecrawl crawl endpoint deep dive</a></p>
+
+    <h3 class="sub">Design for the hourly lead scanners specifically</h3>
+    <ol class="body">
+      <li><b>Two-stage scan.</b> Stage 1 (no LLM, or smallest model): fetch the feed/group listing via script, extract item IDs + timestamps + hashes, diff against the seen-store. Stage 2 (LLM): only new/changed items go to a model — small model first (§5), frontier only on flagged leads.</li>
+      <li><b>Watermarks with overlap:</b> store <span class="mono">last_successful_scan_time</span> and scan from watermark − 15 min overlap to avoid missing late-appearing items; dedupe by ID makes overlap free.</li>
+      <li><b>Frequency vs batch size trade-off:</b> hourly × small delta beats daily × huge batch for <i>latency of leads</i>, and total tokens are roughly equal <i>if</i> diffing works — the fixed per-run prefix is the cost of frequency, which is why the prefix must be small and cached (§1, §2). If a source changes slowly, adaptive revisit (halve the interval when a check finds changes, double it when it doesn't) can cut runs on quiet groups by 2–8× with no lead loss. Conversely, do not raise frequency to "catch more" on a full-rescan design — that's paying the full corpus price more often for the same delta.</li>
+      <li><b>Full-rescan backstop:</b> a weekly full pass catches diff bugs/drift (the incremental guides recommend the same); budget it on the Batch API at 50% off.</li>
+    </ol>
+
+    <div class="note good">
+      <h3>Batch API as a scheduled-job lever</h3>
+      <p>Anthropic Message Batches and OpenAI Batch both give <b>50% off input and output</b> for asynchronous work completing within 24h (most Anthropic batches &lt;1h), and the discount <b>stacks with prompt caching</b> — a cached prefix in a batch ≈ 5% of standard input price. Perfect for overnight research packets, bookkeeping passes, and the weekly full rescan; wrong for interactive lanes and time-sensitive lead alerts.</p>
+      <p class="src" style="margin-top:8px">Sources: <a href="https://contextwaise.com/guides/anthropic-batch-api">ContextWaise, Anthropic Batch API</a> · <a href="https://learn.larely.com/ai/llm-batch-api-explained/">Larely, LLM Batch API explained</a> · <a href="https://llm-track.com/blog/batch-api-discounts-llm-cost">LLM Track, batch API discounts</a></p>
+    </div>
+  </section>
+
+  <section id="s8">
+    <div class="sec-head"><span class="sec-num">§8</span><h2 class="sec-title">Output-side and reasoning settings</h2></div>
+    <p class="sec-sub">Honest framing for this profile: output is &lt;0.5% of tokens, so verbosity control is a <i>rounding error on the bill</i> — do it for latency and for §2 reasons (long self-generated answers become input on every later turn, and the multi-turn study found final answers in degraded conversations ran 20–300% longer), not for direct savings. <b>Reasoning tokens are the exception:</b> billed as output, they can dwarf the visible answer, and on some harnesses are re-sent as context.</p>
+
+    <h3 class="sub">Provider guidance</h3>
+    <p class="body"><span class="flag">Paraphrased</span>Paraphrased from provider docs via secondary summaries (<a href="https://tenslo.com/guides/reasoning-effort-when-to-use-it">tenslo.com, reasoning effort guide</a>):</p>
+    <ul class="body">
+      <li><b>OpenAI:</b> <span class="mono">none</span> suits tasks that don't benefit from reasoning — fast retrieval, <b>classification</b>; <span class="mono">low</span> = efficient reasoning; reserve <span class="mono">xhigh</span> for cases where <i>your own evals</i> show benefit. Reasoning tokens occupy context window and are billed as output even though invisible.</li>
+      <li><b>Anthropic:</b> effort is a behavioral signal, not a hard budget; <span class="mono">low</span> for simpler tasks needing speed/lowest cost; <span class="mono">max</span> "adds significant cost for relatively small quality gains" and can overthink structured-output tasks; at <span class="mono">low</span>, small models in long agent prompts may skip searches/checks — low is for <i>simple</i> tasks, not <i>long</i> ones.</li>
+      <li><b>Worked cost illustration (secondary):</b> one top-effort call can generate ~20,000 reasoning tokens before the answer — at frontier output rates that's ~$0.60 of pure thinking per call. (<a href="https://aicost.tools/blog/reasoning-effort-llm-cost/">aicost.tools</a>)</li>
+      <li><span class="flag">Secondary</span><b>Overthinking evidence:</b> one cited study pushed average thinking from 1,100 to 15,980 tokens and accuracy <i>fell</i> 87.3%→70.3%; another found GPT-5-class scores identical at <span class="mono">medium</span> and <span class="mono">high</span> on basic math (97%) while burning more tokens, with gains concentrated at the bottom of the scale (minimal→low: intelligence index 44→64).</li>
+    </ul>
+
+    <h3 class="sub">Settings by workload in this profile</h3>
+    <div class="tblwrap"><table class="tbl">
+      <thead><tr><th>Workload</th><th>Effort</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td data-label="Workload">Scan triage, classification, extraction, dedup, routing</td><td data-label="Effort" class="num">none / low</td><td data-label="Why">Lookup/transform; reasoning buys nothing</td></tr>
+        <tr><td data-label="Workload">Email/calendar triage, first-pass lead scoring</td><td data-label="Effort" class="num">low / medium</td><td data-label="Why">A little structure; cheap tier (§5) compounds</td></tr>
+        <tr><td data-label="Workload">Outreach drafting, research synthesis, summaries</td><td data-label="Effort" class="num">medium</td><td data-label="Why">Balanced default per both providers</td></tr>
+        <tr><td data-label="Workload">3D-build debugging, multi-file code, hard reconciliation</td><td data-label="Effort" class="num">high, per hard step only</td><td data-label="Why">Bump per-step, not globally</td></tr>
+        <tr><td data-label="Workload">Frontier planning / ambiguous analysis</td><td data-label="Effort" class="num">xhigh / max, sparingly</td><td data-label="Why">Only where evals show a gain</td></tr>
+      </tbody>
+    </table></div>
+    <p class="body">Also: cap <span class="mono">max_tokens</span> generously on reasoning runs (truncating mid-think produces paid-for empty responses — one study cited accuracy collapsing 72.2%→53.5% at a 1,024-token cap; <span class="flag">Secondary</span>), and use structured/short return formats (§4) as the verbosity control that actually matters — it shrinks the <i>next</i> turn's input.</p>
+  </section>
+
+  <section id="s9">
+    <div class="sec-head"><span class="sec-num">§9</span><h2 class="sec-title">Measurement</h2></div>
+    <p class="sec-sub">Attribute spend per workflow/agent. You already have the hardest part (per-run token totals). Add these fields per run/turn: agent/lane ID, workflow, model, <span class="mono">input_tokens</span>, <span class="mono">cache_creation_input_tokens</span>, <span class="mono">cache_read_input_tokens</span>, output + reasoning tokens, tool-result tokens, step count, subagents spawned, and a success/outcome flag (lead found? task accepted? human-approved?).</p>
+
+    <h3 class="sub">Metrics that matter, in priority order</h3>
+    <ol class="body">
+      <li><b>Input tokens per completed task</b> and <b>cost per successful outcome</b> (not per run — a cheaper run that fails and retries is more expensive; browser CUA at ~$0.50–$2.00/task and low success rates is the canonical trap, §3).</li>
+      <li><b>Cache hit rate</b> = cache_read / (cache_read + cache_creation + uncached input), per lane/workflow. Alert below ~25% (you may be paying write premiums for nothing, §1).</li>
+      <li><b>Context composition per turn:</b> % standing prefix / % history / % tool results / % current turn. This tells you which of §2/§6 applies.</li>
+      <li><b>Tokens per turn trend within a lane</b> — a rising slope means accumulation is beating compaction.</li>
+      <li><b>Escalation rate and audited miss rate</b> for routed workflows (§5); <b>change-rate per scanner</b> (§7) — if a scanner's delta is routinely &gt;50%, diffing isn't working; if &lt;1%, lower its frequency.</li>
+      <li><b>Subagent fan-out stats:</b> spawns per task vs the §4 scaling rules; return-size distribution vs budget.</li>
+    </ol>
+
+    <h3 class="sub">Common silent anti-patterns — audit checklist</h3>
+    <ul class="body">
+      <li>Timestamp/date/UUID in the system prefix → cache hit rate near zero (§1).</li>
+      <li>Full transcript passed to subagents; subagent returns a raw dump (§4).</li>
+      <li>Whole-file / whole-sheet / full-page reads where a window/range/snippet would do (§6).</li>
+      <li>Keeping every screenshot in history at full price because caching was assumed but never verified (§3).</li>
+      <li>Tool definitions for every server loaded on every agent (§6: up to 134k tokens before work starts).</li>
+      <li>Hourly job re-scanning the full corpus because no seen-store was persisted (§7).</li>
+      <li>Default/high reasoning effort inherited by triage jobs (§8).</li>
+      <li>Retries and loops with no step/token budget — Anthropic's own <span class="mono">max_iterations</span> default exists because unbounded loops "could cause unexpected API costs."</li>
+      <li>Summaries that re-enter context and then get re-summarized (summary-of-summary drift) — keep pointers to originals.</li>
+      <li>Measuring cost per run instead of per success, hiding failure-driven spend.</li>
+    </ul>
+
+    <div class="note">
+      <h3>Evaluation discipline</h3>
+      <p>Any change from §§2–8 ships behind a small golden-set eval per workflow (20–50 representative tasks with known-good outcomes, including known leads that <i>must</i> be caught). The routing/compaction literature's savings are all "at X% of baseline quality" — the % is only meaningful if you measure your own baseline.</p>
+    </div>
+  </section>
+
+  <section id="top10">
+    <div class="sec-head"><span class="sec-num">TOP 10</span><h2 class="sec-title">Prioritized action list</h2></div>
+    <p class="sec-sub">Ranked by savings-to-effort, for this profile.</p>
+    <div class="rows">
+      <div class="row"><div class="rnum">1</div>
+        <div><h3>Make hourly scanners diff-first</h3><p>Persistent seen-store (ID+hash+watermark), script fetches listings, LLM sees only new/changed items; small model triages, frontier only on flagged leads.</p></div>
+        <p>~90–95% of item-processing tokens on scanners if change rate is 5–10% (arithmetic + vendor range, §7); plus routing saving on what remains.</p>
+        <div><div class="save">~90–95% of scanner item tokens</div><span class="effort">Effort: Medium</span><p class="src">§7 · §5 · §3</p></div>
+      </div>
+      <div class="row"><div class="rnum">2</div>
+        <div><h3>Fix prompt caching everywhere</h3><p>Stable-prefix ordering, strip timestamps/IDs from prefixes, deterministic tool order; dashboard the hit rate per lane/agent; 5-min TTL in-session.</p></div>
+        <p>50–83% of input <i>cost</i> on lanes/browser/subagent harnesses at 70–90% hit rates.</p>
+        <div><div class="save">50–83% of input cost</div><span class="effort">Effort: Low</span><p class="src">§1</p></div>
+      </div>
+      <div class="row"><div class="rnum">3</div>
+        <div><h3>Slim the lanes' standing context to an index + retrieval-on-demand</h3><p>Manuals/memory/goals become pointed-to files; compact at ~100k; restart lanes periodically from a clean state file.</p></div>
+        <p>50–95% of tokens/turn on lanes (2.2M → target ≤150k working context); quality likely <i>improves</i> per context-rot evidence.</p>
+        <div><div class="save">50–95% of lane tokens/turn</div><span class="effort">Effort: Medium</span><p class="src">§2</p></div>
+      </div>
+      <div class="row"><div class="rnum">4</div>
+        <div><h3>Browser observation discipline</h3><p>Visible-only filtered AX tree / visible text by default, screenshots only on demand at 1280×800, cropped zoom for clicks; verify whether caching or pruning is the right history policy from actual cache fields.</p></div>
+        <p>60–90% of observation tokens per step.</p>
+        <div><div class="save">60–90% of observation tokens/step</div><span class="effort">Effort: Medium</span><p class="src">§3</p></div>
+      </div>
+      <div class="row"><div class="rnum">5</div>
+        <div><h3>Script the deterministic browser steps</h3><p>Login, navigate, open group, paginate in Playwright; LLM only for judgment steps; script-failure falls back to the agent.</p></div>
+        <p>0 tokens for those steps; also fewer steps → quadratic saving on the rest.</p>
+        <div><div class="save">0 tokens on scripted steps</div><span class="effort">Effort: Medium per workflow</span><p class="src">§3 · §7</p></div>
+      </div>
+      <div class="row"><div class="rnum">6</div>
+        <div><h3>Subagent discipline</h3><p>Enforce Anthropic scaling rules, depth ≤1, per-run token budgets, ≤1–2k structured returns with artifact pointers, task briefs instead of transcripts.</p></div>
+        <p>Avoids the 15× fan-out on tasks that don't need it; cuts parent re-reading by an order of magnitude on research flows.</p>
+        <div><div class="save">Avoids 15× fan-out where unneeded</div><span class="effort">Effort: Low–Medium</span><p class="src">§4</p></div>
+      </div>
+      <div class="row"><div class="rnum">7</div>
+        <div><h3>Route the mechanical tier down</h3><p>Haiku/Luna/Flash-class for triage, scanning, classification, extraction, first-pass scoring; frontier for drafting/synthesis/hard steps; weekly 1–5% audit of cheap-model negatives.</p></div>
+        <p>35–85% on routed traffic at ~95% quality (benchmarks); 60–90% plausible on scanner/triage specifically.</p>
+        <div><div class="save">35–85% on routed traffic</div><span class="effort">Effort: Medium</span><p class="src">§5</p></div>
+      </div>
+      <div class="row"><div class="rnum">8</div>
+        <div><h3>Tool-result discipline</h3><p>Per-result caps, file/sheet windowing, dedup repeated reads, search snippet budgets, tool-result clearing (keep last 3, trigger ~100k), deferred tool-definition loading where definitions &gt;10k.</p></div>
+        <p>30–60% of typical agent-run context (estimate, §6); 85% on tool-definition tokens where Tool Search applies.</p>
+        <div><div class="save">30–60% of agent-run context</div><span class="effort">Effort: Low–Medium</span><p class="src">§6 · §2</p></div>
+      </div>
+      <div class="row"><div class="rnum">9</div>
+        <div><h3>Move non-urgent work to Batch API</h3><p>Research packets, bookkeeping, weekly full rescans — and stack with caching.</p></div>
+        <p>Flat 50% off those workflows; ~95% off their cached-prefix portion.</p>
+        <div><div class="save">50% off; ~95% off cached prefix</div><span class="effort">Effort: Low</span><p class="src">§7 · §1</p></div>
+      </div>
+      <div class="row"><div class="rnum">10</div>
+        <div><h3>Set reasoning effort per workload + instrument everything</h3><p>None/low for triage, medium default, high per-hard-step only; per-workflow tokens-per-success and cache-hit dashboards with alerts.</p></div>
+        <p>Prevents the silent inflators; reasoning savings are small on this input-dominated bill but free.</p>
+        <div><div class="save">Prevents silent inflation</div><span class="effort">Effort: Low</span><p class="src">§8 · §9</p></div>
+      </div>
+    </div>
+    <div class="note warn">
+      <h3>Stacking note</h3>
+      <p>These multiply, they don't add. A scanner run that is diff-first (×0.07 of items), small-model triaged (×0.2 cost), with a cached slim prefix (×0.2 cost on the prefix) is not "−95% −80% −80%" — it is roughly <b>1–3% of its former cost</b> for the same leads found, <i>provided</i> the audit loop in #7 confirms the miss rate hasn't moved. That proviso is the whole game: every saving above is published as "at ~95%+ of baseline quality," and only your own golden-set eval (§9) proves it holds on your workloads.</p>
+    </div>
+  </section>
+
+  <section id="unverified">
+    <div class="sec-head"><span class="sec-num">OPEN</span><h2 class="sec-title">Could not verify</h2></div>
+    <p class="sec-sub">Claims the research could not confirm against a primary source, stated plainly so nothing below is mistaken for settled fact.</p>
+    <ul class="body">
+      <li><b>Anthropic context-editing "+39% / ~84% token reduction on a 100-turn web-search eval"</b> — found only in secondary summaries citing Anthropic; the primary context-editing docs page opened live (2026-12-30) confirms the mechanism, defaults (100k trigger, keep 3), and a ~100k→2–3k compaction example, but not those eval percentages in the portion read. Treat as vendor-reported, unverified.</li>
+      <li><b>A canonical "% of a typical agent's context that is tool output"</b> — no primary source found; §6 therefore quantifies tool <i>definitions</i> and per-technique savings instead, and recommends measuring your own composition (§9).</li>
+      <li><b>Incremental-scraping 80–95% savings</b> — vendor/guide sources (DataFlirt, scraping guides), not independent benchmarks. The underlying arithmetic (cost ∝ change rate) is sound; the exact range is not independently verified.</li>
+      <li><b>Browser representation benchmarks</b> (ARIA vs DOM token/accuracy figures, filtered-tree 85.4%) — small, self-published studies with disclosed methods (3 sites; one 10-step task; 26-page token census). Direction is consistent across all of them; exact percentages should be re-measured on your target sites (social-media groups) before committing.</li>
+      <li><b>Reasoning-overthinking studies</b> (87.3%→70.3%; 72.2%→53.5% at a 1k cap) — secondary research notes citing studies not opened in primary form. Provider guidance on effort (low for classification, max = small gains/overthinking risk) is consistent with them.</li>
+      <li><b>Exact current per-model prices</b> change frequently (multiple Dec 2026 model generations appear in sources); all prices here are as read on 2026-12-29 from the sources cited and must be rechecked against the live pricing pages before budgeting.</li>
+    </ul>
+  </section>
+
+  <section id="sources">
+    <div class="sec-head"><span class="sec-num">SOURCES</span><h2 class="sec-title">Sources</h2></div>
+    <p class="sec-sub">All read 2026-12-29/30 via web index unless marked verified live.</p>
+    <ol class="sources">
+      <li>Anthropic prompt caching economics — <a href="https://www.needaitool.com/blogs/anthropic-claude-api-pricing-audit">needaitool.com</a> · <a href="https://www.requesty.ai/blog/anthropic-prompt-caching">requesty.ai</a> · <a href="https://llm-measurement.github.io/prompt-cache-bills.html">llm-measurement.github.io</a> · <a href="https://www.digitalapplied.com/blog/prompt-caching-2026-cut-llm-costs-engineering-guide">digitalapplied.com</a></li>
+      <li>OpenAI pricing (primary) — <a href="https://developers.openai.com/api/docs/pricing">developers.openai.com/api/docs/pricing</a> · Prompt Caching 201 — <a href="https://developers.openai.com/cookbook/examples/prompt_caching_201">developers.openai.com/cookbook/examples/prompt_caching_201</a></li>
+      <li>Google Gemini caching — <a href="https://stepphase.com/tech-news/gemini-4-prompt-caching-95-percent-discount-implicit-only-what-resets-cache/">stepphase.com</a> · <a href="https://deftrouter.com/blog/gemini-context-caching">deftrouter.com</a> · <a href="https://tesseract.dev/blog/gemini-4-cache-write-pricing/">tesseract.dev</a></li>
+      <li>Anthropic, Effective context engineering for AI agents (primary) — <a href="https://www.anthropic.com/research/effective-context-engineering-for-ai-agents">anthropic.com/research</a> · summary <a href="https://agentic-ai.readthedocs.io/en/latest/ContextEngineering/anthropic/">agentic-ai.readthedocs.io</a></li>
+      <li>Anthropic, Context editing docs (primary, <b>verified live</b> via browser 2026-12-30) — <a href="https://platform.claude.com/docs/en/build-with-claude/context-editing">platform.claude.com/docs</a></li>
+      <li>Chroma, Context Rot — <a href="https://research.trychroma.com/context-rot">research.trychroma.com/context-rot</a> via <a href="https://upsolve.ai/blog/context-rot">upsolve.ai</a> and <a href="https://top.omc.network/glossary/context-rot">top.omc.network</a></li>
+      <li>Lost in the Middle (Liu et al., TACL 2024, arXiv:2307.03172) &amp; Laban et al. 2025 (arXiv:2505.06120) — <a href="https://www.koji.so/docs/ai-conversation-memory-long-interviews">koji.so</a> · <a href="https://www.koalafix.com/docs/research/lost-in-multi-turn-chat">koalafix.com</a></li>
+      <li>MemGPT (Packer et al., arXiv:2310.08560) — <a href="https://arxiv.org/html/2310.08560">arxiv.org/html/2310.08560</a></li>
+      <li>Browser token measurements — <a href="https://renderscreenshot.com/blog/screenshot-vs-dom-vs-accessibility-tree">renderscreenshot.com</a> · <a href="https://yeswelab.com/en/experiments/browser-agents-accessibility-tree-vs-screenshots-tokens/">yeswelab.com</a> · <a href="https://plainenglish.io/artificial-intelligence/vision-llms-vs-aria-snapshots-vs-dom-for-ai-browser-agents-s8sbn7">plainenglish.io</a> · <a href="https://dev.to/neeraj_sharma_757fbb49aa7/pixels-vs-the-accessibility-tree-i-measured-what-a-web-page-costs-an-ai-agent-67-lines-of-python-2hn8">dev.to</a></li>
+      <li>Computer-use cost engineering — <a href="https://tenslo.com/guides/screenshot-token-cost-computer-use-agents">tenslo.com</a> · <a href="https://www.agentopsreport.com/blog/cost-engineering-for-computer-use-agents">agentopsreport.com</a> · <a href="https://pc.place/articles/what-a-screenshot-costs">pc.place</a> · <a href="https://menuagentic.com/operations/economics-roi/perception-cost-per-step">menuagentic.com</a></li>
+      <li>Anthropic multi-agent system — <a href="https://cacm.acm.org/blogcacm/the-multi-agent-tax/">cacm.acm.org</a> · <a href="https://www.layer3labs.io/guides/ai-agent-swarms">layer3labs.io</a></li>
+      <li>FrugalGPT (arXiv:2305.05176) — <a href="https://arxiv.org/abs/2305.05176">arxiv.org/abs/2305.05176</a></li>
+      <li>RouteLLM — <a href="https://intuitionlabs.ai/articles/ai-model-routing-cost-quality">intuitionlabs.ai</a> · <a href="https://www.burnwise.io/blog/llm-model-routing-guide">burnwise.io</a></li>
+      <li>Tool Search / programmatic calling / code execution with MCP (Anthropic figures via summaries) — <a href="https://www.sanity.io/glossary/deferred-mcp-tool-schema-loading">sanity.io</a> · <a href="https://derob98.github.io/ailmanac/docs/claude-code/mcp-token-cost/">derob98.github.io</a></li>
+      <li>Batch APIs — <a href="https://contextwaise.com/guides/anthropic-batch-api">contextwaise.com</a> · <a href="https://learn.larely.com/ai/llm-batch-api-explained/">learn.larely.com</a> · <a href="https://llm-track.com/blog/batch-api-discounts-llm-cost">llm-track.com</a></li>
+      <li>Incremental scraping — <a href="https://dataflirt.com/glossary/incremental-scraping/">dataflirt.com</a> · <a href="https://www.sparkproxy.io/blog/incremental-web-scraping-change-detection">sparkproxy.io</a> · <a href="https://www.compliant-web-scraping.com/pipeline-storage-monitoring/incremental-crawling-and-change-detection/">compliant-web-scraping.com</a> · <a href="https://fastcrw.com/blog/firecrawl-crawl-endpoint-deep-dive">fastcrw.com</a></li>
+      <li>Reasoning effort — <a href="https://tenslo.com/guides/reasoning-effort-when-to-use-it">tenslo.com</a> · <a href="https://aicost.tools/blog/reasoning-effort-llm-cost/">aicost.tools</a> · <a href="https://github.com/arshad-kamal/thinking-quality-exam/blob/HEAD/research/04-w1-r04-runtime-knobs-reasoning-effort-thinking.md">github.com/arshad-kamal/thinking-quality-exam</a></li>
+      <li>Context-quality measurement — <a href="https://contextpatterns.com/guides/evaluating-context-quality/">contextpatterns.com</a></li>
+    </ol>
+    <footer>RES-0040 · Reducing LLM Token Usage in a Large Multi-Agent AI Assistant Operation — Without Sacrificing Quality, Performance, or Efficiency. Full report content, with each value's source and each caveat the research attached to it. Prices as read 2026-12-29; recheck live pricing pages before budgeting.</footer>
+  </section>
+
+</div>
+<script>
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll('#tocnav a'));
+  var map = {};
+  links.forEach(function(a){ map[a.getAttribute('href').slice(1)] = a; });
+  if(!('IntersectionObserver' in window)) return;
+  var obs = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if(e.isIntersecting){
+        links.forEach(function(a){ a.classList.remove('active'); });
+        var a = map[e.target.id];
+        if(a) a.classList.add('active');
+      }
+    });
+  }, {rootMargin:'-10% 0px -70% 0px'});
+  document.querySelectorAll('section[id]').forEach(function(s){ obs.observe(s); });
+})();
+</script>
+</body>
+</html>
