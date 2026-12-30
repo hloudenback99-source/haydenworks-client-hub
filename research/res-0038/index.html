@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>RES-0038: YOLOX Training Contract Audit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+<style>
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+  body{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+  :root{
+    --bg:#f4f6f8; --surface:#ffffff; --surface-2:#eceff3; --ink:#12161d; --muted:#5b6575; --line:#d8dde5;
+    --red:#b42318; --red-bg:#fef0ee; --amber:#8a5a00; --amber-bg:#fff6db; --green:#166534; --green-bg:#eaf7ee;
+    --blue:#1d4ed8; --blue-bg:#eaf0ff; --code-bg:#111827; --code-ink:#e5e7eb;
+    --accent:#c2410c;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d1117; --surface:#151a22; --surface-2:#1c232f; --ink:#eef1f5; --muted:#9aa6b5; --line:#2a3442;
+      --red:#ff7a6e; --red-bg:#2a1512; --amber:#f5c451; --amber-bg:#2a2110; --green:#6ee7a0; --green-bg:#12291c;
+      --blue:#8db4ff; --blue-bg:#16233f; --code-bg:#0a0e14; --code-ink:#dbe4f0; --accent:#fb923c;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans",system-ui,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:var(--blue);text-underline-offset:3px}
+  .wrap{max-width:1060px;margin:0 auto;padding:0 20px 64px}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  /* Hero */
+  .hero{padding:36px 0 8px}
+  .res-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+  .res-id{font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:600;letter-spacing:.08em;border:1.5px solid var(--ink);padding:7px 12px;border-radius:999px}
+  .res-meta{font-size:13px;color:var(--muted)}
+  h1{font-family:"IBM Plex Serif",serif;font-weight:600;font-size:clamp(34px,6vw,58px);line-height:1.02;letter-spacing:-.02em;margin:20px 0 14px;max-width:820px}
+  h1 em{font-style:italic;color:var(--accent)}
+  .lede{font-size:clamp(16px,2.4vw,19px);line-height:1.6;color:var(--muted);max-width:760px;margin:0}
+  .lede strong{color:var(--ink)}
+  .verdict-banner{margin:26px 0 0;background:var(--ink);color:var(--bg);border-radius:16px;padding:22px 22px 20px;display:grid;grid-template-columns:1fr;gap:16px}
+  @media(min-width:760px){.verdict-banner{grid-template-columns:1.5fr .9fr}}
+  .verdict-banner h2{margin:0 0 8px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;font-family:"IBM Plex Mono",monospace;font-weight:600;opacity:.75}
+  .verdict-banner p{margin:0;font-size:17px;line-height:1.55}
+  .conf-box{border:1px solid color-mix(in srgb, var(--bg) 30%, transparent);border-radius:12px;padding:14px 16px}
+  .conf-box .big{font-family:"IBM Plex Serif",serif;font-size:28px;line-height:1}
+  .conf-box p{font-size:13.5px;opacity:.85;margin-top:8px}
+  /* nav */
+  .toc{position:sticky;top:0;z-index:20;background:color-mix(in srgb, var(--bg) 92%, transparent);backdrop-filter:blur(10px);padding:14px 0 10px;margin-top:22px;border-bottom:1px solid var(--line)}
+  .toc nav{display:flex;gap:8px;flex-wrap:wrap}
+  .toc a{color:var(--ink);text-decoration:none;font-size:13.5px;font-weight:600;border:1px solid var(--line);background:var(--surface);padding:9px 13px;border-radius:999px;min-height:36px;display:inline-flex;align-items:center}
+  .toc a:hover{border-color:var(--ink)}
+  section{padding-top:34px}
+  .sec-head{display:flex;gap:14px;align-items:baseline;margin-bottom:6px}
+  .sec-num{font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:600;color:var(--accent);white-space:nowrap}
+  h2.sec-title{font-family:"IBM Plex Serif",serif;font-size:clamp(24px,4vw,32px);line-height:1.15;margin:0;letter-spacing:-.01em}
+  .sec-sub{color:var(--muted);max-width:720px;margin:8px 0 18px;font-size:15.5px}
+  /* verdict table -> cards */
+  .vtable{display:grid;gap:10px}
+  .vrow{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px}
+  @media(min-width:820px){.vrow{grid-template-columns:36px 1.05fr 1.25fr 190px;align-items:start}}
+  .vnum{font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:15px;width:36px;height:36px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center}
+  .vrow h3{margin:2px 0 4px;font-size:16px}
+  .vrow p{margin:0;font-size:14px;color:var(--muted);line-height:1.5}
+  .vrow p b{color:var(--ink)}
+  .pill{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;letter-spacing:.02em;padding:8px 11px;border-radius:999px;line-height:1.35}
+  .pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+  .pill.red{background:var(--red-bg);color:var(--red)} .pill.amber{background:var(--amber-bg);color:var(--amber)} .pill.green{background:var(--green-bg);color:var(--green)}
+  /* causal chain */
+  .chain{display:grid;gap:12px}
+  @media(min-width:820px){.chain{grid-template-columns:1fr auto 1fr auto 1fr;align-items:stretch}}
+  .chain-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .chain-card.bad{border-color:var(--red);border-width:1.5px}
+  .chain-card h3{margin:0 0 6px;font-size:15px}
+  .chain-card p{margin:0;font-size:14px;color:var(--muted)}
+  .chain-arrow{display:grid;place-items:center;font-size:22px;color:var(--muted);transform:rotate(90deg)}
+  @media(min-width:820px){.chain-arrow{transform:none}}
+  .note{border-left:3px solid var(--accent);padding:4px 0 4px 14px;margin:18px 0;color:var(--muted);font-size:15px}
+  .note strong{color:var(--ink)}
+  /* box lab */
+  .lab{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px}
+  .lab-grid{display:grid;gap:20px}
+  @media(min-width:860px){.lab-grid{grid-template-columns:300px 1fr}}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
+  .field input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-family:"IBM Plex Mono",monospace;font-size:15px}
+  .lab-svg{width:100%;height:auto;background:var(--surface-2);border-radius:12px}
+  .encode{display:grid;gap:10px;margin-top:14px}
+  @media(min-width:640px){.encode{grid-template-columns:1fr 1fr}}
+  .encode-box{border-radius:12px;padding:14px 16px;font-family:"IBM Plex Mono",monospace;font-size:13.5px;line-height:1.6;word-break:break-word}
+  .encode-box.wrong{background:var(--red-bg);color:var(--ink);border:1px solid var(--red)}
+  .encode-box.right{background:var(--green-bg);color:var(--ink);border:1px solid var(--green)}
+  .encode-box span.lbl{display:block;font-family:"IBM Plex Sans",sans-serif;font-weight:700;font-size:13px;margin-bottom:4px}
+  /* findings */
+  .finding{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:14px}
+  .finding-head{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;justify-content:space-between}
+  .finding h3{margin:0;font-size:19px;line-height:1.3;max-width:640px}
+  .finding h3 .fno{font-family:"IBM Plex Mono",monospace;color:var(--accent);font-size:14px;display:block;margin-bottom:4px;letter-spacing:.06em}
+  .fact{font-size:16px;line-height:1.6;margin:14px 0 0}
+  .fact strong{background:var(--blue-bg);padding:0 4px;border-radius:4px}
+  details{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+  summary{cursor:pointer;font-weight:600;font-size:14.5px;padding:10px 0;display:flex;align-items:center;min-height:36px}
+  details ul{margin:6px 0 10px;padding-left:20px}
+  details li{margin:7px 0;font-size:14.5px;color:var(--muted)}
+  details li b, details li strong{color:var(--ink)}
+  code{font-family:"IBM Plex Mono",monospace;font-size:.88em;background:var(--surface-2);padding:1px 5px;border-radius:5px;word-break:break-word}
+  .codeblock{background:var(--code-bg);color:var(--code-ink);border-radius:12px;padding:16px 18px;font-family:"IBM Plex Mono",monospace;font-size:13px;line-height:1.7;overflow-x:auto;margin:12px 0;white-space:pre-wrap;word-break:break-word}
+  .must{margin-top:14px;background:var(--surface-2);border-radius:12px;padding:14px 16px}
+  .must h4{margin:0 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;font-family:"IBM Plex Mono",monospace}
+  .must ul{margin:0;padding-left:18px}
+  .must li{font-size:14.5px;margin:6px 0}
+  /* fix list */
+  .fixlist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+  @media(min-width:760px){.fixlist{grid-template-columns:1fr 1fr}}
+  .fixlist li{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:15px 16px 15px 46px;position:relative;font-size:14.5px;line-height:1.55}
+  .fixlist li::before{content:"✓";position:absolute;left:14px;top:13px;width:22px;height:22px;border-radius:50%;background:var(--green-bg);color:var(--green);display:grid;place-items:center;font-weight:700;font-size:13px}
+  .fixlist li b{display:block;font-size:15px;margin-bottom:2px}
+  /* protocol steps */
+  .steps{counter-reset:step;display:grid;gap:10px}
+  .step{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;grid-template-columns:44px 1fr;gap:14px}
+  .step-n{counter-increment:step;width:44px;height:44px;border-radius:12px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:17px}
+  .step h3{margin:2px 0 4px;font-size:16px}
+  .step p{margin:0;font-size:14.5px;color:var(--muted)}
+  /* open questions */
+  .openq{background:var(--amber-bg);border:1px solid var(--amber);border-radius:16px;padding:20px 22px}
+  .openq h3{margin:0 0 10px;font-size:17px}
+  .openq ul{margin:0;padding-left:20px}
+  .openq li{margin:8px 0;font-size:15px}
+  /* sources */
+  .sources{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .sources li{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:space-between;align-items:baseline}
+  .sources .path{font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:600}
+  .sources a{font-size:13px;word-break:break-all;text-align:right}
+  footer{margin-top:44px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:13.5px;line-height:1.6}
+  .stat-row{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:18px}
+  @media(min-width:760px){.stat-row{grid-template-columns:repeat(4,1fr)}}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .stat .v{font-family:"IBM Plex Serif",serif;font-size:24px;line-height:1.1}
+  .stat .k{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.4}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="res-row">
+      <span class="res-id">RES-0038 · RESEARCH BANK</span>
+      <span class="res-meta">Official repo <span class="mono">main</span> · read 29 Dec 2026</span>
+    </div>
+    <h1>The training loop broke the contract. <em>Twice.</em></h1>
+    <p class="lede">An audit of a custom head-only fine-tune of <strong>YOLOX-M</strong> against the official Megvii training contract. The loss fell steadily — and the trained model placed <strong>zero correctly localised detections (IoU 0.50), even on its own training images</strong>. This audit shows why that exact symptom was inevitable.</p>
+
+    <div class="stat-row" aria-label="YOLOX-M reference figures from the official repo">
+      <div class="stat"><div class="v">640 × 640</div><div class="k">YOLOX-M input / test size</div></div>
+      <div class="stat"><div class="v">46.9</div><div class="k">mAP<sub>val</sub> — official repo figure for YOLOX-M</div></div>
+      <div class="stat"><div class="v">25.3M</div><div class="k">Parameters — official repo figure</div></div>
+      <div class="stat"><div class="v">8,400</div><div class="k">Output rows at 640: 80² + 40² + 20², strides 8 / 16 / 32</div></div>
+    </div>
+
+    <div class="verdict-banner">
+      <div>
+        <h2>Verdict</h2>
+        <p>The custom loop violates the official contract in at least two independent, deterministic ways — either one alone can produce “loss falls, zero detections.”</p>
+      </div>
+      <div class="conf-box">
+        <div class="big">Confidence: high</div>
+        <p>Every claim is read directly from the official repo code on <span class="mono">main</span> (index / raw fetch, 2026-12-29); the repo homepage and <span class="mono">tools/export_onnx.py</span> were also verified live in the research browser.</p>
+      </div>
+    </div>
+  </header>
+
+  <div class="toc"><nav aria-label="Sections">
+    <a href="#verdict">Verdict table</a><a href="#chain">Why the loss lied</a><a href="#boxlab">Box lab</a><a href="#findings">Six findings</a><a href="#fix">The fix</a><a href="#catch">Catch it in epoch 1</a><a href="#open">Open questions</a><a href="#sources">Sources</a>
+  </nav></div>
+
+  <!-- VERDICT TABLE -->
+  <section id="verdict">
+    <div class="sec-head"><span class="sec-num">01</span><h2 class="sec-title">Verdict at a glance</h2></div>
+    <p class="sec-sub">Six areas audited. Two hard deviations, one clean match, two that need auditing or carry a non-official recipe, and one missing safety net.</p>
+    <div class="vtable">
+      <article class="vrow"><div class="vnum">1</div><div><h3>Input scaling</h3><p>Custom: inputs divided by 255 (0..1)</p></div><p>Official: raw <b>0..255 float32</b>, no /255, no mean/std on the non-legacy path</p><span class="pill red">Deviation</span></article>
+      <article class="vrow"><div class="vnum">2</div><div><h3>Target format</h3><p>Custom: <span class="mono">[class, x1, y1, x2, y2]</span> × resize ratio</p></div><p>Official: <b><span class="mono">[class, cx, cy, w, h]</span></b> in resized-input pixels</p><span class="pill red">Deviation — primary suspect</span></article>
+      <article class="vrow"><div class="vnum">3</div><div><h3>Preprocessing geometry</h3><p>Custom: letterbox 640×640, top-left, pad (presumably 114)</p></div><p>Official: same — keep-ratio resize, top-left on a 114 canvas. Augmentation (mosaic / mixup / multiscale) omitted: a simplification, not a contract break</p><span class="pill green">Matches</span></article>
+      <article class="vrow"><div class="vnum">4</div><div><h3>Head-only fine-tuning</h3><p>Custom: freeze backbone + neck, head only; AdamW 1e-3</p></div><p>Freezing is officially supported (<span class="mono">freeze_module</span>), but the official recipe is full-model <b>SGD</b>, warmup 5 ep, cosine, wd 5e-4, EMA 0.9998. No official AdamW / head-only recipe</p><span class="pill amber">Supported mechanism, non-official recipe</span></article>
+      <article class="vrow"><div class="vnum">5</div><div><h3>Export fidelity</h3><p>Custom: export / scoring via “standard ONNX path” (details unspecified)</p></div><p>Export pairing is strict: <span class="mono">decode_in_inference</span> in the graph <b>xor</b> <span class="mono">demo_postprocess</span> outside it; strict <span class="mono">load_state_dict</span> at export; opset 11 default</p><span class="pill amber">Must audit</span></article>
+      <article class="vrow"><div class="vnum">6</div><div><h3>In-training validation</h3><p>Custom: no in-training detection metric mentioned; loss only</p></div><p>Official Trainer evaluates the <b>EMA</b> model with <span class="mono">COCOEvaluator</span> every <span class="mono">eval_interval</span> epochs (default 10), tracks AP50 / AP50-95, saves <span class="mono">best_ckpt</span> on AP50-95</p><span class="pill red">Missing safety net</span></article>
+    </div>
+  </section>
+
+  <!-- CAUSAL CHAIN -->
+  <section id="chain">
+    <div class="sec-head"><span class="sec-num">02</span><h2 class="sec-title">Why the loss lied</h2></div>
+    <p class="sec-sub">The most likely causal chain, in the report's own terms. Falling loss proves nothing against either bug.</p>
+    <div class="chain">
+      <div class="chain-card bad"><h3>Wrong target geometry (§2)</h3><p>Targets in xyxy teach the head a systematically wrong centre / size mapping. The head learns that wrong geometry diligently.</p></div>
+      <div class="chain-arrow" aria-hidden="true">→</div>
+      <div class="chain-card bad"><h3>Wrong input scale (§1)</h3><p>The frozen backbone / neck — pretrained on 0..255 inputs — receives 0..1 inputs in training, while the official ONNX inference path feeds it 0..255. The head is tuned for feature statistics that never occur at inference.</p></div>
+      <div class="chain-arrow" aria-hidden="true">→</div>
+      <div class="chain-card"><h3>Zero localised detections</h3><p>Objectness / classification loss — and even the mis-specified IoU loss — can all decrease under a consistently wrong target encoding. Result: loss ↓, IoU@0.50 = 0, everywhere.</p></div>
+    </div>
+    <p class="note"><strong>What was right:</strong> the letterbox geometry — top-left on a 114 canvas — matches the official preprocessing exactly. The call signature <span class="mono">model(inputs, targets)</span> is also correct. The defects are in what was fed through them.</p>
+  </section>
+
+  <!-- BOX LAB -->
+  <section id="boxlab">
+    <div class="sec-head"><span class="sec-num">03</span><h2 class="sec-title">Box lab: the primary suspect, drawn</h2></div>
+    <p class="sec-sub">The report's worked example: a box from (100, 100) to (300, 300). Fed as xyxy, the loss reads the top-left corner as the centre and the bottom-right corner as the size. Try your own coordinates — the maths is the report's conversion, nothing added.</p>
+    <div class="lab">
+      <div class="lab-grid">
+        <div>
+          <div class="field"><label for="x1">x1 (left)</label><input id="x1" type="number" value="100" min="0" max="639"></div>
+          <div class="field"><label for="y1">y1 (top)</label><input id="y1" type="number" value="100" min="0" max="639"></div>
+          <div class="field"><label for="x2">x2 (right)</label><input id="x2" type="number" value="300" min="1" max="640"></div>
+          <div class="field"><label for="y2">y2 (bottom)</label><input id="y2" type="number" value="300" min="1" max="640"></div>
+          <div class="field"><label for="ratio">Resize ratio r (preproc keep-ratio)</label><input id="ratio" type="number" value="1" step="0.1" min="0.1" max="3"></div>
+          <p style="font-size:13px;color:var(--muted);margin:4px 0 0">Correct conversion per §2: <span class="mono">cx=(x1+x2)/2·r, cy=(y1+y2)/2·r, w=(x2−x1)·r, h=(y2−y1)·r</span></p>
+        </div>
+        <div>
+          <svg class="lab-svg" viewBox="0 0 640 360" role="img" aria-label="Diagram comparing the true box, what the xyxy-fed loss believes, and the correct cxcywh encoding">
+            <rect id="svgTrue" x="100" y="56" width="200" height="113" fill="none" stroke="#1d4ed8" stroke-width="3"/>
+            <rect id="svgWrong" x="100" y="56" width="300" height="169" fill="rgba(180,35,24,.10)" stroke="#b42318" stroke-width="3" stroke-dasharray="8 5"/>
+            <circle id="svgTrueC" cx="200" cy="113" r="6" fill="#1d4ed8"/>
+            <circle id="svgWrongC" cx="100" cy="56" r="6" fill="#b42318"/>
+            <text x="14" y="26" font-family="IBM Plex Mono, monospace" font-size="13" fill="currentColor">Blue: true box &amp; its centre · Red dashed: what the loss was taught</text>
+            <text id="svgCap" x="14" y="338" font-family="IBM Plex Mono, monospace" font-size="13" fill="currentColor">Canvas shown at r = 1, scaled to fit</text>
+          </svg>
+          <div class="encode">
+            <div class="encode-box wrong"><span class="lbl">✕ What the custom loop fed</span><span id="encWrong">[class, 100, 100, 300, 300] → read as centre (100, 100), size 300 × 300</span></div>
+            <div class="encode-box right"><span class="lbl">✓ What the contract requires</span><span id="encRight">[class, 200, 200, 200, 200] → centre (200, 200), size 200 × 200</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FINDINGS -->
+  <section id="findings">
+    <div class="sec-head"><span class="sec-num">04</span><h2 class="sec-title">The six findings</h2></div>
+    <p class="sec-sub">Each leads with the definitive fact, then the code evidence, then what a custom loop must replicate or check. File paths are locations in the official repo.</p>
+
+    <article class="finding">
+      <div class="finding-head"><h3><span class="fno">FINDING 1 · INPUT SCALING</span>YOLOX eats raw pixels. Dividing by 255 is a deviation.</h3><span class="pill red">Deviation</span></div>
+      <p class="fact">YOLOX (current, non-legacy models, incl. YOLOX-M) consumes <strong>raw 0..255 float32 pixels</strong> in both training and inference. The official pipeline does <strong>not</strong> divide by 255 anywhere on the default path, and applies <strong>no mean/std normalisation</strong>.</p>
+      <details><summary>Code evidence</summary>
+        <ul>
+          <li><b><span class="mono">yolox/data/data_augment.py :: preproc(img, input_size, swap=(2,0,1))</span></b> — the single preprocessing function used for training, validation and both demos: builds a <span class="mono">uint8</span> canvas × 114, <span class="mono">r = min(input_size[0]/img.shape[0], input_size[1]/img.shape[1])</span>, places the resized image top-left, then only transposes and casts to <span class="mono">float32</span>. No /255, no mean/std.</li>
+          <li><b><span class="mono">TrainTransform</span> / <span class="mono">ValTransform(legacy=False)</span></b> return that output unchanged in scale. <b>Only</b> <span class="mono">ValTransform(legacy=True)</span> does <span class="mono">img /= 255.0</span>, subtracts ImageNet mean (0.485, 0.456, 0.406) and divides by std (0.229, 0.224, 0.225) — a branch that exists solely for legacy checkpoints.</li>
+          <li><b>Trainer</b> — <span class="mono">yolox/core/trainer.py :: train_one_iter</span> does <span class="mono">inps.to(self.data_type)</span> (float32/float16 cast only) and <span class="mono">self.model(inps, targets)</span> — no scaling.</li>
+          <li><b>Inference demos</b> — <span class="mono">demo/ONNXRuntime/onnx_inference.py</span> and <span class="mono">demo/OpenVINO/python/openvino_inference.py</span> both import <span class="mono">preproc</span> and feed its output straight to the session.</li>
+        </ul>
+      </details>
+      <div class="must"><h4>Must replicate / check</h4><ul>
+        <li>Feed float32 (or fp16) tensors in <b>0..255</b>.</li>
+        <li>Channel order: <span class="mono">cv2.imread</span> produces <b>BGR</b>; <span class="mono">preproc</span>'s <span class="mono">swap=(2,0,1)</span> is an HWC→CHW axis transpose, not a channel reversal. A loop that loads RGB via PIL must consciously match or change this — <b>not stated in the mission, must be checked</b>.</li>
+        <li>The /255 breaks the contract twice: (a) in training, the frozen CSPDarknet + PAFPN was pretrained on 0..255, so its activations / BN statistics are ~255× off-distribution; (b) at scoring, the standard ONNX path feeds 0..255 — a 255× train/test scale mismatch on top of (a).</li>
+      </ul></div>
+    </article>
+
+    <article class="finding">
+      <div class="finding-head"><h3><span class="fno">FINDING 2 · TARGET FORMAT</span>Targets are centre-and-size, in resized pixels. xyxy alone corrupts localisation.</h3><span class="pill red">Deviation — primary suspect</span></div>
+      <p class="fact">In train mode the head loss expects targets of shape <strong>(batch, max_objects, 5) = [class_id, cx, cy, w, h]</strong> — centre and size, in <strong>absolute pixels of the resized (network-input) image</strong>. Not xyxy, not normalised 0..1. Padding rows are all-zeros; real objects occupy the first rows contiguously.</p>
+      <details><summary>Code evidence</summary>
+        <ul>
+          <li><b>Producer</b> — <span class="mono">TrainTransform.__call__</span>: targets arrive as <span class="mono">[x1,y1,x2,y2, class]</span>, are converted with <span class="mono">xyxy2cxcywh(boxes)</span>, scaled <span class="mono">boxes *= r_</span>, filtered to <span class="mono">min(w,h) &gt; 1</span>, then emitted as <span class="mono">[class, cx, cy, w, h]</span>, zero-padded to <span class="mono">(max_labels, 5)</span> — <span class="mono">max_labels=50</span> in <span class="mono">Exp.get_dataset</span>, <span class="mono">120</span> in the MosaicDetection preproc.</li>
+          <li><b>Dataset</b> — <span class="mono">yolox/data/datasets/coco.py :: COCODataset.load_anno_from_ids</span>: COCO <span class="mono">bbox</span> is <span class="mono">[x, y, w, h]</span> (top-left); the code builds <span class="mono">[x1, y1, x2, y2]</span>, stores class at column 4 via <span class="mono">class_ids.index(category_id)</span> (contiguous 0..N−1 remapping), and pre-scales by the resize ratio. <b>Caution:</b> the stale docstring in <span class="mono">COCODataset.__getitem__</span> claiming labels are “[class, xc, yc, w, h], values range from 0 to 1” contradicts the code flow — trust the code, not that docstring.</li>
+          <li><b>Consumer</b> — <span class="mono">yolox/models/yolo_head.py :: YOLOXHead.get_losses</span>: <span class="mono">gt_classes = labels[..., 0]</span>, <span class="mono">gt_bboxes = labels[..., 1:5]</span>, with <span class="mono">num_gt</span> derived from non-zero rows — so zero-padding and contiguity are load-bearing. <span class="mono">get_geometry_constraint</span> uses columns 0–1 as the box <b>centre</b> (SimOTA in-centre prior, <span class="mono">center_radius = 1.5 × stride</span>); <span class="mono">bboxes_iou(..., xyxy=False)</span> treats columns :2 as centre and 2: as size; <span class="mono">get_l1_target</span> computes <span class="mono">gt[:,0]/stride − x_shift</span> and <span class="mono">log(gt[:,2]/stride)</span> — only meaningful for cx and w.</li>
+          <li><b>Loss</b> — total <span class="mono">= 5.0·IoU + BCE(obj) + BCE(cls) + L1</span> (L1 only when <span class="mono">use_l1</span>, see Finding 6).</li>
+          <li><b>Corroboration</b> — <span class="mono">Exp.preprocess</span> (multiscale) scales <span class="mono">targets[..., 1::2]</span> by scale_x and <span class="mono">targets[..., 2::2]</span> by scale_y — columns 1,3 are x-quantities (cx, w); 2,4 are y-quantities (cy, h).</li>
+        </ul>
+      </details>
+      <div class="must"><h4>Must replicate / check</h4><ul>
+        <li>Convert each COCO box with the <b>same r</b> used for the image: <span class="mono">cx=(x1+x2)/2·r, cy=(y1+y2)/2·r, w=(x2−x1)·r, h=(y2−y1)·r</span>; emit <span class="mono">[class, cx, cy, w, h]</span>; zero-pad; keep real rows first.</li>
+        <li>Remap COCO <span class="mono">category_id</span> → contiguous index via sorted category ids, and set the head's <span class="mono">num_classes</span> accordingly. Feeding raw COCO ids (up to 90, non-contiguous) is a further silent-corruption risk — <b>not stated in the mission, must be checked</b>.</li>
+        <li>Worked failure: a box (100,100)–(300,300) fed as xyxy becomes centre (100,100), size 300×300. SimOTA assigns anchors near the corner; IoU/L1 optimise that wrong geometry; the loss falls while every decoded prediction is systematically shifted and grown.</li>
+      </ul></div>
+    </article>
+
+    <article class="finding">
+      <div class="finding-head"><h3><span class="fno">FINDING 3 · PREPROCESSING GEOMETRY</span>Top-left on a 114 canvas — the custom letterbox matches.</h3><span class="pill green">Matches</span></div>
+      <p class="fact">The official train-time transform is <strong>keep-aspect-ratio resize placed top-left on a 114-filled canvas</strong> (not centred), and every geometric augmentation transforms the boxes with the <strong>identical</strong> transform. What must match is the target transform, not just the image transform.</p>
+      <details><summary>Code evidence</summary>
+        <ul>
+          <li><b><span class="mono">preproc</span></b> — <span class="mono">padded_img[:int(h·r), :int(w·r)] = resized_img</span>; top-left anchoring, value 114, <span class="mono">r = min(H/h, W/w)</span>. The demos undo it with <span class="mono">boxes_xyxy /= ratio</span> and no offset subtraction — correct only because the offset is 0.</li>
+          <li><b>Non-mosaic training</b> (<span class="mono">TrainTransform</span>): HSV jitter, horizontal flip via <span class="mono">_mirror</span> (boxes flipped with the image), then <span class="mono">preproc</span>; boxes converted to cxcywh and multiplied by the same r.</li>
+          <li><b>Mosaic / mixup</b> (<span class="mono">mosaicdetection.py</span>; defaults from <span class="mono">yolox_base.py</span>): <span class="mono">mosaic_prob=1.0, mixup_prob=1.0, mosaic_scale=(0.1, 2), mixup_scale=(0.5, 1.5), degrees=10, translate=0.1, shear=2.0, enable_mixup=True</span>. Four images go on a <span class="mono">2·input_h × 2·input_w</span> 114-canvas around a random centre (<span class="mono">xc, yc ~ U(0.5, 1.5)·input</span>); labels are mapped <span class="mono">scale·label + (padw, padh)</span> and clipped; <span class="mono">random_affine</span> warps image and boxes together; mixup transforms its boxes by the same scale / flip / crop offsets.</li>
+          <li><b>Multiscale</b> (<span class="mono">Trainer.after_iter</span>, every 10 iterations): input size re-drawn in <span class="mono">[480, 800]</span> (multiples of 32, <span class="mono">multiscale_range=5</span>); <span class="mono">Exp.preprocess</span> interpolates the image and rescales the targets.</li>
+          <li><b>Final-epochs regime</b> (<span class="mono">Trainer.before_epoch</span>): for the last <span class="mono">no_aug_epochs=15</span> epochs mosaic is closed, <span class="mono">head.use_l1 = True</span>, and <span class="mono">eval_interval</span> is forced to 1.</li>
+        </ul>
+      </details>
+      <div class="must"><h4>What breaks — and what doesn't</h4><ul>
+        <li>Any offset (e.g. centred letterbox in the image but no pad offset in the targets), wrong ratio, or xyxy/cxcywh confusion shifts/scales <b>every</b> regression target coherently. The network faithfully learns the wrong mapping; the decoder + <span class="mono">/ratio</span> un-scaling (which assumes top-left, offset 0) cannot undo it. IoU collapses first for small/thin objects and can reach 0 across the board.</li>
+        <li>Omitting mosaic / mixup / multiscale is <b>not</b> such a break — it only removes augmentation the official recipe relies on for generalisation (the docs advise <i>stronger</i> augmentation for small datasets, <span class="mono">docs/train_custom_data.md</span> §4). But omitting them while also freezing most of the network removes two mechanisms that make a small-data run robust.</li>
+      </ul></div>
+    </article>
+
+    <article class="finding">
+      <div class="finding-head"><h3><span class="fno">FINDING 4 · HEAD-ONLY FINE-TUNING</span>Freezing is supported. The recipe around it isn't official.</h3><span class="pill amber">Supported mechanism, non-official recipe</span></div>
+      <p class="fact">Freezing is an <strong>officially supported mechanism</strong>, but there is <strong>no official “freeze backbone+neck, train head only” recipe</strong>, and the official optimiser is <strong>SGD — not AdamW</strong>. The official example freezes less than the custom loop does.</p>
+      <details><summary>Code evidence</summary>
+        <ul>
+          <li><b><span class="mono">docs/freeze_module.md</span></b> + <span class="mono">yolox/utils/model_utils.py :: freeze_module</span>: sets <span class="mono">requires_grad = False</span> <b>and</b> calls <span class="mono">.eval()</span> on every frozen submodule. The documented example freezes <span class="mono">model.backbone.backbone</span> — only the CSPDarknet inside <span class="mono">YOLOPAFPN</span>, explicitly “FPN not included.” Freezing <span class="mono">model.backbone</span> (the whole <span class="mono">YOLOPAFPN</span> = backbone + neck) is mentioned as the way to freeze the FPN as well. Head-only training is therefore a supported <i>extension</i>, not the documented default.</li>
+          <li><b>Official full-training recipe</b> (<span class="mono">yolox/exp/yolox_base.py</span>, inherited unchanged by <span class="mono">exps/default/yolox_m.py</span>, which sets only <span class="mono">depth=0.67, width=0.75</span>): <span class="mono">basic_lr_per_img = 0.01/64</span> (≈1.56e-4/img; total LR = that × batch size — 0.01 @ batch 64, 0.0025 @ batch 16); <span class="mono">SGD(momentum=0.9, nesterov=True)</span> with param groups — BN weights no decay, other weights <span class="mono">weight_decay=5e-4</span>, biases no decay; scheduler <span class="mono">yoloxwarmcos</span>: <span class="mono">warmup_epochs=5</span> from <span class="mono">warmup_lr=0</span>, cosine decay to <span class="mono">min_lr_ratio=0.05</span>; <span class="mono">max_epoch=300</span>; EMA on.</li>
+          <li><b>Docs</b> (<span class="mono">docs/train_custom_data.md</span>): “Except special cases, we always recommend to use our COCO pretrained weights”; “first train with all default training settings”; if overfitting, <i>decrease</i> <span class="mono">basic_lr</span> / <span class="mono">min_lr_ratio</span>.</li>
+          <li><b>Fine-tune weight loading</b> (<span class="mono">Trainer.resume_train</span>): <span class="mono">load_ckpt</span> deliberately loads <b>non-strictly</b>, skipping missing or shape-mismatched tensors with a warning — what makes loading an 80-class pretrained head into a different-<span class="mono">num_classes</span> model survivable.</li>
+        </ul>
+      </details>
+      <div class="must"><h4>Assessment of the custom recipe</h4><ul>
+        <li>Head-only on a small dataset is <b>sane in principle</b> and cannot by itself explain zero IoU on training images if Findings 1–2 were correct — a correctly-fed pretrained YOLOX-M head starts near a working solution for COCO-like classes.</li>
+        <li><b>Trap (i):</b> if the loop only set <span class="mono">requires_grad=False</span> but calls <span class="mono">model.train()</span> each epoch, the frozen BatchNorms return to train mode and their running statistics drift on the (already mis-scaled) inputs — <span class="mono">freeze_module</span>'s <span class="mono">.eval()</span> is undone by a global <span class="mono">model.train()</span>.</li>
+        <li><b>Trap (ii):</b> an optimiser built over <span class="mono">model.parameters()</span> before freezing, or over all parameters regardless — build it over head parameters only.</li>
+        <li><b>AdamW 1e-3:</b> no official YOLOX recipe uses Adam/AdamW at any rate. In absolute terms 1e-3 is <i>below</i> the official total SGD LR for batch ≥ 8 (0.00125–0.01), so the number alone is not absurd; but AdamW's per-parameter normalised step (~lr per step, independent of gradient scale), applied with <b>no warmup</b>, no cosine floor, and typically a single global weight-decay, can move a pretrained head a long way in a few hundred steps — plausibly erasing much of the pretrained cls/reg calibration. <b>Verdict: plausible aggravator, not a proven or sufficient sole cause.</b> With Findings 1–2 fixed, re-test at SGD per the official recipe, or AdamW at ≤1e-4–3e-4 with warmup, before blaming the rate.</li>
+        <li><b>Hedge, carried from the report:</b> no primary source was found prescribing a specific head-only fine-tune LR — treat any specific number from secondary blogs as anecdote, not contract.</li>
+      </ul></div>
+    </article>
+
+    <article class="finding">
+      <div class="finding-head"><h3><span class="fno">FINDING 5 · EXPORT FIDELITY</span>Exactly one side may decode. Pair them wrong and boxes are garbage.</h3><span class="pill amber">Must audit</span></div>
+      <p class="fact">Use <strong><span class="mono">tools/export_onnx.py</span></strong>; the export-time <strong><span class="mono">head.decode_in_inference</span></strong> flag and the inference-time post-processing must be paired — <strong>exactly one of them may decode</strong>. The official ONNXRuntime demo assumes a <strong>non-decoded</strong> export.</p>
+      <div class="codeblock">decode_in_inference = True  in the graph   XOR   demo_postprocess outside it
+Export with --decode_in_inference  +  run the ONNXRuntime demo  →  double-decode → localisation destroyed
+Raw export  +  pipeline that skips demo_postprocess              →  boxes left in grid space</div>
+      <details><summary>Code evidence</summary>
+        <ul>
+          <li><b>Export flow</b> (<span class="mono">tools/export_onnx.py</span>): <span class="mono">exp.get_model()</span> → <span class="mono">model.eval()</span> → unwrap <span class="mono">ckpt["model"]</span> if present → <span class="mono">model.load_state_dict(ckpt)</span> with PyTorch's default <b><span class="mono">strict=True</span></b> (contrast Finding 4's non-strict fine-tune loader — at export, a <span class="mono">num_classes</span> mismatch or missing key raises instead of silently skipping) → swap in the export-compatible <span class="mono">SiLU</span> → <span class="mono">model.head.decode_in_inference = args.decode_in_inference</span> → export with dummy input at <span class="mono">exp.test_size</span>, <span class="mono">input_names=["images"]</span>, <span class="mono">output_names=["output"]</span>, <b>opset default 11</b> (docs: use opset 10 if converting further to OpenVINO) → <span class="mono">onnxsim.simplify</span> with an assert that the simplified model validates.</li>
+          <li><b>Flag semantics</b> (<span class="mono">yolo_head.py</span>): the head's <span class="mono">__init__</span> sets <span class="mono">decode_in_inference=True</span>, but the export script <b>overwrites it with the CLI flag, whose default is False</b>. With True, eval forward returns decoded cxcywh in input pixels — <span class="mono">[batch, 8400, 5+num_classes]</span>. With False it returns the raw concatenated head output and decoding is the caller's job.</li>
+          <li><b>The demo's assumption</b>: <span class="mono">demo/ONNXRuntime/onnx_inference.py</span> unconditionally applies <span class="mono">demo_postprocess</span> (grid/stride decode), then cxcywh→xyxy, <span class="mono">/ratio</span>, <span class="mono">multiclass_nms(nms_thr=0.45, score_thr=0.1)</span>. It is written for an export <b>without</b> <span class="mono">--decode_in_inference</span>. (The OpenCV DNN tutorial style is the opposite pairing: it prescribes <span class="mono">--decode_in_inference</span> for a self-decoding export.)</li>
+          <li>Either mismatch is a <b>standalone cause</b> of “zero correct detections” and must be audited in the custom scoring path.</li>
+        </ul>
+      </details>
+      <div class="must"><h4>Parity protocol — verify before scoring</h4><ul>
+        <li><b>1.</b> Load the <i>same</i> checkpoint into the <i>same</i> exp model in PyTorch, <span class="mono">model.eval()</span>, set <span class="mono">head.decode_in_inference</span> exactly as at export; run one fixed image through official <span class="mono">preproc</span> (0..255, top-left 114) in both PyTorch and ONNXRuntime.</li>
+        <li><b>2.</b> Compare raw output tensors: same shape <span class="mono">[1, 8400, 5+num_classes]</span>, max-abs / mean-abs difference at FP32-CPU tolerance (expect ≲1e-4–1e-3; anything larger means a loading, SiLU-swap, opset or simplification problem, not a training problem).</li>
+        <li><b>3.</b> Compare post-processed detections at the same conf/NMS thresholds — identical box sets within tolerance — and confirm the baseline: the <b>original pretrained</b> YOLOX-M checkpoint, exported identically, must score its known COCO-level detections on the same harness before the fine-tuned checkpoint is judged.</li>
+        <li><b>4.</b> Check what was saved: the official Trainer saves the <b>EMA</b> model's <span class="mono">state_dict()</span> under <span class="mono">"model"</span>. A custom loop that saves raw (non-EMA) weights, or a bare <span class="mono">state_dict</span> vs a <span class="mono">{"model": ...}</span> dict, changes what the exporter's strict load will accept — verify the export log shows a clean strict load with no missing/unexpected keys.</li>
+      </ul></div>
+    </article>
+
+    <article class="finding">
+      <div class="finding-head"><h3><span class="fno">FINDING 6 · IN-TRAINING VALIDATION</span>The official Trainer never trusts the loss. This run had no other signal.</h3><span class="pill red">Missing safety net</span></div>
+      <p class="fact">The official Trainer <strong>periodically runs full COCO evaluation of the EMA model</strong> on the validation split and checkpoints on AP. A non-learning run is <strong>visible at the first such evaluation</strong>.</p>
+      <details><summary>Code evidence</summary>
+        <ul>
+          <li><b><span class="mono">yolox/core/trainer.py</span></b>: <span class="mono">before_train</span> builds the evaluator and, if <span class="mono">exp.ema</span>, <span class="mono">ModelEMA(model, 0.9998)</span> (updated every iteration). <span class="mono">after_epoch</span>: if <span class="mono">(epoch+1) % eval_interval == 0</span>, evaluate and save. Evaluation runs the <b>EMA</b> model (not the raw model), logs <span class="mono">val/COCOAP50</span> and <span class="mono">val/COCOAP50_95</span>; <span class="mono">best_ckpt</span> tracks <b>AP50-95</b>. Defaults: <span class="mono">eval_interval=10</span>, forced to 1 during the last <span class="mono">no_aug_epochs</span>.</li>
+          <li><b>Evaluator</b>: <span class="mono">COCOEvaluator</span> over <span class="mono">COCODataset(val, preproc=ValTransform(legacy=False))</span> at <span class="mono">img_size = test_size (640, 640)</span>, <span class="mono">confthre = test_conf = 0.01</span>, <span class="mono">nmsthre = 0.65</span>. It runs the model in eval mode, post-processes (cxcywh→xyxy, score = obj×cls, batched NMS), rescales boxes by the letterbox ratio, and returns <span class="mono">(AP50-95, AP50, summary)</span> via pycocotools.</li>
+        </ul>
+      </details>
+      <div class="must"><h4>What was missing</h4><ul>
+        <li>No in-training detection metric was mentioned for the custom run — loss only. That is the missing safety net that would have caught this in epoch 1. The four-step gate is laid out in §06 below.</li>
+      </ul></div>
+    </article>
+  </section>
+
+  <!-- FIX -->
+  <section id="fix">
+    <div class="sec-head"><span class="sec-num">05</span><h2 class="sec-title">The fix: the corrected contract</h2></div>
+    <p class="sec-sub">Everything a repaired loop must replicate, gathered from the six findings. Nothing here goes beyond the report.</p>
+    <ul class="fixlist">
+      <li><b>Targets in centre-and-size form</b><span class="mono">[class, cx, cy, w, h]</span> in resized-input pixels, converted with the same r as the image; zero-padded, real rows first.</li>
+      <li><b>Raw 0..255 inputs</b>Float32, no /255, no mean/std — in training and inference alike, so the frozen pretrained backbone sees the distribution it was built for.</li>
+      <li><b>Letterbox as-is</b>Keep-ratio resize, top-left on a 114 canvas — already correct; keep the target transform identical to the image transform.</li>
+      <li><b>Contiguous class ids</b>Remap COCO <span class="mono">category_id</span> → 0..N−1 via sorted ids; set the head's <span class="mono">num_classes</span> to match.</li>
+      <li><b>Frozen means frozen</b>Use <span class="mono">freeze_module</span> semantics — <span class="mono">requires_grad=False</span> <i>and</i> <span class="mono">.eval()</span> — and don't let a global <span class="mono">model.train()</span> revive frozen BatchNorms. Build the optimiser over head parameters only.</li>
+      <li><b>Recipe: official first</b>SGD per the official recipe, or AdamW at ≤1e-4–3e-4 with warmup — the report's re-test guidance once Findings 1–2 are fixed. 1e-3 AdamW is a plausible aggravator, not a proven sole cause.</li>
+      <li><b>Export pairing, exactly once</b><span class="mono">decode_in_inference</span> in the graph <i>xor</i> <span class="mono">demo_postprocess</span> outside it; strict load at export; opset 11 default.</li>
+      <li><b>Parity before scoring</b>PyTorch vs ONNX raw outputs within ≲1e-4–1e-3, identical post-processed box sets, and the pretrained checkpoint proven on the same harness first.</li>
+    </ul>
+  </section>
+
+  <!-- CATCH IT -->
+  <section id="catch">
+    <div class="sec-head"><span class="sec-num">06</span><h2 class="sec-title">Catch it in epoch 1</h2></div>
+    <p class="sec-sub">The minimal validation the report prescribes — the checks whose absence let a broken run finish.</p>
+    <div class="steps">
+      <div class="step"><div class="step-n">1</div><div><h3>Baseline gate — before step 1</h3><p>Run the evaluator / ONNX harness on the <i>untouched pretrained</i> checkpoint on a few training images. If it doesn't detect, the harness (scale, targets, decode pairing) is broken — fix it before training. This single check would have flagged Findings 1 and 5 immediately.</p></div></div>
+      <div class="step"><div class="step-n">2</div><div><h3>Evaluate every epoch</h3><p>Set <span class="mono">eval_interval = 1</span> (or evaluate a fixed train subset every few hundred iterations) with the real <span class="mono">COCOEvaluator</span> at <span class="mono">test_conf=0.01</span>. After epoch 1 a healthy head-only fine-tune shows AP50 clearly &gt; 0 on training-distribution data; <b>AP50 = 0 with falling loss is the exact signature of a contract bug, not of “needs more epochs.”</b></p></div></div>
+      <div class="step"><div class="step-n">3</div><div><h3>Watch the loss decomposition</h3><p><span class="mono">YOLOX.forward</span> returns <span class="mono">iou_loss, conf_loss, cls_loss, l1_loss, num_fg</span> (<span class="mono">num_fg</span> = foreground anchors per GT). Log them — the official Trainer logs all of them every <span class="mono">print_interval=10</span> iterations. <span class="mono">num_fg ≈ 0</span> or a stagnant <span class="mono">iou_loss</span> while conf/cls fall means SimOTA assignment / target geometry is wrong.</p></div></div>
+      <div class="step"><div class="step-n">4</div><div><h3>Visualise one batch</h3><p>Overlay the (converted-back) targets on the letterboxed input, or use <span class="mono">YOLOX.visualize(x, targets)</span> → <span class="mono">head.visualize_assign_result</span>, which draws <span class="mono">cxcywh2xyxy(gt_bboxes)</span>. With xyxy targets fed as cxcywh, the drawn boxes are visibly wrong in one glance — the cheapest possible check of Finding 2.</p></div></div>
+    </div>
+  </section>
+
+  <!-- OPEN QUESTIONS -->
+  <section id="open">
+    <div class="sec-head"><span class="sec-num">07</span><h2 class="sec-title">Open questions — plainly marked</h2></div>
+    <p class="sec-sub">The report could not verify the following. Each is flagged as a must-check, not asserted as a deviation.</p>
+    <div class="openq">
+      <h3>Not stated in the mission — unverified</h3>
+      <ul>
+        <li>The <b>pad value</b> used by the custom letterbox (official: 114).</li>
+        <li>The <b>channel order</b> fed by the custom loop (official <span class="mono">cv2</span> BGR, non-legacy).</li>
+        <li>How <b>class ids were mapped</b> (official: contiguous remap, Finding 2).</li>
+        <li>The <span class="mono"><b>num_classes</b></span> the head was built with.</li>
+        <li>Whether <b>padding rows are exactly 0</b> and real rows are contiguous.</li>
+        <li>Whether <b>BN in frozen modules</b> was kept in eval mode.</li>
+        <li>Which <span class="mono"><b>decode_in_inference</b></span> setting / post-processing the “standard ONNX inference path” used.</li>
+      </ul>
+      <h3 style="margin-top:18px">Hedges carried with the findings</h3>
+      <ul>
+        <li><b>No official or strong secondary source prescribes a specific learning rate</b> for head-only YOLOX fine-tuning; Finding 4's assessment of AdamW 1e-3 is reasoning from the official SGD recipe, not a cited prescription.</li>
+        <li>All code was read from <span class="mono">main</span> on 2026-12-29. Line-level behaviour of a specific older tag (e.g. 0.3.0) may differ in details not material here — e.g. the SimOTA centre radius was 2.5 in some versions vs 1.5 in current <span class="mono">main</span>.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- SOURCES -->
+  <section id="sources">
+    <div class="sec-head"><span class="sec-num">08</span><h2 class="sec-title">Sources</h2></div>
+    <p class="sec-sub">All read 2026-12-29. “Index” = fetched page text; “verified live” = read in the research browser. Primary source throughout: the official YOLOX repo.</p>
+    <ul class="sources">
+      <li><span class="path">Official repo root — verified live (YOLOX-M: 640, 46.9 mAPval, 25.3M params)</span><a href="https://github.com/Megvii-BaseDetection/YOLOX">github.com/Megvii-BaseDetection/YOLOX</a></li>
+      <li><span class="path">yolox/data/data_augment.py — preproc, TrainTransform, ValTransform</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/yolox/data/data_augment.py">raw.githubusercontent.com/…/yolox/data/data_augment.py</a></li>
+      <li><span class="path">yolox/models/yolo_head.py — get_losses, assignments, decode</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/yolox/models/yolo_head.py">raw.githubusercontent.com/…/yolox/models/yolo_head.py</a></li>
+      <li><span class="path">yolox/models/yolox.py — YOLOX.forward train/eval contract</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/yolox/models/yolox.py">raw.githubusercontent.com/…/yolox/models/yolox.py</a></li>
+      <li><span class="path">yolox/utils/boxes.py — bboxes_iou, postprocess, conversions</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/yolox/utils/boxes.py">raw.githubusercontent.com/…/yolox/utils/boxes.py</a></li>
+      <li><span class="path">yolox/data/datasets/coco.py — COCO conversion, class remap</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/yolox/data/datasets/coco.py">raw.githubusercontent.com/…/yolox/data/datasets/coco.py</a></li>
+      <li><span class="path">yolox/data/datasets/mosaicdetection.py — mosaic/mixup label transforms</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/yolox/data/datasets/mosaicdetection.py">raw.githubusercontent.com/…/mosaicdetection.py</a></li>
+      <li><span class="path">yolox/exp/yolox_base.py — training defaults, optimiser, evaluator</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/yolox/exp/yolox_base.py">raw.githubusercontent.com/…/yolox/exp/yolox_base.py</a></li>
+      <li><span class="path">exps/default/yolox_m.py — YOLOX-M: depth 0.67, width 0.75 only</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/exps/default/yolox_m.py">raw.githubusercontent.com/…/exps/default/yolox_m.py</a></li>
+      <li><span class="path">yolox/core/trainer.py — EMA 0.9998, eval loop, fine-tune loading</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/yolox/core/trainer.py">raw.githubusercontent.com/…/yolox/core/trainer.py</a></li>
+      <li><span class="path">yolox/utils/checkpoint.py — non-strict load_ckpt</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/yolox/utils/checkpoint.py">raw.githubusercontent.com/…/yolox/utils/checkpoint.py</a></li>
+      <li><span class="path">yolox/utils/model_utils.py — freeze_module</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/yolox/utils/model_utils.py">raw.githubusercontent.com/…/yolox/utils/model_utils.py</a></li>
+      <li><span class="path">yolox/evaluators/coco_evaluator.py — AP50 / AP50-95 evaluation</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/yolox/evaluators/coco_evaluator.py">raw.githubusercontent.com/…/coco_evaluator.py</a></li>
+      <li><span class="path">tools/export_onnx.py — strict load, SiLU swap, opset 11, decode flag (also verified live)</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/tools/export_onnx.py">raw.githubusercontent.com/…/tools/export_onnx.py</a></li>
+      <li><span class="path">demo/ONNXRuntime/onnx_inference.py — preproc + demo_postprocess pairing</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/demo/ONNXRuntime/onnx_inference.py">raw.githubusercontent.com/…/demo/ONNXRuntime/onnx_inference.py</a></li>
+      <li><span class="path">demo/OpenVINO/python/openvino_inference.py — same preproc</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/demo/OpenVINO/python/openvino_inference.py">raw.githubusercontent.com/…/demo/OpenVINO/…/openvino_inference.py</a></li>
+      <li><span class="path">docs/freeze_module.md — freeze-backbone example</span><a href="https://github.com/Megvii-BaseDetection/YOLOX/blob/main/docs/freeze_module.md">github.com/…/docs/freeze_module.md</a></li>
+      <li><span class="path">docs/train_custom_data.md — pretrained-init and default-settings recommendations</span><a href="https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/docs/train_custom_data.md">raw.githubusercontent.com/…/docs/train_custom_data.md</a></li>
+      <li><span class="path">Secondary: YOLOX ONNXRuntime docs — opset 11 default, 10 for OpenVINO</span><a href="https://yolox.readthedocs.io/en/latest/demo/onnx_readme.html">yolox.readthedocs.io/en/latest/demo/onnx_readme.html</a></li>
+      <li><span class="path">Secondary: OpenCV DNN YOLO tutorial — --decode_in_inference self-decoding export style</span><a href="https://docs.opencv.org/5.x/tutorials/dnn/dnn_yolo/dnn_yolo.html">docs.opencv.org/…/dnn_yolo.html</a></li>
+    </ul>
+  </section>
+
+  <footer>
+    RES-0038 · YOLOX Official Training Contract Audit — visual edition. Built solely from the banked research report (official YOLOX repo, <span class="mono">main</span>, read 2026-12-29). Values, hedges, and open questions are carried as the report states them; nothing has been added beyond its contents.
+  </footer>
+</div>
+
+<script>
+(function(){
+  var ids=['x1','y1','x2','y2','ratio'];
+  function num(id){var v=parseFloat(document.getElementById(id).value);return isFinite(v)?v:0;}
+  function fmt(n){return Math.round(n*10)/10;}
+  function update(){
+    var x1=num('x1'),y1=num('y1'),x2=num('x2'),y2=num('y2'),r=num('ratio')||1;
+    if(x2<=x1||y2<=y1){return;}
+    var wx1=x1*r, wy1=y1*r, wx2=x2*r, wy2=y2*r;
+    var cx=(x1+x2)/2*r, cy=(y1+y2)/2*r, w=(x2-x1)*r, h=(y2-y1)*r;
+    document.getElementById('encWrong').textContent='[class, '+fmt(wx1)+', '+fmt(wy1)+', '+fmt(wx2)+', '+fmt(wy2)+'] → read as centre ('+fmt(wx1)+', '+fmt(wy1)+'), size '+fmt(wx2)+' × '+fmt(wy2);
+    document.getElementById('encRight').textContent='[class, '+fmt(cx)+', '+fmt(cy)+', '+fmt(w)+', '+fmt(h)+'] → centre ('+fmt(cx)+', '+fmt(cy)+'), size '+fmt(w)+' × '+fmt(h);
+    // Draw on a 640-wide logical canvas scaled into the 640x360 viewBox (y compressed for display).
+    var sx=1, sy=360/640;
+    function setRect(id,X,Y,W,H){var el=document.getElementById(id);el.setAttribute('x',X*sx);el.setAttribute('y',Y*sy);el.setAttribute('width',W*sx);el.setAttribute('height',H*sy);}
+    setRect('svgTrue',wx1,wy1,wx2-wx1,wy2-wy1);
+    // Wrong belief: centre=(wx1,wy1), size=(wx2,wy2) -> box spans centre-size/2 .. centre+size/2
+    setRect('svgWrong',wx1-wx2/2,wy1-wy2/2,wx2,wy2);
+    var tc=document.getElementById('svgTrueC');tc.setAttribute('cx',cx*sx);tc.setAttribute('cy',cy*sy);
+    var wc=document.getElementById('svgWrongC');wc.setAttribute('cx',wx1*sx);wc.setAttribute('cy',wy1*sy);
+    document.getElementById('svgCap').textContent='Shown in resized pixels at r = '+r+' (vertical compressed for display)';
+  }
+  ids.forEach(function(id){document.getElementById(id).addEventListener('input',update);});
+  update();
+})();
+</script>
+</body>
+</html>
