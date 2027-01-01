@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Live Calls &amp; Real-Time Comms: RES-0042</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#eef1f4; --bg2:#e3e8ec; --panel:#ffffff; --panel2:#f6f8fa;
+    --ink:#131a21; --ink2:#45525e; --ink3:#71808c;
+    --line:#d3dbe1; --line2:#bcc8d1;
+    --signal:#0a7d4f; --signal-ink:#ffffff; --signal-soft:#e2f2e9;
+    --amber:#9a5b00; --amber-soft:#fbf0da; --amber-line:#e3c07a;
+    --red:#b3372c; --red-soft:#fbe9e6;
+    --blue:#1f5fa8; --blue-soft:#e4edf8;
+    --violet:#5b4bc4; --violet-soft:#ece9fa;
+    --phone-bg:#10161d; --phone-panel:#1a232e; --phone-line:#2c3947;
+    --phone-ink:#eef3f7; --phone-ink2:#9fb0bf;
+    --bubble-in:#232f3c; --bubble-out:#0a7d4f;
+    --shadow:0 10px 30px rgba(19,26,33,.10);
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0b0f13; --bg2:#0e141a; --panel:#131a21; --panel2:#171f28;
+      --ink:#e9eff4; --ink2:#a9b8c4; --ink3:#75858f;
+      --line:#26313c; --line2:#33424f;
+      --signal:#2fbf7f; --signal-ink:#06130c; --signal-soft:#123527;
+      --amber:#e0a83e; --amber-soft:#3a2c10; --amber-line:#6b551f;
+      --red:#e06a5e; --red-soft:#3c1d19;
+      --blue:#6ea8e8; --blue-soft:#16283d;
+      --violet:#a294f0; --violet-soft:#241d45;
+      --phone-bg:#0a0e12; --phone-panel:#151d26; --phone-line:#28343f;
+      --bubble-in:#1d2833;
+      --shadow:0 10px 30px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} *{animation-duration:.001s !important; transition-duration:.001s !important} }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"IBM Plex Sans",system-ui,-apple-system,sans-serif;
+    font-size:16px; line-height:1.55;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  button,[role="button"],select,summary{ min-height:2.25rem; }
+  a{color:var(--blue); text-underline-offset:2px}
+  a:hover{text-decoration-thickness:2px}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  .wrap{max-width:1180px; margin:0 auto; padding:0 20px}
+
+  /* ---------- Hero ---------- */
+  .hero{background:var(--bg2); border-bottom:1px solid var(--line); padding:44px 0 34px}
+  .resline{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:16px}
+  .reschip{font-family:"IBM Plex Mono",monospace; font-size:12.5px; font-weight:600; letter-spacing:.06em;
+    border:1px solid var(--line2); border-radius:999px; padding:5px 12px; color:var(--ink2); background:var(--panel)}
+  .reschip.hot{background:var(--signal); border-color:var(--signal); color:var(--signal-ink)}
+  h1{font-family:"IBM Plex Serif",serif; font-weight:600; font-size:clamp(30px,5.4vw,52px); line-height:1.08; margin:0 0 14px; letter-spacing:-.01em}
+  h1 .thin{display:block; font-size:.52em; font-weight:500; font-style:italic; color:var(--ink2); margin-top:10px; line-height:1.3}
+  .lede{max-width:760px; font-size:17.5px; color:var(--ink2); margin:0 0 26px}
+  .lede strong{color:var(--ink)}
+  .statstrip{display:grid; grid-template-columns:repeat(4,1fr); gap:12px}
+  .stat{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:16px 16px 13px}
+  .stat .num{font-family:"IBM Plex Mono",monospace; font-size:clamp(22px,3.4vw,32px); font-weight:600; line-height:1; color:var(--ink)}
+  .stat .num em{font-style:normal; color:var(--signal)}
+  .stat .lbl{font-size:13px; color:var(--ink2); margin-top:8px; line-height:1.4}
+  .stat .src{font-size:11.5px; color:var(--ink3); margin-top:6px; font-family:"IBM Plex Mono",monospace}
+  .legend{display:flex; flex-wrap:wrap; gap:10px 22px; margin-top:22px; font-size:13.5px; color:var(--ink2)}
+  .legend b{color:var(--ink)}
+
+  /* ---------- Nav ---------- */
+  .toc{position:sticky; top:0; z-index:40; background:var(--bg); border-bottom:1px solid var(--line)}
+  .toc .wrap{display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; padding-top:8px; padding-bottom:8px}
+  .toc .wrap::-webkit-scrollbar{display:none}
+  .toc a{flex:0 0 auto; display:inline-flex; align-items:center; min-height:36px; padding:6px 13px; border-radius:999px;
+    color:var(--ink2); text-decoration:none; font-size:13.5px; font-weight:500; border:1px solid transparent}
+  .toc a:hover{border-color:var(--line2); color:var(--ink)}
+  .toc a .n{font-family:"IBM Plex Mono",monospace; font-size:11px; margin-right:7px; color:var(--signal); font-weight:600}
+
+  /* ---------- Sections ---------- */
+  section{padding:52px 0 8px}
+  .kicker{font-family:"IBM Plex Mono",monospace; font-size:12.5px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--signal); margin:0 0 10px}
+  h2{font-family:"IBM Plex Serif",serif; font-size:clamp(25px,3.6vw,36px); font-weight:600; line-height:1.15; margin:0 0 12px}
+  h3{font-size:19px; font-weight:600; margin:30px 0 10px; line-height:1.3}
+  h4{font-size:15.5px; font-weight:600; margin:0 0 6px}
+  .secintro{max-width:780px; color:var(--ink2); font-size:16.5px; margin:0 0 26px}
+  p{margin:0 0 12px}
+  ul{margin:0 0 12px; padding-left:20px}
+  li{margin-bottom:7px}
+  li::marker{color:var(--ink3)}
+  .src{font-size:12.5px; color:var(--ink3)}
+  .src a{color:var(--ink3)}
+  .tag{display:inline-block; font-family:"IBM Plex Mono",monospace; font-size:10.5px; font-weight:600; letter-spacing:.05em;
+    border-radius:5px; padding:2px 7px; vertical-align:2px; margin-left:6px; white-space:nowrap}
+  .tag.inf{background:var(--amber-soft); color:var(--amber); border:1px solid var(--amber-line)}
+  .tag.weak{background:var(--red-soft); color:var(--red); border:1px solid var(--red)}
+  .tag.ok{background:var(--signal-soft); color:var(--signal); border:1px solid var(--signal)}
+
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:14px}
+  .grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:14px}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:20px}
+  .card p:last-child,.card ul:last-child{margin-bottom:0}
+  .card .game{font-family:"IBM Plex Mono",monospace; font-size:11.5px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--signal); margin-bottom:8px}
+  .card h4{font-size:17px; margin-bottom:8px}
+  .card li{font-size:14.5px}
+
+  .callout{border:1px solid var(--amber-line); background:var(--amber-soft); border-radius:var(--radius); padding:18px 20px; margin:18px 0}
+  .callout.blue{border-color:var(--line2); background:var(--blue-soft)}
+  .callout.green{border-color:var(--signal); background:var(--signal-soft)}
+  .callout p:last-child{margin-bottom:0}
+  .callout .ct{font-family:"IBM Plex Mono",monospace; font-size:11.5px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; margin-bottom:8px; color:var(--amber)}
+  .callout.blue .ct{color:var(--blue)} .callout.green .ct{color:var(--signal)}
+
+  /* ---------- Findings ---------- */
+  .findings{display:grid; gap:12px; counter-reset:f}
+  .finding{display:grid; grid-template-columns:64px 1fr; gap:16px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:20px 22px}
+  .finding .fn{font-family:"IBM Plex Mono",monospace; font-size:26px; font-weight:600; color:var(--signal); line-height:1; padding-top:2px}
+  .finding h4{font-size:17.5px}
+  .finding p{color:var(--ink2); font-size:15px; margin:0}
+
+  /* ---------- Charts ---------- */
+  .chartcard{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:22px}
+  .chartcard h4{font-size:16.5px}
+  .chartcard .sub{font-size:13.5px; color:var(--ink2); margin-bottom:16px}
+  .bar-row{display:grid; grid-template-columns:170px 1fr 74px; gap:12px; align-items:center; margin-bottom:11px}
+  .bar-row .bl{font-size:13.5px; color:var(--ink2); text-align:right; line-height:1.3}
+  .bar-track{height:22px; background:var(--panel2); border:1px solid var(--line); border-radius:6px; overflow:hidden}
+  .bar-fill{height:100%; border-radius:5px 0 0 5px; background:var(--signal)}
+  .bar-fill.b2{background:var(--blue)} .bar-fill.b3{background:var(--violet)} .bar-fill.b4{background:var(--amber)}
+  .bar-row .bv{font-family:"IBM Plex Mono",monospace; font-size:13.5px; font-weight:600}
+  .chartnote{font-size:12.5px; color:var(--ink3); margin-top:12px}
+
+  /* ---------- Tables (stack on mobile) ---------- */
+  .dtable{border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; background:var(--panel)}
+  .drow{display:grid; grid-template-columns:1.1fr 1.6fr 1fr; border-bottom:1px solid var(--line)}
+  .drow:last-child{border-bottom:none}
+  .drow.head{background:var(--panel2); font-family:"IBM Plex Mono",monospace; font-size:11.5px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--ink2)}
+  .drow>div{padding:13px 16px; font-size:14.5px}
+  .drow>div:first-child{font-weight:600}
+  .drow .mono{font-size:14px}
+
+  /* ---------- Phone demos ---------- */
+  .demo{display:grid; grid-template-columns:340px 1fr; gap:22px; align-items:start}
+  .phone{background:var(--phone-bg); border:1px solid var(--phone-line); border-radius:34px; padding:14px; box-shadow:var(--shadow); color:var(--phone-ink)}
+  .phone .notch{width:110px; height:20px; background:#000; border-radius:0 0 12px 12px; margin:-14px auto 10px; opacity:.55}
+  .screen{background:var(--phone-panel); border:1px solid var(--phone-line); border-radius:22px; min-height:430px; padding:18px 16px; display:flex; flex-direction:column}
+  .screen .statusbar{display:flex; justify-content:space-between; font-family:"IBM Plex Mono",monospace; font-size:11px; color:var(--phone-ink2); margin-bottom:14px}
+  .avatar{width:64px; height:64px; border-radius:50%; background:var(--signal); color:#fff; display:flex; align-items:center; justify-content:center;
+    font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:20px; margin:8px auto 10px}
+  .callname{text-align:center; font-size:19px; font-weight:600}
+  .callstate{text-align:center; color:var(--phone-ink2); font-size:13.5px; min-height:22px; margin-top:4px; font-family:"IBM Plex Mono",monospace}
+  .wave{display:flex; gap:3px; align-items:flex-end; justify-content:center; height:38px; margin:16px 0 4px}
+  .wave span{width:4px; border-radius:2px; background:var(--signal); height:6px; transition:height .18s}
+  .wave.live span{animation:wv 0.9s ease-in-out infinite alternate}
+  .wave span:nth-child(2n){animation-delay:.12s}.wave span:nth-child(3n){animation-delay:.24s}.wave span:nth-child(4n){animation-delay:.36s}.wave span:nth-child(5n){animation-delay:.48s}
+  @keyframes wv{from{height:5px}to{height:34px}}
+  .callgrid{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:auto}
+  .callgrid button{background:var(--bubble-in); color:var(--phone-ink); border:1px solid var(--phone-line); border-radius:14px; padding:10px 4px; font-size:12px; cursor:pointer; font-family:inherit}
+  .callgrid button:disabled{opacity:.35; cursor:default}
+  .callgrid button.end{background:#c03a2e; border-color:#c03a2e; color:#fff}
+  .callgrid button.go{background:var(--signal); border-color:var(--signal); color:#fff}
+  .demo-side h4{margin-top:0}
+  .demobtns{display:flex; flex-wrap:wrap; gap:8px; margin:14px 0}
+  .btn{appearance:none; border:1px solid var(--line2); background:var(--panel); color:var(--ink); border-radius:10px;
+    padding:9px 16px; font-size:14px; font-weight:500; cursor:pointer; font-family:inherit; min-height:40px}
+  .btn:hover{border-color:var(--ink3)}
+  .btn.primary{background:var(--signal); border-color:var(--signal); color:var(--signal-ink)}
+  .btn:disabled{opacity:.4; cursor:default}
+  .log{background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:14px 16px; font-family:"IBM Plex Mono",monospace; font-size:12.5px; line-height:1.75; min-height:120px; white-space:pre-wrap; word-break:break-word}
+  .log .dim{color:var(--ink3)}
+  .states{display:flex; flex-wrap:wrap; gap:6px; margin:12px 0}
+  .st{font-family:"IBM Plex Mono",monospace; font-size:11.5px; padding:5px 10px; border-radius:999px; border:1px solid var(--line2); color:var(--ink3)}
+  .st.on{background:var(--signal); border-color:var(--signal); color:var(--signal-ink); font-weight:600}
+
+  /* SMS lab */
+  .thread{flex:1; display:flex; flex-direction:column; gap:8px; overflow:hidden}
+  .thead{display:flex; align-items:center; gap:10px; padding-bottom:10px; border-bottom:1px solid var(--phone-line); margin-bottom:6px}
+  .thead .av{width:34px; height:34px; border-radius:50%; background:var(--violet); color:#fff; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600; font-family:"IBM Plex Mono",monospace}
+  .thead .nm{font-weight:600; font-size:14.5px; line-height:1.2}
+  .thead .pres{font-size:12px; color:var(--phone-ink2)}
+  .pres .dot{display:inline-block; width:8px; height:8px; border-radius:50%; background:#2fbf7f; margin-right:5px; vertical-align:0}
+  .pres.busy .dot{background:#e0a83e}.pres.off .dot{background:#e05e4e}
+  .bub{max-width:82%; padding:9px 12px; border-radius:16px; font-size:13.5px; line-height:1.45; animation:pop .25s ease}
+  @keyframes pop{from{opacity:0; transform:translateY(4px)}to{opacity:1; transform:none}}
+  .bub.out{align-self:flex-end; background:var(--bubble-out); color:#fff; border-bottom-right-radius:5px}
+  .bub.in{align-self:flex-start; background:var(--bubble-in); color:var(--phone-ink); border-bottom-left-radius:5px}
+  .ticks{align-self:flex-end; font-size:11px; color:var(--phone-ink2); font-family:"IBM Plex Mono",monospace; margin-top:-4px}
+  .typing{align-self:flex-start; background:var(--bubble-in); border-radius:16px; border-bottom-left-radius:5px; padding:12px 14px; display:none; gap:4px}
+  .typing.show{display:flex}
+  .typing span{width:7px; height:7px; border-radius:50%; background:var(--phone-ink2); animation:tp 1.1s infinite}
+  .typing span:nth-child(2){animation-delay:.18s}.typing span:nth-child(3){animation-delay:.36s}
+  @keyframes tp{0%,60%,100%{transform:none; opacity:.45}30%{transform:translateY(-4px); opacity:1}}
+  .seg{display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 4px}
+  .seg button{border:1px solid var(--line2); background:var(--panel); color:var(--ink2); border-radius:999px; padding:7px 14px; font-size:13.5px; cursor:pointer; font-family:inherit; min-height:38px}
+  .seg button[aria-pressed="true"]{background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:600}
+
+  /* ---------- Ranked list ---------- */
+  .rank{display:grid; gap:12px}
+  .rankitem{display:grid; grid-template-columns:58px 1fr; gap:16px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:20px 22px}
+  .rankitem .rn{font-family:"IBM Plex Mono",monospace; font-size:30px; font-weight:600; color:var(--signal); line-height:1}
+  .rankitem h4{font-size:17.5px}
+  .rankitem p{color:var(--ink2); font-size:15px; margin:0}
+  .rankitem .ref{font-family:"IBM Plex Mono",monospace; font-size:11.5px; color:var(--ink3); margin-top:8px}
+
+  .freq{display:flex; align-items:stretch; height:64px; border:1px solid var(--line2); border-radius:10px; overflow:hidden; font-family:"IBM Plex Mono",monospace; font-size:11.5px}
+  .freq .seg-f{display:flex; align-items:center; justify-content:center; text-align:center; padding:6px}
+  .freq .below{flex:0 0 8%; background:var(--panel2); color:var(--ink3)}
+  .freq .band{flex:1; background:var(--signal); color:#fff; font-weight:600}
+  .freq .above{flex:0 0 30%; background:var(--panel2); color:var(--ink3)}
+  .freq.wide .below{flex-basis:2%} .freq.wide .above{flex-basis:38%}
+
+  .sources{columns:2; column-gap:34px; font-size:13.5px}
+  .sources h4{break-after:avoid; margin-top:18px}
+  .sources h4:first-child{margin-top:0}
+  .sources li{break-inside:avoid; margin-bottom:5px; word-break:break-word}
+  footer{border-top:1px solid var(--line); margin-top:56px; padding:26px 0 40px; color:var(--ink3); font-size:13px}
+  .divider{border:none; border-top:1px solid var(--line); margin:44px 0 0}
+
+  @media (max-width:900px){
+    .toc .wrap{flex-wrap:wrap; overflow-x:visible}
+    .toc a{flex:1 1 42%; justify-content:flex-start}
+    .statstrip{grid-template-columns:1fr 1fr}
+    .grid2,.grid3{grid-template-columns:1fr}
+    .demo{grid-template-columns:1fr}
+    .phone{max-width:360px; margin:0 auto; width:100%}
+    .drow{grid-template-columns:1fr; gap:0}
+    .drow>div{padding:8px 16px}
+    .drow>div:first-child{padding-top:13px}
+    .drow>div:last-child{padding-bottom:13px}
+    .drow.head{display:none}
+    .bar-row{grid-template-columns:104px 1fr 62px; gap:8px}
+    .bar-row .bl{text-align:left; font-size:12.5px}
+    .finding,.rankitem{grid-template-columns:40px 1fr; padding:16px}
+    .sources{columns:1}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="resline">
+      <span class="reschip hot">RES-0042</span>
+      <span class="reschip">RESEARCH PACKET</span>
+      <span class="reschip">READ 2027-01-01 · WEB-SOURCED</span>
+      <span class="reschip">FOR ASSIGNED: THE GAME</span>
+    </div>
+    <h1>Live Calls &amp; Real-Time Comms
+      <span class="thin">How to elevate the simulated call experience — and make SMS, email, and SocioSocial feel like they are happening now.</span>
+    </h1>
+    <p class="lede">The deep-research verdict, up front: <strong>calls feel real because of choreography and timing, not voice fidelity</strong> — and text channels feel alive when their delays are <strong>diegetic and variable</strong>, never instant and never uniform. This packet carries the evidence, the hard numbers, and the ranked build list for the game's phone.</p>
+    <div class="statstrip">
+      <div class="stat"><div class="num">208<em> ms</em></div><div class="lbl">Mean gap between turns in human conversation — the rhythm every simulated call is judged against</div><div class="src">PNAS 2009 · 10 LANGUAGES</div></div>
+      <div class="stat"><div class="num">21<em> s</em></div><div class="lbl">Median gap between messages inside an active text conversation; 78% arrive in under a minute</div><div class="src">GREY MIRROR · 13.37M MESSAGES</div></div>
+      <div class="stat"><div class="num">300<em> Hz</em>–3.4<em> kHz</em></div><div class="lbl">The telephone voice band — two stock Web Audio filters separate “on a call” from narration</div><div class="src">TELEPHONE-EFFECT LITERATURE</div></div>
+      <div class="stat"><div class="num">8</div><div class="lbl">Highest-leverage techniques, ranked by realism gained per build cost — §3 of this packet</div><div class="src">RESEARCH SYNTHESIS</div></div>
+    </div>
+    <div class="legend">
+      <span><b>How to read this packet:</b> load-bearing claims carry their source inline.</span>
+      <span><span class="tag inf">INFERENCE</span> = the researcher's synthesis for this game, not a sourced fact.</span>
+      <span><span class="tag weak">WEAK SOURCE</span> = fan guide, vendor marketing, or practitioner blog — use the direction, not the exact number.</span>
+    </div>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Packet sections">
+  <div class="wrap">
+    <a href="#findings"><span class="n">00</span>Headline findings</a>
+    <a href="#calls"><span class="n">01</span>Elevating live calls</a>
+    <a href="#calldemo"><span class="n">▸</span>Call-state demo</a>
+    <a href="#voice"><span class="n">02</span>Voice timing science</a>
+    <a href="#trainers"><span class="n">03</span>Sales trainers</a>
+    <a href="#text"><span class="n">04</span>Real-time text channels</a>
+    <a href="#smslab"><span class="n">▸</span>SMS timing lab</a>
+    <a href="#build"><span class="n">05</span>The ranked build list</a>
+    <a href="#open"><span class="n">06</span>Could not verify</a>
+    <a href="#sources"><span class="n">07</span>Sources</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- ================= FINDINGS ================= -->
+<section id="findings">
+  <p class="kicker">Summary</p>
+  <h2>Five findings that decide the design</h2>
+  <p class="secintro">Everything else in this packet is evidence for one of these — or a number you can build to.</p>
+  <div class="findings">
+    <div class="finding"><div class="fn">1</div><div>
+      <h4>Choreography beats fidelity</h4>
+      <p>Ring → ringback → answer behaviour → filtered voice → backchannels → interruption handling → hang-up consequence → callback and missed-call residue. That sequence is the unit to build — not a dialogue box wearing a phone skin. Human turns average ~200&nbsp;ms apart (PNAS, 10 languages), and systems are judged against that rhythm.</p>
+    </div></div>
+    <div class="finding"><div class="fn">2</div><div>
+      <h4>Separate the call state from the call dialogue</h4>
+      <p>The best in-game phones split surfaces: a persistent unread/call badge, an incoming-call card (ring, answer/reject, caller identity only), a dialer/contacts list, a message popup, and an archive — with the dialogue itself running in the normal dialogue system (Cyberpunk 2077 reconstruction). GTA's lesson from IV→V was the opposite failure: too much interruptive call content annoyed players, so Rockstar <em>reduced</em> friend calls.</p>
+    </div></div>
+    <div class="finding"><div class="fn">3</div><div>
+      <h4>Delay is content — when it has a reason</h4>
+      <p>Typing dots scaled to message length, delivered→read ticks that flip at human-plausible moments, presence that goes Busy/Offline for in-world reasons, bursts of 2–4 short bubbles followed by silence, notifications tied to meaningful choices. <em>Lifeline</em> and <em>Bury Me, My Love</em> built their entire effect on task-plausible delay (a walk ≈ 1 hour, sleep = hours) — plus a fast/compressed mode for replay.</p>
+    </div></div>
+    <div class="finding"><div class="fn">4</div><div>
+      <h4>The core timings have hard numbers</h4>
+      <p>200&nbsp;ms turn gap · 300&nbsp;ms–1.5&nbsp;s endpointing silence · under 1&nbsp;s to first spoken word · ~5&nbsp;s no-input reprompt · 300&nbsp;Hz–3.4&nbsp;kHz telephone band · typing-indicator lifetimes of 5–25&nbsp;s by platform · 21&nbsp;s median in-conversation text gap, 78% of messages under 1 minute. Full tables in §2 and §4.</p>
+    </div></div>
+    <div class="finding"><div class="fn">5</div><div>
+      <h4>Highest leverage for a small web game</h4>
+      <p>(a) A proper call-state machine with ringback, phone-filtered audio, and hang-up/callback memory; (b) one per-NPC timing engine — personality-parameterised delay, typing, and burst distributions — shared by SMS, email, and social; (c) presence + ticks + typing choreography; (d) a post-call scorecard in the sales-trainer style. Ranked in full in §5.</p>
+    </div></div>
+  </div>
+</section>
+
+<!-- ================= PART 1: CALLS ================= -->
+<section id="calls">
+  <p class="kicker">Part 1 · Question 1</p>
+  <h2>Elevating the live call experience</h2>
+  <p class="secintro">What the best games and training products actually do — presentation, queueing, memory, and the mistakes that made players hate the phone.</p>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="game">GTA V / Online · GTA VI</div>
+      <h4>The phone rises into the world; contacts are the call UI</h4>
+      <ul>
+        <li>In GTA V the phone slides up from the bottom-right; Contacts sits in the middle of the icon row; selecting a name dials immediately, no second confirmation. Unanswered means no voicemail — you retry later. Some contacts only answer at certain story hours; some stop answering when their mission chain ends. <span class="src">(<a href="https://www.knowlegezone.com/how-to-call-someone-on-the-phone-gta-v-story-mode-dialing-contacts-and-the-calls-382a2aab81949665ee0d">knowlegezone.com</a>)</span></li>
+        <li>Personality is carried by the handset: each protagonist gets a different phone/platform skin matched to character (Michael = iFruit/iPhone-like, Trevor = rugged Facade/Windows-Phone-like with a cracked screen in the enhanced version, Franklin = Android-like) — identical function underneath. Contacts are <em>never removed</em> in V, even dead characters stay in the list: world-state residue for free. <span class="src">(<a href="https://thegta.wiki/wiki/mobile-phone/">thegta.wiki — opened in full</a>)</span></li>
+        <li>Physical consequences: in GTA IV, if the protagonist's stance is disrupted (hit by a car, shot) the phone is put away and the call ends; taking a call in a vehicle produces a radio-interference noise first. During a call, mobility is reduced (no jumping/sprinting/weapons). <span class="src">(<a href="https://thegta.wiki/wiki/mobile-phone/">thegta.wiki</a>)</span></li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="game">The cautionary tale · GTA IV → V</div>
+      <h4>Interruption cost is real — Rockstar cut calls because of it</h4>
+      <ul>
+        <li>The wiki records that for V, Rockstar changed the phone because of fan feedback about how much story content was hidden on the phone and how often friends called. V <em>reduced</em> incoming friend calls and moved activities onto the map.</li>
+        <li>The older queueing pattern: from Vice City onward, failing to answer usually makes the phone ring again after a period of silence until answered — or a relationship penalty lands.</li>
+        <li>For ASSIGNED: an NPC who re-rings reads as persistent; an NPC who interrupts constantly reads as a bug. Spacing is a design parameter, not an accident (see Firewatch, below).</li>
+      </ul>
+      <p class="src">Source: <a href="https://thegta.wiki/wiki/mobile-phone/">thegta.wiki/wiki/mobile-phone</a></p>
+    </div>
+    <div class="card">
+      <div class="game">Cyberpunk 2077 · Holocalls</div>
+      <h4>Six surfaces — and dialogue is not one of them</h4>
+      <ul>
+        <li>A reverse-engineering of the shipped UI identifies six distinct surfaces: (1) phone icon + unread counter in the hotkey bar, always live; (2) dialer — tabbed Unread / Contacts, each row with name, preview, unread count, quest flag, and separate call/chat hints; (3) SMS panel beside the dialer; (4) incoming-call card, then active holo/audio call; (5) SMS popup card with reply options; (6) full messenger archive.</li>
+        <li>The load-bearing line: <em>“Call dialogue is not a phone surface at all — it runs through the ordinary dialogue system. Only the ring, the answer/reject affordance and the caller identity belong to the phone.”</em> Quest authoring makes the same split: journal thread for text, a phone operation for call state, a scene for performed dialogue — three owners, three completion signals.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://git.alex19ep.me/alex19EP/CyberAccess/raw/tag/dev/docs/recon-phone-ui.md">CyberAccess phone-UI recon</a> · <a href="https://hlky.github.io/cyberpunk-quest-authoring/patterns/messages-calls-and-conversations.html">Cyberpunk quest-authoring patterns</a></p>
+      <div class="callout green" style="margin-bottom:0">
+        <div class="ct">Inference — the cheapest big win</div>
+        <p>For a web SPA: build <span class="mono">CallState</span> (idle / ringing / ringback / active / on-hold / missed) as one small machine, and let the existing branching dialogue engine own what is said. Do not build a second dialogue system inside the phone.<span class="tag inf">INFERENCE</span></p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="game">Firewatch · Radio</div>
+      <h4>Memory, specificity, interruption — and spaced initiation</h4>
+      <ul>
+        <li>From the developers' GDC 2017 talk: every world action fires a named event; candidate responses carry requirement tests against <strong>blackboard fact dictionaries</strong> (per-object, per-day, global) plus a dedicated list of what Delilah has learned. Responses are sorted by number of requirements and the <strong>most specific passing response wins</strong> — an idea taken from Left 4 Dead 2.</li>
+        <li><strong>Silence is data:</strong> if a fact was never established but the relationship is friendly, Delilah “projects” and invents an interpretation. A missing fact still produces characterful behaviour — credited with making her feel like a real person.</li>
+        <li><strong>Interruption was designed in from the start:</strong> Henry could key the radio and change subject mid-ramble; Delilah could initiate; every way a chain could be broken and resumed had to be handled, and must-not-be-interrupted chains were explicitly flagged. One missed cleanup in such a chain could leave the radio dead until reload — the brittleness warning.</li>
+        <li><strong>When she calls is designed too:</strong> ~30–40 invisible trigger zones check time since the last call and since the last heavy/personal conversation, and keep personal questions away from moments just before a big discovery. Calls are spaced, not stacked.</li>
+        <li>Voice-only direction mattered: the writer directed even a single “OK” for the emotional weight it had to carry, because an audio-only character cannot look away, storm off, or shake their head.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://gamedevsuperpowers.com/case-studies/do-you-copy-dialog-system-and-tools-in-firewatch/">GDC 2017 talk summary</a> · <a href="https://gameis.me/articles/firewatch">gameis.me</a> · <a href="https://gamesbeat.com/crafting-relationships-through-radio-in-firewatch/">GamesBeat</a></p>
+    </div>
+    <div class="card">
+      <div class="game">Persona 5 → Cyberpunk</div>
+      <h4>Text is the cheap layer that makes voiced scenes feel consequential</h4>
+      <ul>
+        <li>Former Cyberpunk quest lead Paweł Sasko has said Cyberpunk's phone correspondence was inspired by Persona 5's mechanics; Persona 5 leans on a never-ending group chat plus 1:1 texts, used in the main story and to manage Social Links.</li>
+        <li>CDPR's workflow lesson: after all dialogue is written and sent to VO recording, the team adds a <em>substantial</em> amount of shards, emails, and text messages to flesh out consequences and add natural follow-ups. Phone text is the low-cost layer added late.</li>
+        <li>Persona 5's phone slides on-screen at an angle, messages popping up as on a real phone — presentation animation as identity.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://gamedevwire.com/articles/persona-5-directly-shaped-cyberpunk-s-phone-messaging-says-cdpr-veteran">gamedevwire.com</a> · <a href="https://Www.gamespot.com/articles/22-things-we-learned-about-persona-5/1100-6440894/">GameSpot</a> · <a href="https://www.gamesradar.com/in-persona-5-even-the-menus-are-cooler-than-you/">GamesRadar</a></p>
+    </div>
+    <div class="card">
+      <div class="game">Watch Dogs · GTA VI (reported)</div>
+      <h4>The phone as the verb — and a real-estate app on it</h4>
+      <ul>
+        <li>Watch Dogs: the smartphone is the primary tool. Calls and texts surface as a contextual HUD representation of the phone screen rather than a full menu; the Profiler turns nearby NPC phones into readable texts/calls and personal facts. Watch Dogs 2's phone works like a real smartphone: 8 apps per page, 4-app dock, in-game time, weather, follower level. <span class="src">(<a href="https://watchdogs.fandom.com/wiki/Smartphone">watchdogs.fandom.com</a> — fandom tier, feature inventory only; <a href="https://gamesbeat.com/watch-dogs-really-lets-you-hack-your-way-through-a-smart-city-hands-on-preview/2/">GamesBeat</a>)</span></li>
+        <li>GTA VI, firm evidence: Trailer 1 (4 Dec 2023) is cut as a run of vertical social-feed clips with usernames, follow buttons, captions, and livestreams (roughly 0:41–0:59).</li>
+        <li>GTA VI, <em>reported only</em>: the phone as a physical in-world object the character pulls out; Snapmatic browse/follow/like only — Jason and Lucia cannot post because they are on the run; apps reported include WhatUp! (messaging), BuckMe (banking), RydeMe (ride-hailing), WAINK (car scanning), a fitness app, News, Weather, and <strong>Vice City Real Estate</strong>. One guide states plainly: “Rockstar has published no app list” (checked 18 Nov 2026). <span class="tag weak">WEAK SOURCE</span> <span class="src">(<a href="https://gta6pat.com/phone-apps/">gta6pat.com</a> · <a href="https://gtaclub.net/gta-6-social-media/">gtaclub.net</a> · <a href="https://thegta.wiki/wiki/mobile-phone/">thegta.wiki</a>)</span></li>
+      </ul>
+      <div class="callout" style="margin-bottom:0">
+        <div class="ct">Inference — directly relevant here</div>
+        <p>GTA VI reportedly shipping a real-estate app on the phone validates putting deal/property surfaces inside the phone frame rather than a separate dashboard. And the “can't post, only lurk” rule shows a diegetic <em>reason</em> for a UI restriction reads as realism, not a missing feature.<span class="tag inf">INFERENCE</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CALL DEMO ================= -->
+<section id="calldemo">
+  <p class="kicker">Interactive · §1.5</p>
+  <h2>The call-state machine, running</h2>
+  <p class="secintro">The report's choreography, assembled from the patterns above<span class="tag inf">INFERENCE</span>: dial → ringback → answer / no-answer / busy → active → ended → residue. Try all three outcomes — the residue on the right is the point. An unanswered call is never a dead end; it writes a missed-call log and a follow-up text.</p>
+  <div class="demo">
+    <div class="phone" aria-label="Simulated phone call demo">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="statusbar"><span id="ph-clock">9:41</span><span>▂▄▆ · 5G · ▰▰▰▱</span></div>
+        <div class="avatar" id="ph-avatar">KB</div>
+        <div class="callname">K. Brennan</div>
+        <div class="callstate" id="ph-state">Seller · Maplewood · idle</div>
+        <div class="wave" id="ph-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="callgrid">
+          <button type="button" id="btn-mute" disabled>Mute</button>
+          <button type="button" id="btn-spk" disabled>Speaker</button>
+          <button type="button" id="btn-key" disabled>Keypad</button>
+          <button type="button" id="btn-dial" class="go">Call</button>
+          <button type="button" id="btn-end" class="end" disabled>End</button>
+          <button type="button" id="btn-hold" disabled>Hold</button>
+        </div>
+      </div>
+    </div>
+    <div class="demo-side">
+      <h4>Run the three outcomes</h4>
+      <div class="states" id="state-chips">
+        <span class="st on" data-st="idle">idle</span><span class="st" data-st="dialing">dialing</span><span class="st" data-st="ringback">ringback</span><span class="st" data-st="active">active</span><span class="st" data-st="ended">ended</span><span class="st" data-st="missed">missed</span><span class="st" data-st="busy">busy → callback</span>
+      </div>
+      <div class="demobtns">
+        <button type="button" class="btn primary" id="sc-answer">Call — she answers</button>
+        <button type="button" class="btn" id="sc-noanswer">Call — no answer</button>
+        <button type="button" class="btn" id="sc-busy">Call — busy, callback later</button>
+      </div>
+      <p style="font-size:14px;color:var(--ink2)">Benchmarks wired into this demo: ring timeout <strong>30 s</strong> before a call ends as missed (RP-phone-mod default<span class="tag weak">WEAK SOURCE</span>, <a href="https://docs.p-studio.store/admins/phone">PStudio docs</a>); call-waiting on = a second call rings during a call and the first can be held, off = busy signal. In-call: timer running, mute/speaker/keypad that do something, waveform tied to the “audio.” Hang up mid-conversation and the call is <em>unfinished</em> — the residue shows it.</p>
+      <h4 style="margin-top:18px">Residue — call log &amp; follow-ups</h4>
+      <div class="log" id="call-log"><span class="dim">No calls yet. The log, the callback promise, and the follow-up text are what make the next call feel like a continuation.</span></div>
+    </div>
+  </div>
+
+  <h3>The audio layer — a few dozen lines of Web Audio</h3>
+  <div class="grid2">
+    <div class="card">
+      <h4>Telephone voice filter (classic landline feel)</h4>
+      <div class="freq" role="img" aria-label="Frequency band diagram: telephone band-pass passes 300 hertz to 3.4 kilohertz">
+        <div class="seg-f below">below<br>300 Hz<br>cut</div>
+        <div class="seg-f band">PASS · 300 Hz – 3.4 kHz · +4–6 dB peak at ~1–2 kHz</div>
+        <div class="seg-f above">above 3.4 kHz · cut</div>
+      </div>
+      <ul style="margin-top:14px">
+        <li>High-pass <strong>300 Hz</strong> + low-pass <strong>3.4 kHz</strong>, steep <strong>24 dB/octave or more</strong>; <strong>+4–6 dB</strong> peak at ~1–2 kHz; hard compression (<strong>6–10 dB</strong> gain reduction); light distortion <em>after</em> filtering; <strong>mono, dry — no reverb</strong>.</li>
+        <li>In Web Audio this is two <span class="mono">BiquadFilterNode</span>s + <span class="mono">DynamicsCompressorNode</span> + <span class="mono">WaveShaperNode</span> — all stock.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://gazillionindustries.com/telephone-effect-on-vocals/">gazillionindustries.com</a> · <a href="https://kelvinmoor.com/telephone-effect-vocals">kelvinmoor.com</a> · <a href="https://shop.meshplugins.com/blogs/the-hidden-sauce/vocal-telephone-effect">meshplugins.com</a></p>
+    </div>
+    <div class="card">
+      <h4>Modern mobile feel — widen, don't narrow</h4>
+      <div class="freq wide" role="img" aria-label="Frequency band diagram: wideband passes roughly 50 hertz to 7 kilohertz">
+        <div class="seg-f below">cut</div>
+        <div class="seg-f band">WIDEBAND · ~50 Hz – 7 kHz · + codec artefacts</div>
+        <div class="seg-f above">above 7 kHz · cut</div>
+      </div>
+      <ul style="margin-top:14px">
+        <li>For a modern mobile feel: widen to <strong>~50 Hz–7 kHz</strong> (wideband) and add codec artefacts — short dropouts, swirl/flutter — rather than narrowing.</li>
+        <li>Layer, don't just filter<span class="tag inf">INFERENCE</span>: ringback tone on the caller's side only until answer; a faint room tone under the NPC side that changes per NPC location (kitchen echo, car road noise, TV in background); a soft click + line-noise drop at hang-up; duck game music ~1 dB under filtered speech. NPC “presence” sounds — breath, keyboard, dog, door — are the cheapest substitute for a face.</li>
+        <li>Backchannels (“mm-hm / right / okay”) during player turns, and truthful fillers before hard answers, implement the perceived-latency findings in §2 without real speech recognition.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= VOICE SCIENCE ================= -->
+<section id="voice">
+  <p class="kicker">Part 1 · §1.3</p>
+  <h2>Voice timing science: the 200-millisecond contract</h2>
+  <p class="secintro">Turn-taking, barge-in, silence, and fallbacks — the research that decides how fast an NPC answers, how long a pause can run, and what happens when nobody says anything.</p>
+
+  <div class="chartcard" style="margin-bottom:14px">
+    <h4>The human benchmark — turn gaps across 10 languages</h4>
+    <p class="sub">Stivers et al., PNAS 2009: ~350 yes/no questions per language. Overall mean gap <strong>208 ms</strong>; modal gap <strong>0–200 ms</strong>; cross-language median <strong>+100 ms</strong>; every language's mean fell within ~250 ms of that mean — about one English syllable. Speakers start planning a reply (~600 ms to produce even one word) <em>during</em> the other person's turn, predicting its end.</p>
+    <div class="bar-row"><div class="bl">Japanese — mean gap</div><div class="bar-track"><div class="bar-fill" style="width:2%"></div></div><div class="bv">7 ms</div></div>
+    <div class="bar-row"><div class="bl">Cross-language median</div><div class="bar-track"><div class="bar-fill b2" style="width:21%"></div></div><div class="bv">+100 ms</div></div>
+    <div class="bar-row"><div class="bl">Overall mean (10 languages)</div><div class="bar-track"><div class="bar-fill" style="width:44%"></div></div><div class="bv">208 ms</div></div>
+    <div class="bar-row"><div class="bl">Danish — mean gap</div><div class="bar-track"><div class="bar-fill b3" style="width:100%"></div></div><div class="bv">469 ms</div></div>
+    <div class="bar-row"><div class="bl">Reluctant / refusal answers</div><div class="bar-track"><div class="bar-fill b4" style="width:64%"></div></div><div class="bv">+100–500 ms</div></div>
+    <p class="chartnote">Dispreferred responses (denials, “I don't know”) arrive ~100–500 ms slower than confirmations — delay itself signals reluctance. Source: <a href="https://www.pnas.org/doi/10.1073/pnas.0903616106">PNAS 2009, doi:10.1073/pnas.0903616106</a> (peer-reviewed anchor for this packet).</p>
+    <div class="callout" style="margin-bottom:0">
+      <div class="ct">Inference — no ASR required</div>
+      <p>Schedule NPC turns at <strong>~200–400 ms</strong> for eager agreement, <strong>~600–1,000 ms</strong> for reluctance or bad news, and near-zero/overlapping starts for interruptions. A seller who answers a lowball offer instantly and cheerfully reads as fake precisely because real refusals are delayed.<span class="tag inf">INFERENCE</span></p>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h4>Endpointing — knowing a turn has finished</h4>
+      <ul>
+        <li>Silence-only voice-activity detection is the baseline and fails both ways: it cuts off thinking pauses and adds dead air. Typical <span class="mono">silence_duration_ms</span> tuning range: <strong>300 ms–1.5 s</strong>; OpenAI's Realtime example sits at <strong>500 ms</strong>.</li>
+        <li>Adding a semantic/text turn-detector on top: LiveKit reports an <strong>85% reduction in unintentional interruptions</strong> vs. VAD alone, at ~50 ms inference time.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://beyondhilabs.in/blog/turn-taking-barge-in-latency/">beyondhilabs.in</a> · <a href="https://www.fernandoux.com/en/wiki/ai/llm-voice-interfaces/">fernandoux.com</a> — practitioner blogs summarising vendor docs; directionally reliable, not peer-reviewed.</p>
+      <h4 style="margin-top:18px">Barge-in — the four-step contract</h4>
+      <ul>
+        <li><strong>1.</strong> Detect overlap / new input. <strong>2.</strong> Stop or mute outbound audio and <strong>flush the playback buffer</strong>. <strong>3.</strong> Cancel in-flight generation and queued synthesis, so a stale answer never surfaces. <strong>4.</strong> Reconcile state to <em>what was actually heard/played</em>, not what was generated.</li>
+        <li>The UX rule, stated bluntly by one guide: <em>“any new user input, in any modality, silences the assistant now.”</em> Users judge a reply by how quickly it <em>starts</em>: first spoken words in <strong>under ~1 second</strong> feel attentive even if the full answer takes 10 s. Stream/synthesise sentence-by-sentence rather than waiting for the whole reply.</li>
+        <li>Honest perceived-latency tricks: start reasoning on partial input; use a brief <em>truthful</em> filler (“Let me check…”) while data loads. A fake filler that claims an action not happening erodes trust.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://zylos.ai/research/2026-07-17-turn-taking-barge-in-realtime-voice-agents/">zylos.ai</a> · <a href="https://www.heyviolet.io/learn/voice-ux-barge-in">heyviolet.io</a> · <a href="https://www.fernandoux.com/en/wiki/ai/llm-voice-interfaces/">fernandoux.com</a></p>
+    </div>
+    <div class="card">
+      <h4>Silence &amp; failure — the ladder, never a loop</h4>
+      <ul>
+        <li>Distinguish <strong>no-input</strong> (silence) from <strong>no-match</strong> (spoke, not understood). No-input timeout is commonly <strong>~5 seconds</strong> for simple questions, longer for tasks like finding a number.</li>
+        <li><strong>1st failure</strong> — short reprompt <em>in new words</em> (repeating the identical prompt reproduces the identical failure). <strong>2nd failure</strong> — help + a narrower question or explicit choices (“Is it this week or next week?”). <strong>3rd step</strong> — exit: transfer or switch modality with context preserved, so the user never restarts from zero. Reset the counter on success; count per-step, not per-call.</li>
+        <li>Silence specifically: after ~5 s, “Take your time, I'm here when you're ready”; after another ~5 s, offer a callback. Treat silence as a person fetching something, not an error to scold.</li>
+        <li>Classic rule: reprompt only for the <em>missing slot</em> (“Great, what day in February?”) — ignore errors on non-critical slots and move on; defer critical ones rather than stalling.</li>
+        <li>Confidence-tier variant<span class="tag weak">WEAK SOURCE</span>: ≥0.85 execute + brief confirm · 0.6–0.85 execute + confirm · 0.3–0.6 offer the two heard alternatives · &lt;0.3 ask to repeat with guidance; initial listening window 5–7 s, continuation window 1.5–2 s of silence; after 2–3 failures offer typing/touch instead.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://mentoor.io/skills/voice-conversation-design/error-recovery">mentoor.io</a> · <a href="https://jobpreparena.com/blog/the-ux-of-voice-user-interfaces-vui-designing-fallback-states-when-the-system-mishears-the-user">jobpreparena.com</a> · <a href="https://www.speechtechmag.com/Articles/Archives/Talking-Tech/Moving-the-Conversation-Forward-48886.aspx">SpeechTech Magazine</a></p>
+      <div class="callout" style="margin-bottom:0">
+        <div class="ct">Inference — the click/tap equivalent</div>
+        <p>Player idles → NPC prompts in-character (“You still there? I got another showing at three…”) at ~5–8 s of game time. Player picks “say nothing” → NPC projects and fills the gap (Firewatch). Repeated non-committal answers → NPC narrows to a yes/no, or ends the call politely and follows up by text. Never re-render the identical choice set unchanged.<span class="tag inf">INFERENCE</span></p>
+      </div>
+    </div>
+    <div class="card">
+      <h4>Prosody — why flat voices read as robots</h4>
+      <ul>
+        <li>The controllable levers are phoneme-level <strong>pitch, energy, and duration</strong>. Default TTS tends toward <em>averaged</em> emotion per phoneme — which is why flat delivery reads as robotic. Emotion-aware phrasing (where phrase breaks fall) measurably affects perceived expressiveness.</li>
+        <li>In one FastSpeech2 comparison, a model fine-tuned on expressive data reached naturalness <strong>MOS 4.47</strong> and <strong>72% emotion-recognition accuracy</strong>, clearly beating pitch-scaling and training from scratch.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://aclanthology.org/2022.naacl-main.26.pdf">ACL Anthology (NAACL 2022)</a> · <a href="https://campus-fryslan.studenttheses.ub.rug.nl/774/1/MA-S5838975-H-Zhang.pdf.pdf">Zhang thesis, Univ. of Groningen</a> · <a href="https://ar5iv.labs.arxiv.org/html/2309.11724">ar5iv 2309.11724</a></p>
+      <div class="callout" style="margin-bottom:0">
+        <div class="ct">Inference — if budget forces one treatment</div>
+        <p>Pre-rendered/recorded lines &gt; expressive TTS with per-line emotion tags &gt; one flat TTS voice. At minimum, vary rate and pitch per NPC and per emotional beat, and write the <em>weight</em> of short lines (“OK.”) into the line metadata, Firewatch-style.<span class="tag inf">INFERENCE</span></p>
+      </div>
+    </div>
+    <div class="card">
+      <h4>The frame under everything — Nielsen's limits</h4>
+      <ul>
+        <li><strong>0.1 s</strong> = feels instantaneous / direct. <strong>1 s</strong> = flow of thought uninterrupted. <strong>10 s</strong> = attention limit, beyond which progress/ETA is required.</li>
+      </ul>
+      <p class="src">Source: <a href="https://www.nngroup.com/articles/response-times-3-important-limits/">nngroup.com — Response Times: The 3 Important Limits</a></p>
+      <div class="callout blue" style="margin-bottom:0">
+        <div class="ct">Inference — two separate layers</div>
+        <p>Button presses and phone animations must answer in &lt;0.1–1 s even when the <em>character</em> deliberately takes 20 s to reply. System responsiveness and character latency are separate layers. Confusing them — slow UI pretending to be “realistic delay” — is the most common way simulated phones feel broken.<span class="tag inf">INFERENCE</span></p>
+      </div>
+    </div>
+  </div>
+
+  <h3>Timing cheat-sheet — calls</h3>
+  <div class="dtable" role="table" aria-label="Call timing cheat-sheet">
+    <div class="drow head" role="row"><div>Parameter</div><div>Value</div><div>Source</div></div>
+    <div class="drow"><div>Human turn gap (target rhythm)</div><div class="mono">mean 208 ms · mode 0–200 ms</div><div>PNAS 2009</div></div>
+    <div class="drow"><div>Reluctant / refusal answer delay</div><div class="mono">+100–500 ms vs. agreement</div><div>PNAS via NatGeo summary</div></div>
+    <div class="drow"><div>Endpointing silence window</div><div class="mono">300 ms–1.5 s (500 ms common example)</div><div>Voice-agent write-ups</div></div>
+    <div class="drow"><div>Time to first spoken word</div><div class="mono">&lt;1 s feels attentive</div><div>HeyViolet · Rehearsales</div></div>
+    <div class="drow"><div>No-input reprompt</div><div class="mono">~5 s (+~5 s → offer callback/exit)</div><div>Mentoor</div></div>
+    <div class="drow"><div>Failure ladder</div><div class="mono">2 failures max, then narrow/exit — never loop the identical prompt</div><div>Mentoor · SpeechTech</div></div>
+    <div class="drow"><div>Ring timeout → missed</div><div class="mono">30 s (RP-mod default)</div><div>PStudio docs <span class="tag weak">WEAK</span></div></div>
+    <div class="drow"><div>UI response (system layer)</div><div class="mono">0.1 s instant · 1 s flow · 10 s attention</div><div>NN/g</div></div>
+  </div>
+</section>
+
+<!-- ================= TRAINERS ================= -->
+<section id="trainers">
+  <p class="kicker">Part 1 · §1.4</p>
+  <h2>What sales-call trainers know</h2>
+  <p class="secintro">AI roleplay products are the closest commercial analogue to a motivated-seller call. Their feature patterns repeat across vendors — the efficacy claims are marketing<span class="tag weak">WEAK SOURCE</span>, but the pattern census is strong.</p>
+
+  <div class="chartcard" style="margin-bottom:14px">
+    <h4>Rehearsales' weighted post-call scorecard</h4>
+    <p class="sub">Scored by an <strong>independent evaluator</strong>, separate from the buyer persona — so a lost sale with great technique still scores well. RolePractice uses 10 categories /100 with “the one thing to fix next,” and a scorecard ~1 minute after the call.</p>
+    <div class="bar-row"><div class="bl">Objection handling</div><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div><div class="bv">20%</div></div>
+    <div class="bar-row"><div class="bl">Clarity</div><div class="bar-track"><div class="bar-fill b2" style="width:90%"></div></div><div class="bv">18%</div></div>
+    <div class="bar-row"><div class="bl">Product knowledge</div><div class="bar-track"><div class="bar-fill b2" style="width:90%"></div></div><div class="bv">18%</div></div>
+    <div class="bar-row"><div class="bl">Conversation control</div><div class="bar-track"><div class="bar-fill b3" style="width:75%"></div></div><div class="bv">15%</div></div>
+    <div class="bar-row"><div class="bl">Emotional intelligence</div><div class="bar-track"><div class="bar-fill b3" style="width:75%"></div></div><div class="bv">15%</div></div>
+    <div class="bar-row"><div class="bl">Closing</div><div class="bar-track"><div class="bar-fill b4" style="width:70%"></div></div><div class="bv">14%</div></div>
+    <p class="chartnote">Sources: <a href="https://www.rehearsales.com/">rehearsales.com</a> · <a href="https://rolepractice.ai/">rolepractice.ai</a></p>
+  </div>
+
+  <div class="dtable" role="table" aria-label="Sales trainer mechanics">
+    <div class="drow head" role="row"><div>Mechanic</div><div>How it works</div><div>Evidence</div></div>
+    <div class="drow"><div>Pushback with teeth</div><div>AI buyer pushes back, raises objections, can hang up; interrupts mid-sentence; replies begin &lt;1 s on a realtime speech-to-speech connection.</div><div><a href="https://rolepractice.ai/">rolepractice.ai</a> · <a href="https://www.rehearsales.com/">rehearsales.com</a></div></div>
+    <div class="drow"><div>Session arc, not a quiz</div><div>Briefing (~60 s coach brief) → Pitch → Negotiation → Close → Verdict. “Answer well and it softens. Get vague and it presses harder.” One last condition/hesitation before the close.</div><div><a href="https://www.rehearsales.com/">rehearsales.com</a></div></div>
+    <div class="drow"><div>Persona = a person, not a difficulty slider</div><div>Named person + temperament + typical objection + interrupt style + accent/voice. PractisePitch's six named buyers (a skeptical data-driven VP Eng who “interrupts with technical follow-ups the moment you get vague”; a hard-negotiator price-focused CFO…); Sip.coach's 12 personalities (Skeptic, Time-Pressed — “has 90 seconds, then it's over”, Analyst, Dominant, Price-Driven, Silent Type…); CallFlow's six temperaments, friendly→hostile, applied to any scenario.</div><div><a href="https://practisepitch.com/">practisepitch.com</a> · <a href="https://app.sip.coach/en/features/voice-roleplay/">app.sip.coach</a> · <a href="https://callflow.dev/ai-sales-roleplay">callflow.dev</a></div></div>
+    <div class="drow"><div>Buyer holds state and withholds</div><div>Stays in character, <em>withholds information you didn't ask for</em>, holds a position instead of folding after one push, agrees to a next step only if earned, ends the call if you lose it. Unscripted — no path to memorise.</div><div><a href="https://callflow.dev/ai-sales-roleplay">callflow.dev</a></div></div>
+    <div class="drow"><div>In-call scaffolding (optional)</div><div>Real-time CueCards surface talking points and objection responses as the buyer raises them; a pre-call strategy card and tailored persona built from a prospect's real details (name/title/company/context).</div><div><a href="https://rolepractice.ai/">rolepractice.ai</a></div></div>
+    <div class="drow"><div>Delivery metrics, not just content</div><div>Talk ratio, question rate, filler-word count; feedback as specific as <em>which sentence was missing</em>; scores quote the player's own transcript lines as evidence. Calls capped ~15 min (Sip.coach); a call with &lt;4 player replies counts as incomplete/unscored (CallFlow).</div><div><a href="https://app.sip.coach/en/features/voice-roleplay/">app.sip.coach</a> · <a href="https://callflow.dev/ai-sales-roleplay">callflow.dev</a></div></div>
+  </div>
+
+  <div class="callout green">
+    <div class="ct">Inference — transfer to wholesale real estate</div>
+    <p>This maps almost 1:1 onto motivated-seller calls. Persona axes = {distress reason, timeline pressure, price anchoring, decision-maker status (must consult spouse/heir), talkativeness}. Scorecard axes = rapport, discovery (reason / timeline / condition / price), objection handling, close = booked appointment or signed price — plus talk-ratio. The verdict/technique split matters: a player should be able to <em>play well and still lose</em> a genuinely unmotivated seller without the game calling them bad at it.<span class="tag inf">INFERENCE</span></p>
+  </div>
+</section>
+
+<!-- ================= PART 2: TEXT ================= -->
+<section id="text">
+  <p class="kicker">Part 2 · Question 2</p>
+  <h2>Making asynchronous channels feel real-time</h2>
+  <p class="secintro">Presence signals, pacing as a mechanic, and the human reply-latency numbers — the raw material for one timing engine that drives SMS, email, and SocioSocial.</p>
+
+  <h3>Presence: the grammar of dots and ticks</h3>
+  <div class="grid2">
+    <div class="card">
+      <div class="game">Bury Me, My Love · WhatsApp grammar</div>
+      <h4>Dots, ticks, and a status that means something</h4>
+      <ul>
+        <li>While Nour is online, animated “dancing dots” show she is typing. When unavailable (asleep, awaiting news, battery dead) the conversation halts and status reads <strong>“Busy” or “Offline” with a red dot instead of a blue one</strong>.</li>
+        <li><strong>One check mark = sent, second check mark = received.</strong> Conversation history stays scrollable under date headers, like a real thread.</li>
+      </ul>
+      <p class="src">Source: <a href="https://gamestudies.org/2201/articles/nijdam/index.html">gamestudies.org — Nijdam on Bury Me, My Love</a></p>
+      <h4 style="margin-top:18px">Read receipts are a lever — pull it deliberately</h4>
+      <ul>
+        <li>Survey research on Messenger's “seen” feature: senders experience a range of emotions when a message is read-but-not-answered (or not read); recipients actively <em>signal</em> by choosing to reply or not; read receipts put people under pressure to respond quickly.</li>
+      </ul>
+      <p class="src">Source: <a href="https://www.researchgate.net/publication/316708987_Was_my_message_read_Privacy_and_Signaling_on_Facebook_Messenger">ResearchGate — “Was my message read?” (Messenger study)</a></p>
+      <div class="callout" style="margin-bottom:0">
+        <div class="ct">Inference — pressure is content, and a risk</div>
+        <p>In a negotiation game this pressure is story: a seller who <em>reads</em> your offer and goes silent for a game day is saying something no dialogue line can. But the same research warns the mechanic generates genuine anxiety — gate it per-NPC (some contacts have receipts off, itself a character trait) rather than making it universal.<span class="tag inf">INFERENCE</span></p>
+      </div>
+    </div>
+    <div class="chartcard">
+      <h4>Typing indicators expire — every platform, a different fuse</h4>
+      <p class="sub">The indicator is a repeating signal with a platform expiry; bots must re-send it every few seconds for longer compositions. Meta's own guidance: do not let an <em>unnatural</em> amount of time pass between typing-on and typing-off — the elapsed time should be one in which a real person could have typed the message.</p>
+      <div class="bar-row"><div class="bl">Telegram — expiry</div><div class="bar-track"><div class="bar-fill" style="width:8%"></div></div><div class="bv">~5 s</div></div>
+      <div class="bar-row"><div class="bl">Discord — expiry</div><div class="bar-track"><div class="bar-fill b2" style="width:17%"></div></div><div class="bv">~10 s</div></div>
+      <div class="bar-row"><div class="bl">Messenger — expiry</div><div class="bar-track"><div class="bar-fill b3" style="width:33%"></div></div><div class="bv">~20 s</div></div>
+      <div class="bar-row"><div class="bl">WhatsApp — expiry</div><div class="bar-track"><div class="bar-fill b4" style="width:42%"></div></div><div class="bv">≤25 s</div></div>
+      <div class="bar-row"><div class="bl">iMessage — hard cap</div><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div><div class="bv">~60 s</div></div>
+      <p class="chartnote">Post-keystroke linger also differs: Slack waits 5 s, Messenger 5–10 s, Discord 10 s. Slate's experiments (via Bustle/Sheets): iMessage dots appear the moment typing starts, disappear ~60 s after typing started even if the person is still typing, and vanish almost immediately if the composer is cleared or deleted. Sources: <a href="https://www.conferbot.com/glossary/term/typing-indicator">conferbot.com</a> · <a href="https://chatbotscape.com/glossary/typing-indicator">chatbotscape.com</a> · <a href="https://sheets.works/data-viz/typing-dots">sheets.works</a> · <a href="https://www.bustle.com/articles/75230-how-does-the-typing-awareness-indicator-work-slate-did-some-experiments-to-find-out-video">bustle.com</a></p>
+      <div class="callout" style="margin-bottom:0">
+        <div class="ct">Inference — the implementable rule</div>
+        <p>Typing duration ≈ message length ÷ that NPC's typing speed, jittered — with occasional <strong>abort events</strong>: dots appear 3–8 s → disappear with no message (deleted draft) → reappear → a shorter message arrives. One documented case study (dots 47 s → gone → 72 s → gone → message 3 h 10 min later) shows why this is the strongest known “a person is composing/reconsidering” signal.<span class="tag inf">INFERENCE</span> Case: <a href="https://amsterlingbooks.com/life/the_three_dots.html">amsterlingbooks.com</a> — single-case narrative study, illustrative not statistical.</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>Pacing as the mechanic — the messaging games</h3>
+  <div class="grid2">
+    <div class="card">
+      <div class="game">Lifeline · The reference design</div>
+      <h4>Delay authored from the in-world activity</h4>
+      <ul>
+        <li>Notifications <em>are</em> the game: messages mimic real-time texts from Taylor, and binary A/B choices can be made from the lock-screen notification. Design pillars = <strong>short encounters + meaningful choices</strong>.</li>
+        <li>Delay duration was authored from how long the in-world activity would take: “the delays came from what would feel natural for how long it would take to perform a given activity.” The <strong>first gap is 1 hour</strong> — it sets the expectation that engagements will be spaced, and teaches how long Taylor takes to do things.</li>
+        <li>Shortening delays = frantic fight for life; lengthening delays = tension/hesitation before big decisions. Between beats the character is explicitly <strong>[Taylor is busy]</strong>, and the story is designed to be played over several days, in chunks, among the player's real notifications.</li>
+        <li>The failure mode is documented too: on replay the waiting “grows old” — hence the unlockable <strong>fast mode</strong> that skips waits.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://www.gamedeveloper.com/design/building-a-narrative-out-of-push-notifications-in-i-lifeline-i-">Game Developer — Lifeline postmortem</a> · <a href="https://toucharcade.com/2015/05/08/lifeline-review/">TouchArcade review</a> · <a href="https://athfy6.medium.com/lifeline-an-impatient-waiting-game-25c56090d530">Medium — “An Impatient Waiting Game”</a></p>
+    </div>
+    <div class="card">
+      <div class="game">Bury Me, My Love · Pseudo-real-time</div>
+      <h4>Unreachable for hours — with an escape hatch</h4>
+      <ul>
+        <li>Communications occur in “pseudo real-time”: if Nour must do something taking a couple of hours, she is <em>unreachable for that lapse</em>; when she's back, a notification says she's available — “and perhaps needs you.”</li>
+        <li>The full experience spans ~two weeks of real time in real-time mode (when she says “talk in the morning,” you wait until tomorrow) — and the game ships a <strong>fast mode</strong> toggle so replays and impatient players aren't trapped.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://www.imgawards.com/games/bury-me-my-love/">imgawards.com</a> · <a href="https://pshares.org/blog/the-story-of-a-text-conversation-in-bury-me-my-love/">pshares.org</a> · <a href="https://gamesbeat.com/bury-me-my-love-review/">GamesBeat review</a></p>
+      <div class="game" style="margin-top:20px">SIMULACRA / Sara Is Missing</div>
+      <h4>Realism has a ceiling — believable ≠ identical</h4>
+      <ul>
+        <li>Sara Is Missing emulated an exact copy of an old iOS so faithfully it created immersion problems — <em>some players were taken aback and even tried to reformat their whole phone</em>, and players couldn't tell in-game chats from real ones.</li>
+        <li>SIMULACRA's redesign kept the familiarity but <em>differentiated</em> it: enlarged/reoriented notification tray, an essential bottom tray (back/home/contextual button), distinctively notched app icons — “believable enough to feel like someone's phone” without being a copy, and usable without a tutorial. The world is built from simulated apps — messaging for decisions, a Tinder-like dating app, browser, a Twitter-like social app — with live actors for realism.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://www.leeyingfoo.com/simulacraseries">leeyingfoo.com — SIMULACRA UI portfolio</a> · <a href="https://www.imgawards.com/game-of-the-week/simulacra/">imgawards.com</a></p>
+    </div>
+    <div class="card">
+      <div class="game">A Normal Lost Phone</div>
+      <h4>Lived-in clutter is the realism</h4>
+      <ul>
+        <li>Believability comes from cross-app accumulation: spam sitting in the email trash, a calendar peppered with activities, texts whose details (a birth year, a Wi-Fi password) unlock other apps. Progress uses “the same cross-referencing instincts you'd apply to a real phone,” and the familiar interface needs no tutorial.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://Www.pocketgamer.biz/from-game-jam-to-indie-hit-the-making-of-a-normal-lost-phone/">pocketgamer.biz</a> · <a href="https://www.justadventure.com/2017/02/19/a-normal-lost-phone-review/">justadventure.com</a></p>
+      <div class="callout" style="margin-bottom:0">
+        <div class="ct">Inference — seed the pre-history</div>
+        <p>Seed every NPC thread with <em>pre-history</em> — old messages, a photo of the house, a forwarded listing, an unrelated group-chat joke — before the player ever interacts. A thread whose first message is the plot will always read as a menu; a thread with boring history reads as a phone.<span class="tag inf">INFERENCE</span></p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="game">Notifications &amp; badges · Discipline</div>
+      <h4>A badge is a promise of something actionable</h4>
+      <ul>
+        <li>Phones already deliver ~<strong>63 notifications/day</strong> on average (Pielot et al., MobileHCI 2014). Clear the badge on view, count only what the user considers unread, never badge marketing — badges that never clear train users to ignore them (and delete apps). Batch/digest non-urgent items; reserve real-time interruption for human messages and time-critical events.</li>
+        <li>Practitioner synthesis citing NN/g alert-fatigue guidance: hold rapid-fire events in a <strong>5–15 minute rolling window</strong>, aggregate by object (per-thread/per-deal, not globally), write roll-up copy naming actors (“Sarah, Mike, and 3 others commented…”) instead of “5 new notifications”; cap counts at <strong>99+</strong>, hide the badge at <strong>0</strong>, never mix dot-style and count-style badges in one nav.<span class="tag weak">WEAK SOURCE</span> for the 5–15 min / 99+ figures — conventions, not research findings.</li>
+      </ul>
+      <p class="src">Sources: <a href="https://ux.detroit3d.com/patterns/notifications-communication.html">ux.detroit3d.com</a> · <a href="https://design.jupe.one/guides/notification-centers-inbox-ux/">design.jupe.one</a></p>
+      <div class="callout blue" style="margin-bottom:0">
+        <div class="ct">Inference — scaled to game time, plus feeds</div>
+        <p>One ping per <em>event</em>, group a burst of reactions into one roll-up notification, never re-ping the same unread message. Lifeline's corollary: a notification is compelling when it's tied to a meaningful decision awaiting the player. For SocioSocial's feed: no sourced study gives an ideal fake-feed posting rate — the defensible pattern, by analogy to messaging burstiness (§4 data below), is posts arriving in <em>clusters</em> around game events (a deal closes → 2–5 posts/reactions over the next minutes, likes ticking up in small uneven increments, one comment thread that continues after you've left), long quiet stretches between, and counts moving in irregular steps (+1, +3, pause, +2) — never smooth per-second ticking. Playtest it.<span class="tag inf">INFERENCE</span></p>
+      </div>
+    </div>
+  </div>
+
+  <h3>The human numbers — reply latency</h3>
+  <div class="grid2">
+    <div class="chartcard">
+      <h4>Inside an active text conversation, replies are fast — with a long tail</h4>
+      <p class="sub">Grey Mirror dataset: 365 two-person conversations, 13,369,913 messages. Median gap <strong>~21 s</strong>.</p>
+      <div class="bar-row"><div class="bl">Under 1 minute</div><div class="bar-track"><div class="bar-fill" style="width:78%"></div></div><div class="bv">78%</div></div>
+      <div class="bar-row"><div class="bl">Under 5 minutes</div><div class="bar-track"><div class="bar-fill b2" style="width:90%"></div></div><div class="bv">90%</div></div>
+      <div class="bar-row"><div class="bl">Under 1 hour</div><div class="bar-track"><div class="bar-fill b3" style="width:97%"></div></div><div class="bv">97%</div></div>
+      <div class="bar-row"><div class="bl">Over 1 hour</div><div class="bar-track"><div class="bar-fill b4" style="width:3%"></div></div><div class="bv">~3%</div></div>
+      <p class="chartnote">After a silence is broken, replies slow down: after a 1-hour silence, median reply <strong>6.3 min</strong> later; after a day's silence, <strong>25.9 min</strong>. Source: <a href="https://thegreymirror.com/grey-mirror/average-text-response-time">thegreymirror.com</a></p>
+    </div>
+    <div class="card">
+      <h4>Acting on a notification is not the same as replying</h4>
+      <ul>
+        <li>Time to <em>act on</em> a messaging notification (open/dismiss — <strong>not</strong> reply): median <strong>~20 s</strong> overall; WhatsApp <strong>~14 s</strong>; older users slower (median 0.30 min at age 18–29 → 0.83 min at 62+). Stach et al. 2024, <em>Sensors</em> — 9.9M notifications, 922 users.</li>
+        <li><strong>Do not cite:</strong> “average text reply 90 s / 95% read within 3 min” is widely repeated, but the research brief traces it to business-SMS marketing — low confidence for personal texting.</li>
+        <li>Email vs. text expectation<span class="tag weak">WEAK SOURCE</span>: email commonly cited at <strong>~90 min</strong> average response vs. text at 90 s–3 min; survey expectations: text from a partner 5 min, colleague 15 min in work hours; no channel/relationship made &gt;48 h acceptable.</li>
+        <li><strong>Communication is bursty:</strong> humans communicate in clusters of messages in short periods followed by long gaps — even after removing day/night and work-week cycles (322M calls, 5M users, 119 days). <span class="src">(<a href="https://www.nature.com/articles/482134d">Nature — Karsai et al.</a>)</span></li>
+        <li><strong>Multi-bubble splitting is prosody:</strong> splitting a message into separate bubbles (or periods between words) is read as <em>more emotionally intense</em> — interpreted as deliberate, like a spoken pause. Mere line-breaks inside one bubble have no such effect. <span class="src">(Binghamton, Klin et al., <em>Frontiers in Psychology</em>, via <a href="https://studyfinds.com/why-extra-periods-in-text-messages-feel-intense/">studyfinds.com</a>)</span></li>
+      </ul>
+      <p class="src">Sources: <a href="https://github.com/sunrise-labs-dot-ai/ghostie/blob/HEAD/research/texting-wrapped-research-brief.md">Ghostie research brief (Stach et al. summary)</a> · <a href="https://asmr.education/faq/text-messages/average-text-vs-email-response-time">asmr.education</a> · <a href="https://blog.htc.ca/web-strategy-ux/response-time-expectations-in-the-internet-age-how-long-is-too-long/">blog.htc.ca</a> — secondary/survey tier for the email figures.</p>
+    </div>
+  </div>
+
+  <div class="callout green">
+    <div class="ct">Inference — translating real norms into game time</div>
+    <p>A web session is minutes, not days, so use <em>compressed-but-proportioned</em> delays — preserve the ratios and variance, not the absolute values. Inside an active SMS exchange: NPC replies at <strong>~3–20 s</strong> (scaled by typing time for length), occasionally bursting 2–4 bubbles 1–3 s apart. A “cold” thread (first contact, or after a snub) waits <strong>30 s to several game-minutes</strong> and may resolve as read-no-reply → next-day follow-up. Email lands an order of magnitude slower than SMS (minutes to a game-day, batched at plausible “checking email” moments — morning/evening). Social reactions trickle over minutes. The absolute numbers are a compression choice; the <em>shape</em> — burst + long tail, channel hierarchy SMS ≪ email — is what's sourced.<span class="tag inf">INFERENCE</span></p>
+    <p style="margin-top:10px"><strong>Randomisation technique</strong><span class="tag inf">INFERENCE</span>: draw each delay from a skewed distribution (log-normal, or a sum of uniforms) centred on the personality's median — never a uniform range, never a constant. Multiply by state modifiers (busy ×5–20, asleep = until morning, annoyed ×3, eager ×0.5). Per-NPC parameters: {base reply latency, typing speed, burstiness, receipt visibility, online hours}. One such engine driving SMS + email + social + call-callback timing is what makes four channels feel like one world.</p>
+  </div>
+</section>
+
+<!-- ================= SMS LAB ================= -->
+<section id="smslab">
+  <p class="kicker">Interactive · §2.1–2.4</p>
+  <h2>The SMS timing lab</h2>
+  <p class="secintro">The §4 choreography running live: delivered → read ticks at plausible moments, typing dots scaled to message length, an abort-and-retype, and a multi-bubble burst followed by silence. Pick a personality — the same engine, different parameters — and send the offer text.</p>
+  <div class="demo">
+    <div class="phone" aria-label="Simulated SMS thread demo">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="statusbar"><span id="sms-clock">9:41</span><span>▂▄▆ · 5G · ▰▰▰▱</span></div>
+        <div class="thead">
+          <div class="av" id="sms-av">D</div>
+          <div>
+            <div class="nm" id="sms-name">Dana R. — Seller</div>
+            <div class="pres" id="sms-pres"><span class="dot"></span>Online</div>
+          </div>
+        </div>
+        <div class="thread" id="sms-thread">
+          <div class="bub in">Hi, this is Dana — my neighbour gave me your number about the house on Prytania</div>
+          <div class="bub in">We haven't listed it. Just thinking about it honestly</div>
+        </div>
+        <div class="typing" id="sms-typing" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+    <div class="demo-side">
+      <h4>NPC personality (one engine, different parameters)</h4>
+      <div class="seg" role="group" aria-label="Choose NPC personality">
+        <button type="button" data-pers="eager" aria-pressed="false">Eager seller</button>
+        <button type="button" data-pers="reluctant" aria-pressed="true">Reluctant seller</button>
+        <button type="button" data-pers="busy" aria-pressed="false">Busy agent</button>
+      </div>
+      <p style="font-size:14px;color:var(--ink2)" id="pers-desc">Reluctant: slower base latency, receipts on — she'll read your offer and sit on it. Typing aborts once: she's composing, then reconsidering.</p>
+      <div class="demobtns">
+        <button type="button" class="btn primary" id="sms-send">Send: “Could do $118k, close in 14 days — workable?”</button>
+        <button type="button" class="btn" id="sms-reset">Reset thread</button>
+      </div>
+      <h4 style="margin-top:18px">What just happened — the choreography log</h4>
+      <div class="log" id="sms-log"><span class="dim">Thread seeded with pre-history (A Normal Lost Phone rule). Send the offer to run the sequence.</span></div>
+      <p style="font-size:13.5px;color:var(--ink2);margin-top:12px">Anchors: in-conversation median gap 21 s, 78% &lt;1 min (Grey Mirror); typing time ∝ message length (Meta guidance); burst = 2–4 bubbles, 1–3 s apart<span class="tag inf">INFERENCE — GAME-TIME COMPRESSION</span>. Receipt behaviour is per-NPC — a trait, not a default.</p>
+    </div>
+  </div>
+
+  <h3>Anti-patterns — what makes simulated messaging feel fake</h3>
+  <div class="grid2">
+    <div class="card">
+      <ol style="margin:0; padding-left:20px">
+        <li style="margin-bottom:9px"><strong>Instant, uniform replies.</strong> Real timing is bursty and heavy-tailed (21 s median, but ~3% over 1 hr; bursts persist after cycle effects are removed). A fixed 2.0 s reply delay is a robot signature — so is a fixed typing duration unrelated to message length (Meta's “unnatural time between typing_on/off” warning).</li>
+        <li style="margin-bottom:9px"><strong>Typing dots that lie:</strong> dots for a 3-word reply held for 30 s; dots that never abort (real composers delete — iMessage dots vanish on clear); dots shown when the character is supposedly asleep/offline instead of a Busy/Offline state.</li>
+        <li style="margin-bottom:9px"><strong>Notification spam / urgency inflation:</strong> re-pinging the same unread event, badging non-actionable content, interrupting for FYI items — the documented route to alert fatigue and users ignoring the channel entirely. GTA IV's over-calling friends are the in-game version; Rockstar cut it after fan feedback.</li>
+        <li><strong>Real-time waits with no escape hatch:</strong> Lifeline's waiting was praised on first play and called annoying on replay; both Lifeline and Bury Me ship a fast mode. Never hard-gate progress on a real-world clock — gate on <em>game</em> time the player can advance, and always show why the NPC is away (“at a showing until 3 pm”).<span class="tag inf">INFERENCE</span></li>
+      </ol>
+    </div>
+    <div class="card">
+      <ol start="5" style="margin:0; padding-left:20px">
+        <li style="margin-bottom:9px"><strong>Too-real mimicry:</strong> SIMULACRA's predecessor shows pixel-perfect copying of a real OS backfires (players confused game vs. real phone). Differentiate the phone's chrome while keeping its <em>behaviours</em> faithful.</li>
+        <li style="margin-bottom:9px"><strong>Read-receipt cruelty as default:</strong> receipts + last-seen generate measurable anxiety and pressure; as an always-on default it punishes the player for the NPC's scripted silence. Make it a per-relationship trait.</li>
+        <li style="margin-bottom:9px"><strong>One giant bubble:</strong> real people split thoughts into multiple bubbles, and splitting changes perceived emotion (Klin). One 400-word SMS bubble reads as an email pasted into the wrong app — route long content to email; split chat into 1–4 short bubbles.</li>
+        <li><strong>Feeds that tick smoothly:</strong> per-second, uniform like/follower increments read as a counter, not people. Cluster, jitter, and let activity decay.<span class="tag inf">INFERENCE</span></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ================= BUILD LIST ================= -->
+<section id="build">
+  <p class="kicker">Part 3 · §3 of the report</p>
+  <h2>The ranked build list</h2>
+  <p class="secintro">Ordered by realism gained ÷ build cost. All eight are implementable in a single-page web app with Web Audio + timers; none requires real telephony or speech recognition.</p>
+  <div class="rank">
+    <div class="rankitem"><div class="rn">1</div><div>
+      <h4>One NPC timing/personality engine for every channel</h4>
+      <p>Per-NPC {reply-latency distribution, typing speed, burst size, online hours, receipt on/off, call-answer probability by hour}. Drives SMS, email, social reactions, and callbacks. This single system kills the #1 fake signal — uniform instant timing — everywhere at once.</p>
+      <div class="ref">REPORT §2.4 · §2.5</div>
+    </div></div>
+    <div class="rankitem"><div class="rn">2</div><div>
+      <h4>Full call-state machine with residue</h4>
+      <p>Dial → ringback (variable rings) → answer / no-answer (→ missed-call log + follow-up text) / busy (→ later callback) → active (timer, filtered voice) → hang-up = “unfinished” (→ apologetic callback or text). Contacts persist forever, including dead deals.</p>
+      <div class="ref">REPORT §1.1 · §1.5</div>
+    </div></div>
+    <div class="rankitem"><div class="rn">3</div><div>
+      <h4>Phone-filtered audio via Web Audio</h4>
+      <p>300 Hz–3.4 kHz band-pass, +4–6 dB at 1–2 kHz, compression, mono — plus per-NPC room tone and ringback/click/ducking. A few dozen lines; instantly separates “on a call” from “narration.”</p>
+      <div class="ref">REPORT §1.5</div>
+    </div></div>
+    <div class="rankitem"><div class="rn">4</div><div>
+      <h4>Typing / ticks / presence choreography in SMS</h4>
+      <p>Delivered → read ticks at plausible moments; typing dots proportional to message length with occasional abort-and-retype; Busy/Offline status with in-world reasons; multi-bubble bursts (1–4 bubbles, 1–3 s apart) followed by silence.</p>
+      <div class="ref">REPORT §2.1 · §2.2 · §2.4</div>
+    </div></div>
+    <div class="rankitem"><div class="rn">5</div><div>
+      <h4>Turn-timing in calls</h4>
+      <p>NPC responses at ~200–400 ms when eager, ~600–1,000 ms when reluctant; any player input instantly stops NPC audio (the barge-in contract); NPC backchannels and fillers instead of dead air; idle ~5–8 s → in-character prompt, never an identical repeated menu.</p>
+      <div class="ref">REPORT §1.3</div>
+    </div></div>
+    <div class="rankitem"><div class="rn">6</div><div>
+      <h4>Memory via a fact blackboard + most-specific-response-wins</h4>
+      <p>Store what each NPC knows and has been told (price mentioned, spouse mentioned, timeline stated); pick the response with the most satisfied conditions; let NPCs <em>project</em> or misremember occasionally; space NPC-initiated calls and texts with time-since-last-contact rules so they never stack.</p>
+      <div class="ref">REPORT §1.2 — FIREWATCH</div>
+    </div></div>
+    <div class="rankitem"><div class="rn">7</div><div>
+      <h4>Post-call scorecard + verdict split</h4>
+      <p>After each seller call, a short summary — outcome (appointment booked / price / lost) <em>plus</em> technique scores (discovery, rapport, objection handling, close) quoting the player's own choices, and “one thing to try next call.” This is what turns a chat into a game loop.</p>
+      <div class="ref">REPORT §1.4 — SALES TRAINERS</div>
+    </div></div>
+    <div class="rankitem"><div class="rn">8</div><div>
+      <h4>Notification discipline</h4>
+      <p>One ping per meaningful event, per-thread badges that clear on view, roll-up grouping for social reactions, no re-pings. Plus a “time passes / fast-forward” affordance so no real-time wait ever hard-blocks play.</p>
+      <div class="ref">REPORT §2.3 · §2.5</div>
+    </div></div>
+  </div>
+  <div class="callout">
+    <div class="ct">Deferred — high cost, lower marginal realism</div>
+    <p>Real speech recognition (use tap choices + the fallback ladder instead) · a full expressive-TTS pipeline (prefer recorded lines or per-line rate/pitch tags) · pixel-perfect OS mimicry (actively harmful — SIMULACRA) · smooth live-feed simulation beyond clustered/jittered reactions.</p>
+  </div>
+</section>
+
+<!-- ================= OPEN QUESTIONS ================= -->
+<section id="open">
+  <p class="kicker">Honesty box</p>
+  <h2>Could not verify</h2>
+  <p class="secintro">What the research could not establish in its window (January 2027) — carried here exactly as the report flags it, so nothing downstream gets built on sand.</p>
+  <div class="grid2">
+    <div class="card"><ul>
+      <li><strong>GTA VI specifics beyond Trailer 1.</strong> Detailed phone/app claims come from fan/guide sites summarising previews and post-launch guides; one explicitly notes Rockstar published no app list. The physical-object phone, browse-only Snapmatic, and app names (WhatUp!, RydeMe, WAINK, Vice City Real Estate) are <em>reported</em>, not Rockstar-confirmed — no primary Rockstar page stating them was opened.</li>
+      <li><strong>The GTA VI “hang up = unfinished → apologetic callback” mechanic</strong> rests on a single social-media recap of gameplay; included as a design idea, flagged weak where used.</li>
+      <li><strong>No sourced optimal cadence exists for fake social feeds</strong> (posting rate, like-tick intervals) — the feed recipe in §4 is inference by analogy to messaging burstiness research.</li>
+    </ul></div>
+    <div class="card"><ul>
+      <li><strong>Chatbot-style typing-speed constants</strong> (e.g. “first token 2–5 s,” per-character ms tables circulating in UX blog posts) come from low-authority practitioner pages and were <em>not</em> relied on; typing duration here is derived from message length and platform indicator lifetimes instead.</li>
+      <li><strong>Email response time (~90 min) and “90-second text reply” figures</strong> are secondary/marketing-tier. The strongest datasets found are Grey Mirror's conversation-gap analysis and Stach et al. 2024 (notification <em>interaction</em> delay, not reply time) — there appears to be no high-quality peer-reviewed dataset of personal 1:1 <em>reply</em> latency by relationship type.</li>
+      <li><strong>Voice-agent latency/endpointing numbers (§2)</strong> are from vendor/practitioner write-ups summarising OpenAI/LiveKit documentation, not independent studies. The PNAS turn-gap numbers are the peer-reviewed anchor.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ================= SOURCES ================= -->
+<section id="sources">
+  <p class="kicker">Appendix</p>
+  <h2>Sources</h2>
+  <p class="secintro">All read 2027-01-01 via web index search/open; the GTA wiki phone page was opened in full, others via search-result full text.</p>
+  <div class="sources">
+    <h4>Games &amp; phones</h4>
+    <ul>
+      <li><a href="https://thegta.wiki/wiki/mobile-phone/">thegta.wiki — Mobile Phone</a></li>
+      <li><a href="https://www.knowlegezone.com/how-to-call-someone-on-the-phone-gta-v-story-mode-dialing-contacts-and-the-calls-382a2aab81949665ee0d">knowlegezone.com — Calling in GTA V story mode</a></li>
+      <li><a href="https://gta6pat.com/phone-apps/">gta6pat.com — GTA VI phone apps</a> (reported tier)</li>
+      <li><a href="https://gtaclub.net/gta-6-social-media/">gtaclub.net — GTA VI social media</a> (reported tier)</li>
+      <li><a href="https://docs.p-studio.store/admins/phone">docs.p-studio.store — RP phone config</a></li>
+      <li><a href="https://git.alex19ep.me/alex19EP/CyberAccess/raw/tag/dev/docs/recon-phone-ui.md">CyberAccess — Cyberpunk phone UI recon</a></li>
+      <li><a href="https://hlky.github.io/cyberpunk-quest-authoring/patterns/messages-calls-and-conversations.html">Cyberpunk quest authoring — messages &amp; calls</a></li>
+      <li><a href="https://gamedevwire.com/articles/persona-5-directly-shaped-cyberpunk-s-phone-messaging-says-cdpr-veteran">gamedevwire.com — Persona 5 → Cyberpunk</a></li>
+      <li><a href="https://Www.gamespot.com/articles/22-things-we-learned-about-persona-5/1100-6440894/">gamespot.com — 22 things about Persona 5</a></li>
+      <li><a href="https://www.gamesradar.com/in-persona-5-even-the-menus-are-cooler-than-you/">gamesradar.com — Persona 5 menus</a></li>
+      <li><a href="https://gamedevsuperpowers.com/case-studies/do-you-copy-dialog-system-and-tools-in-firewatch/">gamedevsuperpowers.com — Firewatch dialog system (GDC 2017)</a></li>
+      <li><a href="https://gameis.me/articles/firewatch">gameis.me — Firewatch</a></li>
+      <li><a href="https://gamesbeat.com/crafting-relationships-through-radio-in-firewatch/">gamesbeat.com — Crafting relationships through radio</a></li>
+      <li><a href="https://watchdogs.fandom.com/wiki/Smartphone">watchdogs.fandom.com — Smartphone</a></li>
+    </ul>
+    <h4>Voice interaction &amp; audio</h4>
+    <ul>
+      <li><a href="https://www.pnas.org/doi/10.1073/pnas.0903616106">pnas.org — Stivers et al. 2009, turn-taking</a></li>
+      <li><a href="https://beyondhilabs.in/blog/turn-taking-barge-in-latency/">beyondhilabs.in — Turn-taking &amp; barge-in latency</a></li>
+      <li><a href="https://www.fernandoux.com/en/wiki/ai/llm-voice-interfaces/">fernandoux.com — LLM voice interfaces</a></li>
+      <li><a href="https://www.heyviolet.io/learn/voice-ux-barge-in">heyviolet.io — Voice UX barge-in</a></li>
+      <li><a href="https://zylos.ai/research/2026-07-17-turn-taking-barge-in-realtime-voice-agents/">zylos.ai — Turn-taking &amp; barge-in in voice agents</a></li>
+      <li><a href="https://mentoor.io/skills/voice-conversation-design/error-recovery">mentoor.io — Voice error recovery</a></li>
+      <li><a href="https://jobpreparena.com/blog/the-ux-of-voice-user-interfaces-vui-designing-fallback-states-when-the-system-mishears-the-user">jobpreparena.com — VUI fallback states</a></li>
+      <li><a href="https://www.speechtechmag.com/Articles/Archives/Talking-Tech/Moving-the-Conversation-Forward-48886.aspx">speechtechmag.com — Moving the conversation forward</a></li>
+      <li><a href="https://www.nngroup.com/articles/response-times-3-important-limits/">nngroup.com — Response times: the 3 important limits</a></li>
+      <li><a href="https://gazillionindustries.com/telephone-effect-on-vocals/">gazillionindustries.com — Telephone effect on vocals</a></li>
+      <li><a href="https://kelvinmoor.com/telephone-effect-vocals">kelvinmoor.com — Telephone effect vocals</a></li>
+      <li><a href="https://shop.meshplugins.com/blogs/the-hidden-sauce/vocal-telephone-effect">shop.meshplugins.com — Vocal telephone effect</a></li>
+      <li><a href="https://aclanthology.org/2022.naacl-main.26.pdf">aclanthology.org — Expressive TTS (NAACL 2022)</a></li>
+    </ul>
+    <h4>Sales roleplay products</h4>
+    <ul>
+      <li><a href="https://rolepractice.ai/">rolepractice.ai</a></li>
+      <li><a href="https://www.rehearsales.com/">rehearsales.com</a></li>
+      <li><a href="https://practisepitch.com/">practisepitch.com</a></li>
+      <li><a href="https://callflow.dev/ai-sales-roleplay">callflow.dev — AI sales roleplay</a></li>
+      <li><a href="https://app.sip.coach/en/features/voice-roleplay/">app.sip.coach — Voice roleplay features</a></li>
+    </ul>
+    <h4>Real-time messaging games</h4>
+    <ul>
+      <li><a href="https://www.gamedeveloper.com/design/building-a-narrative-out-of-push-notifications-in-i-lifeline-i-">gamedeveloper.com — Building a narrative out of push notifications (Lifeline)</a></li>
+      <li><a href="https://toucharcade.com/2015/05/08/lifeline-review/">toucharcade.com — Lifeline review</a></li>
+      <li><a href="https://gamestudies.org/2201/articles/nijdam/index.html">gamestudies.org — Bury Me, My Love study</a></li>
+      <li><a href="https://www.imgawards.com/games/bury-me-my-love/">imgawards.com — Bury Me, My Love</a></li>
+      <li><a href="https://pshares.org/blog/the-story-of-a-text-conversation-in-bury-me-my-love/">pshares.org — The story of a text conversation</a></li>
+      <li><a href="https://gamesbeat.com/bury-me-my-love-review/">gamesbeat.com — Bury Me, My Love review</a></li>
+      <li><a href="https://www.leeyingfoo.com/simulacraseries">leeyingfoo.com — SIMULACRA series UI</a></li>
+      <li><a href="https://www.imgawards.com/game-of-the-week/simulacra/">imgawards.com — SIMULACRA</a></li>
+      <li><a href="https://Www.pocketgamer.biz/from-game-jam-to-indie-hit-the-making-of-a-normal-lost-phone/">pocketgamer.biz — The making of A Normal Lost Phone</a></li>
+      <li><a href="https://www.justadventure.com/2017/02/19/a-normal-lost-phone-review/">justadventure.com — A Normal Lost Phone review</a></li>
+    </ul>
+    <h4>Messaging timing, presence, notifications</h4>
+    <ul>
+      <li><a href="https://thegreymirror.com/grey-mirror/average-text-response-time">thegreymirror.com — Average text response time</a></li>
+      <li><a href="https://github.com/sunrise-labs-dot-ai/ghostie/blob/HEAD/research/texting-wrapped-research-brief.md">github.com — Ghostie texting research brief (Stach et al. 2024)</a></li>
+      <li><a href="https://www.conferbot.com/glossary/term/typing-indicator">conferbot.com — Typing indicator</a></li>
+      <li><a href="https://chatbotscape.com/glossary/typing-indicator">chatbotscape.com — Typing indicator</a></li>
+      <li><a href="https://sheets.works/data-viz/typing-dots">sheets.works — Typing dots data-viz</a></li>
+      <li><a href="https://www.bustle.com/articles/75230-how-does-the-typing-awareness-indicator-work-slate-did-some-experiments-to-find-out-video">bustle.com — How typing awareness works (Slate experiments)</a></li>
+      <li><a href="https://amsterlingbooks.com/life/the_three_dots.html">amsterlingbooks.com — The three dots (case study)</a></li>
+      <li><a href="https://www.researchgate.net/publication/316708987_Was_my_message_read_Privacy_and_Signaling_on_Facebook_Messenger">researchgate.net — “Was my message read?”</a></li>
+      <li><a href="https://www.nature.com/articles/482134d">nature.com — Bursty human communication</a></li>
+      <li><a href="https://studyfinds.com/why-extra-periods-in-text-messages-feel-intense/">studyfinds.com — Why extra periods feel intense (Klin et al.)</a></li>
+      <li><a href="https://asmr.education/faq/text-messages/average-text-vs-email-response-time">asmr.education — Text vs. email response time</a></li>
+      <li><a href="https://blog.htc.ca/web-strategy-ux/response-time-expectations-in-the-internet-age-how-long-is-too-long/">blog.htc.ca — Response time expectations</a></li>
+      <li><a href="https://ux.detroit3d.com/patterns/notifications-communication.html">ux.detroit3d.com — Notification patterns</a></li>
+      <li><a href="https://design.jupe.one/guides/notification-centers-inbox-ux/">design.jupe.one — Notification center / inbox UX</a></li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  <div>
+    RES-0042 · Live Calls &amp; Real-Time Comms — research packet for ASSIGNED: The Game. Compiled from the deep-research report of 2027-01-01; every value above is carried with the hedge its source attaches to it. Items marked <span class="tag inf">INFERENCE</span> are the researcher's synthesis for this game, not sourced fact; <span class="tag weak">WEAK SOURCE</span> marks fan-guide, vendor, or practitioner tier material.
+  </div>
+</footer>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+  function $(id){ return document.getElementById(id); }
+  function now(){ var d=new Date(); var h=d.getHours()%12; if(h===0)h=12; var m=d.getMinutes(); return h+":"+(m<10?"0":"")+m; }
+  var pc=$("ph-clock"), sc=$("sms-clock");
+  if(pc) pc.textContent=now(); if(sc) sc.textContent=now();
+
+  /* ============ CALL STATE DEMO ============ */
+  var stateEl=$("ph-state"), wave=$("ph-wave"), logEl=$("call-log"),
+      btnDial=$("btn-dial"), btnEnd=$("btn-end"),
+      btnMute=$("btn-mute"), btnSpk=$("btn-spk"), btnKey=$("btn-key"), btnHold=$("btn-hold"),
+      scA=$("sc-answer"), scN=$("sc-noanswer"), scB=$("sc-busy");
+  var timers=[], callTimer=null, seconds=0, logStarted=false, inCall=false;
+
+  function later(fn,ms){ timers.push(setTimeout(fn,ms)); }
+  function clearTimers(){ timers.forEach(clearTimeout); timers=[]; if(callTimer){clearInterval(callTimer); callTimer=null;} }
+  function setChips(name){
+    var chips=document.querySelectorAll("#state-chips .st");
+    chips.forEach(function(c){ c.classList.toggle("on", c.getAttribute("data-st")===name); });
+  }
+  function log(html){
+    if(!logStarted){ logEl.innerHTML=""; logStarted=true; }
+    var div=document.createElement("div"); div.innerHTML=html; logEl.appendChild(div);
+  }
+  function setInCall(on){
+    inCall=on;
+    [btnMute,btnSpk,btnKey,btnHold].forEach(function(b){ b.disabled=!on; });
+    btnEnd.disabled=!on;
+    wave.classList.toggle("live", on);
+  }
+  function setScenarioBtns(on){ [scA,scN,scB].forEach(function(b){ if(b) b.disabled=!on; }); btnDial.disabled=!on; }
+  function fmt(s){ var m=Math.floor(s/60), r=s%60; return m+":"+(r<10?"0":"")+r; }
+  function startTimer(){
+    seconds=0;
+    callTimer=setInterval(function(){ seconds++; if(stateEl.dataset.mode==="active") stateEl.textContent="Connected · "+fmt(seconds)+" · 300 Hz–3.4 kHz filtered"; },1000);
+  }
+  function endToIdle(after){
+    setInCall(false); setChips("ended");
+    later(function(){ stateEl.textContent="Seller · Maplewood · idle"; setChips("idle"); setScenarioBtns(true); }, after||1600);
+  }
+  function dialSequence(mode){
+    clearTimers(); setScenarioBtns(false); setChips("dialing");
+    stateEl.textContent="Dialing… (contact tap = immediate dial, no confirm)";
+    log("<span class='dim'>—</span> Outgoing call to K. Brennan <span class='dim'>[state: dialing]</span>");
+    later(function(){
+      setChips("ringback"); stateEl.textContent="Ringback · ring 1… (caller side only)";
+      log("Ringback tone playing <span class='dim'>[state: ringback]</span>");
+    },900);
+    if(mode==="answer"){
+      later(function(){ stateEl.textContent="Ringback · ring 2…"; },2400);
+      later(function(){
+        setChips("active"); stateEl.dataset.mode="active"; setInCall(true); startTimer();
+        stateEl.textContent="Connected · 0:00 · 300 Hz–3.4 kHz filtered";
+        log("Answered after 2 rings <span class='dim'>[state: active]</span> — room tone: kitchen, TV low in background");
+      },3900);
+    } else if(mode==="noanswer"){
+      later(function(){ stateEl.textContent="Ringback · ring 3… no answer"; },2400);
+      later(function(){ stateEl.textContent="Ringback · ring 4… still ringing"; },3900);
+      later(function(){
+        setChips("missed"); stateEl.textContent="No answer — missed (30 s ring timeout, compressed here)";
+        log("No answer → <b>missed-call log entry written</b> <span class='dim'>[state: missed]</span>");
+        log("Residue: follow-up text scheduled — “Saw I missed you, try me after 3 — K.”");
+        log("Residue: contact stays in the list. Unanswered ≠ dead end.");
+        endToIdle(2400);
+      },5600);
+    } else if(mode==="busy"){
+      later(function(){
+        setChips("busy"); stateEl.textContent="Busy signal — she's on another call";
+        log("Busy <span class='dim'>[state: busy]</span> — call-waiting off = busy signal, not a queue");
+        log("Residue: callback promised — she calls back when free (spacing rule: no stacked re-rings)");
+        endToIdle(2200);
+      },2300);
+      later(function(){
+        log("<span class='dim'>…later…</span> <b>Callback:</b> K. Brennan returns the call — the loop closes itself.");
+      },5200);
+    }
+  }
+  function endCall(){
+    if(!inCall) return;
+    clearTimers(); setInCall(false);
+    stateEl.dataset.mode="";
+    stateEl.textContent="Call ended · "+fmt(seconds)+" · click + line-noise drop";
+    log("You hung up at "+fmt(seconds)+" <span class='dim'>[state: ended]</span>");
+    log("Residue: call logged as <b>unfinished</b> → apologetic follow-up text: “Think we got cut off — where were we?”");
+    endToIdle(1800);
+  }
+  if(scA) scA.addEventListener("click", function(){ dialSequence("answer"); });
+  if(scN) scN.addEventListener("click", function(){ dialSequence("noanswer"); });
+  if(scB) scB.addEventListener("click", function(){ dialSequence("busy"); });
+  if(btnDial) btnDial.addEventListener("click", function(){ dialSequence("answer"); });
+  if(btnEnd) btnEnd.addEventListener("click", endCall);
+  if(btnHold) btnHold.addEventListener("click", function(){
+    if(!inCall) return;
+    log("Hold pressed: second call/message arrives — first call ducks, doesn't drop <span class='dim'>[call-waiting]</span>");
+  });
+  if(btnMute) btnMute.addEventListener("click", function(){ if(inCall) log("Mute toggled — in-call controls do something, or they don't ship."); });
+
+  /* ============ SMS TIMING LAB ============ */
+  var thread=$("sms-thread"), typing=$("sms-typing"), pres=$("sms-pres"),
+      smsLog=$("sms-log"), sendBtn=$("sms-send"), resetBtn=$("sms-reset"),
+      persDesc=$("pers-desc"), smsName=$("sms-name"), smsAv=$("sms-av");
+  var smsTimers=[], smsStarted=false, sending=false;
+  var PERS={
+    eager:{ name:"Dana R. — Seller", av:"D", pres:"online", presLabel:"Online",
+      desc:"Eager: fast base latency, receipts on, answers in one quick burst of short bubbles. Compressed game-time version of the 21 s in-conversation median.",
+      readDelay:900, typeMs:34, abort:false, bubbles:["$118k could work honestly","14 days is fine — sooner even","When could you come see it?"],
+      firstGap:1400, gap:1100 },
+    reluctant:{ name:"Dana R. — Seller", av:"D", pres:"online", presLabel:"Online",
+      desc:"Reluctant: slower base latency, receipts on — she'll read your offer and sit on it. Typing aborts once: she's composing, then reconsidering.",
+      readDelay:2600, typeMs:55, abort:true, bubbles:["That's lower than we talked about","I'd need to talk to my brother first","He co-owns it. Nothing decided today"],
+      firstGap:2400, gap:1500 },
+    busy:{ name:"Marcus T. — Agent", av:"M", pres:"busy", presLabel:"Busy · at a showing until 3 pm",
+      desc:"Busy agent: presence says why he's away (in-world reason, not a spinner). Long delay, one clipped bubble — then the thread goes quiet.",
+      readDelay:3400, typeMs:48, abort:false, bubbles:["At a showing — saw this. Send the address and I'll run numbers tonight"],
+      firstGap:3000, gap:1500 }
+  };
+  var current="reluctant";
+  function slog(html){
+    if(!smsStarted){ smsLog.innerHTML=""; smsStarted=true; }
+    var d=document.createElement("div"); d.innerHTML=html; smsLog.appendChild(d);
+  }
+  function slater(fn,ms){ smsTimers.push(setTimeout(fn,ms)); }
+  function sclear(){ smsTimers.forEach(clearTimeout); smsTimers=[]; }
+  function addBub(cls,text){
+    var b=document.createElement("div"); b.className="bub "+cls; b.textContent=text; thread.appendChild(b); return b;
+  }
+  function addTicks(txt){
+    var t=document.createElement("div"); t.className="ticks"; t.textContent=txt; thread.appendChild(t); return t;
+  }
+  function applyPers(key){
+    current=key; var p=PERS[key];
+    document.querySelectorAll(".seg button").forEach(function(b){ b.setAttribute("aria-pressed", b.getAttribute("data-pers")===key ? "true":"false"); });
+    persDesc.textContent=p.desc; smsName.textContent=p.name; smsAv.textContent=p.av;
+    pres.className="pres"+(p.pres==="busy"?" busy":p.pres==="off"?" off":"");
+    pres.innerHTML="<span class='dot'></span>"+p.presLabel;
+  }
+  document.querySelectorAll(".seg button").forEach(function(b){
+    b.addEventListener("click", function(){ if(!sending) applyPers(b.getAttribute("data-pers")); });
+  });
+  function sendOffer(){
+    if(sending) return; sending=true; sendBtn.disabled=true;
+    var p=PERS[current];
+    addBub("out","Could do $118k, close in 14 days — workable?");
+    var ticks=addTicks("✓ sent");
+    slog("You sent the offer. <span class='dim'>[✓ sent — one tick]</span>");
+    slater(function(){ ticks.textContent="✓✓ delivered"; slog("Delivered. <span class='dim'>[✓✓ — second tick]</span>"); },700);
+    slater(function(){
+      ticks.textContent="✓✓ read · "+now();
+      slog("<b>Read.</b> The receipt flips at a human-plausible moment — and now the silence is information. <span class='dim'>[read-no-reply window opens]</span>");
+    },700+p.readDelay);
+    var t0=700+p.readDelay+1200;
+    function typeAndSend(idx, startAt){
+      var msg=p.bubbles[idx];
+      var typeDur=Math.max(900, msg.length*p.typeMs);
+      slater(function(){
+        typing.classList.add("show");
+        if(idx===0) slog("Typing dots on — duration ∝ message length ("+msg.length+" chars × "+p.typeMs+" ms/char ≈ "+(typeDur/1000).toFixed(1)+" s). <span class='dim'>[typing_on]</span>");
+      }, startAt);
+      slater(function(){
+        typing.classList.remove("show");
+        addBub("in", msg);
+        if(idx===0) slog("Bubble 1 of "+p.bubbles.length+" lands. <span class='dim'>[burst starts]</span>");
+        if(idx===p.bubbles.length-1){
+          slog("Burst ends → <b>silence</b>. No trailing filler, no instant follow-up. The thread breathes like the Grey Mirror data: clusters, then gaps.");
+          sending=false; sendBtn.disabled=false;
+        }
+      }, startAt+typeDur);
+    }
+    if(p.abort){
+      slater(function(){ typing.classList.add("show"); slog("Typing dots appear… <span class='dim'>[typing_on — attempt 1]</span>"); }, t0);
+      slater(function(){ typing.classList.remove("show"); slog("…and vanish with <b>no message</b>. Deleted draft — she's reconsidering. <span class='dim'>[abort event]</span>"); }, t0+2100);
+      var base=t0+3600, at=base;
+      p.bubbles.forEach(function(m,i){ typeAndSend(i, at); at += Math.max(900, m.length*p.typeMs) + p.gap; });
+    } else {
+      var at2=t0+p.firstGap-1200;
+      p.bubbles.forEach(function(m,i){ typeAndSend(i, at2); at2 += Math.max(900, m.length*p.typeMs) + p.gap; });
+    }
+  }
+  if(sendBtn) sendBtn.addEventListener("click", sendOffer);
+  if(resetBtn) resetBtn.addEventListener("click", function(){
+    sclear(); typing.classList.remove("show"); sending=false; sendBtn.disabled=false;
+    thread.innerHTML="";
+    addBub("in","Hi, this is Dana — my neighbour gave me your number about the house on Prytania");
+    addBub("in","We haven't listed it. Just thinking about it honestly");
+    smsLog.innerHTML="<span class='dim'>Thread reset — pre-history restored. Send the offer to run the sequence again.</span>";
+    smsStarted=false;
+  });
+  applyPers("reluctant");
+})();
+</script>
+</body>
+</html>
